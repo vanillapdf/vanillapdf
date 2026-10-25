@@ -135,8 +135,8 @@ void FileWriter::WriteIncremental(FilePtr source, FilePtr destination) {
     // Stream length to be adjusted according to calculated size
     RecalculateStreamsLength(new_xref);
 
-    // Xref contains the value that indicates number of entries contained
-    RecalculateXrefSize(dest_chain, new_xref);
+    // The size covers the whole file, not only the new section
+    RecalculateIncrementalXrefSize(source->GetXrefChain(), new_xref);
 
     // Write all body objects
     WriteXrefObjects(output, new_xref);
@@ -671,6 +671,41 @@ void FileWriter::RecalculateXrefSize(XrefChainPtr chain, XrefBasePtr source) {
 
     auto size = trailer_dictionary->FindAs<IntegerObjectPtr>(constant::Name::Size);
     size->SetValue(new_size);
+}
+
+void FileWriter::RecalculateIncrementalXrefSize(XrefChainPtr source_chain, XrefBasePtr incremental_xref) {
+
+    // Disabled by the control flag
+    if (!m_recalculate_xref_size) {
+        return;
+    }
+
+    // 7.5.5 File Trailer: "The total number of entries in the file's cross-reference table,
+    // as defined by the combination of the original section and all update sections.
+    // Equivalently, this value shall be 1 greater than the highest object number defined in the file."
+
+    // New objects are allocated into the source chain as well, so it covers every object number
+    types::big_uint new_size = 0;
+    for (auto it = source_chain->begin(); it != source_chain->end(); ++it) {
+        auto xref = *it;
+
+        for (auto& [obj_num, entry] : xref) {
+            new_size = std::max<types::big_uint>(new_size, obj_num + 1);
+        }
+
+        // The previous trailer may cover objects, that are not listed in our entries,
+        // such as the hybrid cross-reference stream. Never go below its size.
+        auto trailer_dictionary = xref->GetTrailerDictionary();
+        if (trailer_dictionary->Contains(constant::Name::Size)) {
+            auto previous_size = trailer_dictionary->FindAs<IntegerObjectPtr>(constant::Name::Size);
+            new_size = std::max<types::big_uint>(new_size, previous_size->SafeConvert<types::big_uint>());
+        }
+    }
+
+    IntegerObjectPtr new_size_obj = make_deferred<IntegerObject>(new_size);
+
+    auto trailer_dictionary = incremental_xref->GetTrailerDictionary();
+    trailer_dictionary->Insert(constant::Name::Size, new_size_obj, true);
 }
 
 void FileWriter::RecalculateStreamLength(StreamObjectPtr obj) {

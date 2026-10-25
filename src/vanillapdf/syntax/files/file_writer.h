@@ -193,6 +193,7 @@ private:
     void RecalculateStreamsLength(XrefBasePtr source);
     void RecalculateObjectStreamContent(XrefChainPtr chain, XrefBasePtr source);
     void RecalculateXrefSize(XrefChainPtr chain, XrefBasePtr source);
+    void RecalculateIncrementalXrefSize(XrefChainPtr source_chain, XrefBasePtr incremental_xref);
     void RecalculateXrefStreamWidth(XrefStreamPtr source);
 
     void CompressAndOptimize(FilePtr destination);

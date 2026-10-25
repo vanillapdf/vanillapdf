@@ -107,6 +107,32 @@ static void GetPageMarker(DocumentHandle* document, bigint_type* value) {
     ASSERT_EQ(IntegerObject_GetIntegerValue(integer, value), VANILLAPDF_ERROR_SUCCESS);
 }
 
+// The /Size of the newest trailer, which is the first section of the chain
+static void GetTrailerSize(InputOutputStreamHandle* stream, const char* name, bigint_type* value) {
+    *value = 0;
+
+    HandleGuard<FileHandle, File_Release> file;
+    ASSERT_EQ(File_OpenStream(stream, name, file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(file), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<XrefChainHandle, XrefChain_Release> chain;
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> iterator;
+    HandleGuard<XrefHandle, Xref_Release> xref;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> trailer;
+    ASSERT_EQ(File_XrefChain(file, chain.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChain_GetIterator(chain, iterator.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChainIterator_GetValue(iterator, xref.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Xref_GetTrailerDictionary(xref, trailer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    HandleGuard<ObjectHandle, Object_Release> size;
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("Size", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Find(trailer, key, size.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_FromObject(size, integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_GetIntegerValue(integer, value), VANILLAPDF_ERROR_SUCCESS);
+}
+
 TEST(IncrementalSave, ModifiedObjectIsReadBack) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
     CreateSavedDocument(saved_stream);
@@ -254,6 +280,51 @@ TEST(IncrementalSave, SavedDocumentKeepsItsObjects) {
     boolean_type found = VANILLAPDF_RV_FALSE;
     ASSERT_EQ(DictionaryObject_Contains(page_dictionary, key, &found), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_EQ(found, VANILLAPDF_RV_TRUE);
+}
+
+// 7.5.5: /Size is one greater than the highest object number in the whole
+// file, not the number of entries in the new section
+TEST(IncrementalSave, SizeCoversWholeFile) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateSavedDocument(saved_stream);
+
+    bigint_type saved_size = 0;
+    GetTrailerSize(saved_stream, "saved.pdf", &saved_size);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+    SetPageMarker(document, 42);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    bigint_type incremental_size = 0;
+    GetTrailerSize(output_stream, "incremental.pdf", &incremental_size);
+    EXPECT_EQ(incremental_size, saved_size);
+}
+
+TEST(IncrementalSave, SizeCoversNewObject) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateSavedDocument(saved_stream);
+
+    bigint_type saved_size = 0;
+    GetTrailerSize(saved_stream, "saved.pdf", &saved_size);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+
+    // A new indirect object takes the next free object number
+    HandleGuard<FormXObjectHandle, FormXObject_Release> form;
+    ASSERT_EQ(FormXObject_CreateFromDocument(document, form.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    bigint_type incremental_size = 0;
+    GetTrailerSize(output_stream, "incremental.pdf", &incremental_size);
+    EXPECT_EQ(incremental_size, saved_size + 1);
 }
 
 } // namespace incremental_save
