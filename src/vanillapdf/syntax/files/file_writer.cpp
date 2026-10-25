@@ -122,13 +122,10 @@ void FileWriter::WriteIncremental(FilePtr source, FilePtr destination) {
     // Make an extra newline before starting new xref section
     output->WriteLine();
 
-    // Get all changed entries
-    auto incremental_xref = CreateIncrementalXref(source, destination);
+    // The new section of the destination, holding copies of all changed entries
+    auto new_xref = CreateIncrementalXref(source, destination);
 
-    // Deep clone of original xref
-    auto new_xref = CloneXref(destination, incremental_xref);
-
-    // Insert cloned table to destination xref chain
+    // Insert the new section to destination xref chain
     // NOTE: This is required, so that indirect references are accessible
     auto dest_chain = destination->GetXrefChain();
     dest_chain->Append(new_xref);
@@ -869,7 +866,7 @@ XrefBasePtr FileWriter::CloneXref(FilePtr destination, XrefBasePtr source) {
             // Deep clone existing object
             auto new_obj = ObjectUtils::Clone<ObjectPtr>(original_obj);
 
-            // Set new object offset in the destination file
+            // Set the destination file on the new object
             new_obj->SetFile(destination);
 
             // Create new entry in our cloned table
@@ -892,7 +889,7 @@ XrefBasePtr FileWriter::CloneXref(FilePtr destination, XrefBasePtr source) {
             // Deep clone existing object
             auto new_obj = ObjectUtils::Clone<ObjectPtr>(original_obj);
 
-            // Set new object offset in the destination file
+            // Set the destination file on the new object
             new_obj->SetFile(destination);
 
             auto new_obj_stream_number = compressed_entry->GetObjectStreamNumber();
@@ -1103,7 +1100,7 @@ DictionaryObjectPtr FileWriter::CloneTrailerDictionary(FilePtr source, XrefBaseP
 
 XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destination) {
     XrefFreeEntryPtr free_list_head_entry = make_deferred<XrefFreeEntry>(0, constant::MAX_GENERATION_NUMBER);
-    free_list_head_entry->SetFile(source);
+    free_list_head_entry->SetFile(destination);
 
     XrefTablePtr new_table;
     new_table->Add(free_list_head_entry);
@@ -1139,13 +1136,12 @@ XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destinatio
                     continue;
                 }
 
-                // This section is only an intermediate step - CloneXref copies it
-                // into the destination afterwards. An object records a single xref
-                // entry, and SetReference makes the new entry its owner, so passing
-                // the source object itself would take it away from the source entry
-                // and the source document would resolve it to null. The copy leaves
-                // the source untouched, at the cost of copying dirty objects twice.
+                // Deep clone existing object, so the source document keeps its own
                 auto obj = ObjectUtils::Clone<ObjectPtr>(used_entry->GetReference());
+
+                // Set the destination file on the new object
+                obj->SetFile(destination);
+
                 auto new_offset = used_entry->GetOffset();
 
                 XrefUsedEntryPtr new_entry = make_deferred<XrefUsedEntry>(
@@ -1153,7 +1149,7 @@ XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destinatio
                     new_gen_number,
                     new_offset);
 
-                new_entry->SetFile(source);
+                new_entry->SetFile(destination);
                 new_entry->SetReference(obj);
                 new_entry->SetInitialized();
                 new_table->Add(new_entry);
@@ -1162,8 +1158,13 @@ XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destinatio
 
             if (entry->GetUsage() == XrefEntryBase::Usage::Compressed) {
                 auto compressed_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefCompressedEntryPtr>(entry);
-                // A copy, so the source keeps its object - see the used entries above
+
+                // Deep clone existing object, so the source document keeps its own
                 auto obj = ObjectUtils::Clone<ObjectPtr>(compressed_entry->GetReference());
+
+                // Set the destination file on the new object
+                obj->SetFile(destination);
+
                 auto new_obj_stream_number = compressed_entry->GetObjectStreamNumber();
                 auto new_index = compressed_entry->GetIndex();
 
@@ -1173,7 +1174,7 @@ XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destinatio
                     new_obj_stream_number,
                     new_index);
 
-                new_entry->SetFile(source);
+                new_entry->SetFile(destination);
                 new_entry->SetReference(obj);
                 new_entry->SetInitialized();
                 new_table->Add(new_entry);
@@ -1187,7 +1188,7 @@ XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destinatio
                     new_obj_number,
                     new_gen_number);
 
-                new_entry->SetFile(source);
+                new_entry->SetFile(destination);
                 new_entry->SetInitialized();
                 new_table->Add(new_entry);
                 continue;
@@ -1209,6 +1210,8 @@ XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destinatio
     }
 
     new_table->SetTrailerDictionary(new_trailer);
+    new_table->SetFile(destination);
+    new_table->SetInitialized();
 
     return new_table;
 }
