@@ -1,0 +1,259 @@
+#include "unittest.h"
+#include "handle_guard.h"
+
+#include "vanillapdf/c_vanillapdf_api.h"
+
+#include <string>
+
+namespace incremental_save {
+
+// An incremental update appends the changed objects and a new cross-reference
+// section after the original bytes, which stay untouched (7.5.6). The source
+// is a document the library saved itself, so it carries an xref stream and
+// keeps its objects in object streams - the shape signing has to handle.
+
+static std::string ReadAll(InputOutputStreamHandle* stream) {
+    offset_type size = 0;
+    EXPECT_EQ(InputOutputStream_GetOutputPosition(stream, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(InputOutputStream_SetInputPosition(stream, 0), VANILLAPDF_ERROR_SUCCESS);
+
+    std::string result(static_cast<size_t>(size), '\0');
+    bigint_type read_length = 0;
+    EXPECT_EQ(InputOutputStream_Read(stream, size, result.data(), &read_length), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(read_length, size);
+
+    EXPECT_EQ(InputOutputStream_SetInputPosition(stream, 0), VANILLAPDF_ERROR_SUCCESS);
+    return result;
+}
+
+static void CreateSavedDocument(HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& saved_stream) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_stream;
+    HandleGuard<FileHandle, File_Release> source_file;
+    HandleGuard<DocumentHandle, Document_Release> source_document;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(source_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(source_stream, "source.pdf", source_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(source_file, source_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> saved_file;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(saved_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(saved_stream, "saved.pdf", saved_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(source_document, saved_file), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static void OpenDocument(
+    InputOutputStreamHandle* stream,
+    const char* name,
+    HandleGuard<FileHandle, File_Release>& file,
+    HandleGuard<DocumentHandle, Document_Release>& document
+) {
+    ASSERT_EQ(File_OpenStream(stream, name, file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_OpenFile(file, document.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static error_type SaveIncremental(
+    DocumentHandle* document,
+    const char* name,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& output_stream
+) {
+    HandleGuard<FileHandle, File_Release> output_file;
+    EXPECT_EQ(InputOutputStream_CreateFromMemory(output_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(File_CreateStream(output_stream, name, output_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    return Document_SaveIncrementalFile(document, output_file);
+}
+
+static void GetFirstPage(DocumentHandle* document, HandleGuard<DictionaryObjectHandle, DictionaryObject_Release>& page_dictionary) {
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> page_tree;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    ASSERT_EQ(Document_GetCatalog(document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(catalog, page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageTree_GetPage(page_tree, 1, page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// A private entry on the first page - the page lives in an object stream
+static void SetPageMarker(DocumentHandle* document, bigint_type value) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    GetFirstPage(document, page_dictionary);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer;
+    HandleGuard<ObjectHandle, Object_Release> integer_object;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("VanillaMarker", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_CreateFromIntegerValue(value, integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_ToObject(integer, integer_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(page_dictionary, key, integer_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Zero when the page carries no marker
+static void GetPageMarker(DocumentHandle* document, bigint_type* value) {
+    *value = 0;
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    GetFirstPage(document, page_dictionary);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("VanillaMarker", key.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    boolean_type found = VANILLAPDF_RV_FALSE;
+    HandleGuard<ObjectHandle, Object_Release> marker;
+    ASSERT_EQ(DictionaryObject_TryFind(page_dictionary, key, &found, marker.out()), VANILLAPDF_ERROR_SUCCESS);
+    if (found != VANILLAPDF_RV_TRUE) {
+        return;
+    }
+
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer;
+    ASSERT_EQ(IntegerObject_FromObject(marker, integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_GetIntegerValue(integer, value), VANILLAPDF_ERROR_SUCCESS);
+}
+
+TEST(IncrementalSave, ModifiedObjectIsReadBack) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateSavedDocument(saved_stream);
+    auto saved_bytes = ReadAll(saved_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+    SetPageMarker(document, 42);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto output_bytes = ReadAll(output_stream);
+    ASSERT_GE(output_bytes.size(), saved_bytes.size());
+    EXPECT_EQ(output_bytes.compare(0, saved_bytes.size(), saved_bytes), 0);
+
+    // The document that was saved still sees its own change
+    bigint_type marker = 0;
+    GetPageMarker(document, &marker);
+    EXPECT_EQ(marker, 42);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened);
+
+    marker = 0;
+    GetPageMarker(reopened, &marker);
+    EXPECT_EQ(marker, 42);
+}
+
+TEST(IncrementalSave, SecondSaveStacksOnTheFirst) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateSavedDocument(saved_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+    SetPageMarker(document, 42);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> first_stream;
+    ASSERT_EQ(SaveIncremental(document, "first.pdf", first_stream), VANILLAPDF_ERROR_SUCCESS);
+    auto first_bytes = ReadAll(first_stream);
+
+    HandleGuard<FileHandle, File_Release> first_file;
+    HandleGuard<DocumentHandle, Document_Release> first_document;
+    OpenDocument(first_stream, "first.pdf", first_file, first_document);
+    SetPageMarker(first_document, 43);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> second_stream;
+    ASSERT_EQ(SaveIncremental(first_document, "second.pdf", second_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto second_bytes = ReadAll(second_stream);
+    ASSERT_GE(second_bytes.size(), first_bytes.size());
+    EXPECT_EQ(second_bytes.compare(0, first_bytes.size(), first_bytes), 0);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(second_stream, "second.pdf", reopened_file, reopened);
+
+    bigint_type marker = 0;
+    GetPageMarker(reopened, &marker);
+    EXPECT_EQ(marker, 43);
+}
+
+TEST(IncrementalSave, NewObjectIsReadBack) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateSavedDocument(saved_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+
+    // A new indirect object, reached from the page by reference
+    HandleGuard<FormXObjectHandle, FormXObject_Release> form;
+    HandleGuard<XObjectHandle, XObject_Release> xobject;
+    HandleGuard<ObjectHandle, Object_Release> form_object;
+    ASSERT_EQ(FormXObject_CreateFromDocument(document, form.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FormXObject_ToBaseXObject(form, xobject.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XObject_GetBaseObject(xobject, form_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> reference;
+    HandleGuard<ObjectHandle, Object_Release> reference_object;
+    ASSERT_EQ(IndirectReferenceObject_Create(reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(reference, form_object), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_ToObject(reference, reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    GetFirstPage(document, page_dictionary);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("VanillaForm", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(page_dictionary, key, reference_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> reopened_page;
+    GetFirstPage(reopened, reopened_page);
+
+    HandleGuard<ObjectHandle, Object_Release> found;
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> found_reference;
+    HandleGuard<ObjectHandle, Object_Release> found_form;
+    ASSERT_EQ(DictionaryObject_Find(reopened_page, key, found.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_FromObject(found, found_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_GetReferencedObject(found_reference, found_form.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ObjectType type = ObjectType_Undefined;
+    ASSERT_EQ(Object_GetObjectType(found_form, &type), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(type, ObjectType_Stream);
+}
+
+// Saving must not change the document being saved: its own cross-reference
+// table still resolves the modified object afterwards, not only the cached
+// wrappers that happen to hold it
+TEST(IncrementalSave, SavedDocumentKeepsItsObjects) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateSavedDocument(saved_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+    SetPageMarker(document, 42);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    // Object 3 is the page in the saved fixture
+    HandleGuard<ObjectHandle, Object_Release> page;
+    ASSERT_EQ(File_GetIndirectObject(file, 3, 0, page.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ObjectType type = ObjectType_Undefined;
+    ASSERT_EQ(Object_GetObjectType(page, &type), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(type, ObjectType_Dictionary);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    ASSERT_EQ(DictionaryObject_FromObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_CreateFromEncodedString("VanillaMarker", key.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    boolean_type found = VANILLAPDF_RV_FALSE;
+    ASSERT_EQ(DictionaryObject_Contains(page_dictionary, key, &found), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(found, VANILLAPDF_RV_TRUE);
+}
+
+} // namespace incremental_save

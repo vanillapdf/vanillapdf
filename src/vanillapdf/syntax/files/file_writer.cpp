@@ -1139,15 +1139,19 @@ XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destinatio
                     continue;
                 }
 
-                auto obj = used_entry->GetReference();
+                // This section is only an intermediate step - CloneXref copies it
+                // into the destination afterwards. An object records a single xref
+                // entry, and SetReference makes the new entry its owner, so passing
+                // the source object itself would take it away from the source entry
+                // and the source document would resolve it to null. The copy leaves
+                // the source untouched, at the cost of copying dirty objects twice.
+                auto obj = ObjectUtils::Clone<ObjectPtr>(used_entry->GetReference());
                 auto new_offset = used_entry->GetOffset();
 
                 XrefUsedEntryPtr new_entry = make_deferred<XrefUsedEntry>(
                     new_obj_number,
                     new_gen_number,
                     new_offset);
-
-                used_entry->ReleaseReference();
 
                 new_entry->SetFile(source);
                 new_entry->SetReference(obj);
@@ -1158,7 +1162,8 @@ XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destinatio
 
             if (entry->GetUsage() == XrefEntryBase::Usage::Compressed) {
                 auto compressed_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefCompressedEntryPtr>(entry);
-                auto obj = compressed_entry->GetReference();
+                // A copy, so the source keeps its object - see the used entries above
+                auto obj = ObjectUtils::Clone<ObjectPtr>(compressed_entry->GetReference());
                 auto new_obj_stream_number = compressed_entry->GetObjectStreamNumber();
                 auto new_index = compressed_entry->GetIndex();
 
@@ -1167,8 +1172,6 @@ XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destinatio
                     new_gen_number,
                     new_obj_stream_number,
                     new_index);
-
-                compressed_entry->ReleaseReference();
 
                 new_entry->SetFile(source);
                 new_entry->SetReference(obj);
