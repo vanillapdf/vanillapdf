@@ -327,4 +327,40 @@ TEST(IncrementalSave, SizeCoversNewObject) {
     EXPECT_EQ(incremental_size, saved_size + 1);
 }
 
+// Without a usable cross-reference table the parser rebuilds the chain from
+// the objects it finds, so no section lists object 0. It heads the list of
+// free objects (7.5.4) and must still not be given to a new object.
+TEST(IncrementalSave, NewObjectIsNotObjectZero) {
+    const char* contents =
+        "%PDF-1.7\n"
+        "1 0 obj\n<</Type /Catalog /Pages 2 0 R>>\nendobj\n"
+        "2 0 obj\n<</Type /Pages /Kids [3 0 R] /Count 1>>\nendobj\n"
+        "3 0 obj\n<</Type /Page /Parent 2 0 R>>\nendobj\n"
+        "trailer\n<</Root 1 0 R /Size 4>>\n"
+        "%%EOF\n";
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> stream;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InputOutputStream_WriteString(stream, contents), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(stream, "rebuilt.pdf", file, document);
+
+    HandleGuard<FormXObjectHandle, FormXObject_Release> form;
+    HandleGuard<XObjectHandle, XObject_Release> xobject;
+    HandleGuard<ObjectHandle, Object_Release> form_object;
+    ASSERT_EQ(FormXObject_CreateFromDocument(document, form.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FormXObject_ToBaseXObject(form, xobject.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XObject_GetBaseObject(xobject, form_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> reference;
+    ASSERT_EQ(IndirectReferenceObject_Create(reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(reference, form_object), VANILLAPDF_ERROR_SUCCESS);
+
+    biguint_type object_number = 0;
+    ASSERT_EQ(IndirectReferenceObject_GetReferencedObjectNumber(reference, &object_number), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(object_number, 4u);
+}
+
 } // namespace incremental_save
