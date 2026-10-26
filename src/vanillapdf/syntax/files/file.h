@@ -170,7 +170,8 @@ private:
         types::big_uint obj_number,
         types::ushort gen_number) const;
 
-    types::big_uint m_next_allocation = 0;
+    // Object 0 heads the list of free objects and is never allocated (7.5.4)
+    types::big_uint m_next_allocation = 1;
 
     std::unique_ptr<std::recursive_mutex> m_object_stream_lock = std::unique_ptr<std::recursive_mutex>(pdf_new std::recursive_mutex());
 
