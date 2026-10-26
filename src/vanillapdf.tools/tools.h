@@ -38,6 +38,7 @@ void register_decrypt(CLI::App& app, int& exit_code);
 void register_write_custom(CLI::App& app, int& exit_code);
 void register_read(CLI::App& app, int& exit_code);
 void register_resave(CLI::App& app, int& exit_code);
+void register_incremental(CLI::App& app, int& exit_code);
 void register_remove_page(CLI::App& app, int& exit_code);
 void register_verify(CLI::App& app, int& exit_code);
 void register_validate(CLI::App& app, int& exit_code);

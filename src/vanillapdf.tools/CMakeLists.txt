@@ -17,6 +17,7 @@ set(VANILLAPDF_TOOLS_SOURCES
     merge.cpp
     read.cpp
     resave.cpp
+    incremental.cpp
     remove_page.cpp
     sign.cpp
     sign_custom.cpp
