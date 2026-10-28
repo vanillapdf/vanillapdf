@@ -50,6 +50,25 @@ static void OpenDocument(
     ASSERT_EQ(Document_OpenFile(file, document.out()), VANILLAPDF_ERROR_SUCCESS);
 }
 
+// No cross-reference table, so the parser recovers the chain from the objects it finds
+static void OpenRecoveredDocument(
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& stream,
+    HandleGuard<FileHandle, File_Release>& file,
+    HandleGuard<DocumentHandle, Document_Release>& document
+) {
+    const char* contents =
+        "%PDF-1.7\n"
+        "1 0 obj\n<</Type /Catalog /Pages 2 0 R>>\nendobj\n"
+        "2 0 obj\n<</Type /Pages /Kids [3 0 R] /Count 1>>\nendobj\n"
+        "3 0 obj\n<</Type /Page /Parent 2 0 R>>\nendobj\n"
+        "trailer\n<</Root 1 0 R /Size 4>>\n"
+        "%%EOF\n";
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InputOutputStream_WriteString(stream, contents), VANILLAPDF_ERROR_SUCCESS);
+    OpenDocument(stream, "recovered.pdf", file, document);
+}
+
 static error_type SaveIncremental(
     DocumentHandle* document,
     const char* name,
@@ -327,25 +346,14 @@ TEST(IncrementalSave, SizeCoversNewObject) {
     EXPECT_EQ(incremental_size, saved_size + 1);
 }
 
-// Without a usable cross-reference table the parser rebuilds the chain from
+// Without a usable cross-reference table the parser recovers the chain from
 // the objects it finds, so no section lists object 0. It heads the list of
 // free objects (7.5.4) and must still not be given to a new object.
 TEST(IncrementalSave, NewObjectIsNotObjectZero) {
-    const char* contents =
-        "%PDF-1.7\n"
-        "1 0 obj\n<</Type /Catalog /Pages 2 0 R>>\nendobj\n"
-        "2 0 obj\n<</Type /Pages /Kids [3 0 R] /Count 1>>\nendobj\n"
-        "3 0 obj\n<</Type /Page /Parent 2 0 R>>\nendobj\n"
-        "trailer\n<</Root 1 0 R /Size 4>>\n"
-        "%%EOF\n";
-
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> stream;
-    ASSERT_EQ(InputOutputStream_CreateFromMemory(stream.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(InputOutputStream_WriteString(stream, contents), VANILLAPDF_ERROR_SUCCESS);
-
     HandleGuard<FileHandle, File_Release> file;
     HandleGuard<DocumentHandle, Document_Release> document;
-    OpenDocument(stream, "rebuilt.pdf", file, document);
+    OpenRecoveredDocument(stream, file, document);
 
     HandleGuard<FormXObjectHandle, FormXObject_Release> form;
     HandleGuard<XObjectHandle, XObject_Release> xobject;
@@ -361,6 +369,34 @@ TEST(IncrementalSave, NewObjectIsNotObjectZero) {
     biguint_type object_number = 0;
     ASSERT_EQ(IndirectReferenceObject_GetReferencedObjectNumber(reference, &object_number), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_EQ(object_number, 4u);
+}
+
+// A recovered chain has no section the update could refer to with /Prev
+TEST(IncrementalSave, RecoveredFileIsRefused) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenRecoveredDocument(stream, file, document);
+
+    boolean_type is_recovered = VANILLAPDF_RV_FALSE;
+    ASSERT_EQ(File_IsRecovered(file, &is_recovered), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(is_recovered, VANILLAPDF_RV_TRUE);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    EXPECT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_NOT_SUPPORTED);
+}
+
+TEST(IncrementalSave, SavedFileIsNotRecovered) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateSavedDocument(saved_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+
+    boolean_type is_recovered = VANILLAPDF_RV_TRUE;
+    ASSERT_EQ(File_IsRecovered(file, &is_recovered), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(is_recovered, VANILLAPDF_RV_FALSE);
 }
 
 } // namespace incremental_save

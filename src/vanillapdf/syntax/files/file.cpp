@@ -132,6 +132,10 @@ void File::ReadStructure() {
         spdlog::error("Reason: {}", e.what());
 
         _xref = stream.FindAllObjects();
+
+        // The chain does not match the file structure, so the file cannot be
+        // extended with an incremental update
+        m_recovered = true;
     }
 
     // Mark file as initialized before releasing the input lock so that any
