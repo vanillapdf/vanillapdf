@@ -108,6 +108,12 @@ void FileWriter::WriteIncremental(FilePtr source, FilePtr destination) {
         throw FileNotInitializedException(destination->GetFilenameString());
     }
 
+    // A recovered file has no cross-reference section the update could refer
+    // to with /Prev (7.5.6)
+    if (source->IsRecovered()) {
+        LOG_ERROR_AND_THROW(NotSupportedException, "Incremental update of a recovered file is not supported");
+    }
+
     auto input = source->GetInputStream();
     auto output = destination->GetInputOutputStream();
 

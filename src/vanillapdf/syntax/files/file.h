@@ -47,6 +47,11 @@ public:
         return _initialized;
     }
 
+    // The structure could not be read and was recovered by scanning the whole file
+    bool IsRecovered(void) const noexcept {
+        return m_recovered;
+    }
+
     void InitializeObjectStream(types::big_uint object_stream_number);
 
     ObjectPtr GetIndirectObject(
@@ -144,6 +149,7 @@ private:
     XrefChainPtr _xref;
 
     std::atomic<bool> _initialized = false;
+    bool m_recovered = false;
     std::string _full_path;
     BufferPtr _filename;
 
