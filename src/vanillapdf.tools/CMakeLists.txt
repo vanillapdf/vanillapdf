@@ -224,6 +224,10 @@ if(VANILLAPDF_ENABLE_TESTS)
         "19005-1_FAQ.PDF"
         "custom/minimalist.pdf"
         "pdf-association/pdf20examples/Simple-PDF-2.0-file.pdf"
+
+        # Cross-reference stream that does not list itself
+        "request_for_taxpayer.pdf"
+        "pdfjs/issue5874.pdf"
     )
 
     foreach(TEST_FILE ${VALIDATE_TEST_FILES})
@@ -241,24 +245,6 @@ if(VANILLAPDF_ENABLE_TESTS)
     endforeach()
 
     # Validate tests for files with known structural errors (expected to fail validation)
-
-    # issue5874.pdf: 1 xref bad-offset error (code=300), no warnings
-    add_test(
-        NAME "Tools.validate.pdfjs.issue5874"
-        COMMAND vanillapdf.tools validate -f "${VANILLAPDF_CORPUS_DIR}/pdfjs/issue5874.pdf"
-    )
-    set_tests_properties("Tools.validate.pdfjs.issue5874" PROPERTIES
-        PASS_REGULAR_EXPRESSION "Issues: 1 \\(1 error\\(s\\), 0 warning"
-    )
-
-    # request_for_taxpayer.pdf: 1 TrailerSizeMismatch warning (code=202) + 1 xref bad-offset error (code=300)
-    add_test(
-        NAME "Tools.validate.request_for_taxpayer"
-        COMMAND vanillapdf.tools validate -f "${VANILLAPDF_CORPUS_DIR}/request_for_taxpayer.pdf"
-    )
-    set_tests_properties("Tools.validate.request_for_taxpayer" PROPERTIES
-        PASS_REGULAR_EXPRESSION "Issues: 2 \\(1 error\\(s\\), 1 warning"
-    )
 
     # bug1011159.pdf: 1 TrailerSizeMismatch warning (code=202) only - still reports VALID
     add_test(
