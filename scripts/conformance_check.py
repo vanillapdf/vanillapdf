@@ -260,23 +260,18 @@ def main():
             continue
 
         # Step 2: qpdf --check
+        # Any warning fails as well (qpdf exit code 3), the allowlisted files are saved without any
         rc, output = run_qpdf_check(args.qpdf, out_path, password=password)
         if rc != 0:
-            # qpdf exit code 3 = warnings only (not errors)
-            if rc == 3:
-                passed += 1
-                if args.verbose:
-                    print(f"  WARN  {rel_path} (qpdf warnings)")
-            else:
-                failed += 1
-                qpdf_failures.append((rel_path, output.strip()))
-                print(f"  FAIL  {rel_path} (qpdf --check returned {rc})")
-                if args.verbose and output.strip():
-                    for line in output.strip().splitlines():
-                        print(f"        {line}")
-                continue
-        else:
-            passed += 1
+            failed += 1
+            qpdf_failures.append((rel_path, output.strip()))
+            print(f"  FAIL  {rel_path} (qpdf --check returned {rc})")
+            if args.verbose and output.strip():
+                for line in output.strip().splitlines():
+                    print(f"        {line}")
+            continue
+
+        passed += 1
 
         # Step 3: for encrypted files, verify qpdf can decrypt them
         if password is not None:
