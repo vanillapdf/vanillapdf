@@ -691,10 +691,16 @@ void FileWriter::RecalculateIncrementalXrefSize(XrefChainPtr source_chain, XrefB
     // as defined by the combination of the original section and all update sections.
     // Equivalently, this value shall be 1 greater than the highest object number defined in the file."
 
-    // New objects are allocated into the source chain as well, so it covers every object number
+    // New objects are allocated into the first section of the source chain, which is never
+    // a virtual table, so the chain covers every object number
     types::big_uint new_size = 0;
     for (auto it = source_chain->begin(); it != source_chain->end(); ++it) {
         auto xref = *it;
+
+        // Virtual tables are not stored in the file, they do not define any object
+        if (xref->GetType() == XrefBase::Type::Virtual) {
+            continue;
+        }
 
         for (auto& [obj_num, entry] : xref) {
             new_size = std::max<types::big_uint>(new_size, obj_num + 1);
