@@ -159,7 +159,7 @@ private:
     XrefChainPtr CloneXrefChain(FilePtr source, FilePtr destination);
     XrefBasePtr CloneXref(FilePtr destination, XrefBasePtr source);
     DictionaryObjectPtr CloneTrailerDictionary(FilePtr source, XrefBasePtr xref);
-    XrefBasePtr CreateIncrementalXref(FilePtr source, FilePtr destination);
+    bool TryCreateIncrementalXref(FilePtr source, FilePtr destination, OutputPointer<XrefBasePtr>& result);
 
     void WriteHeader(IOutputStreamPtr output, HeaderPtr header);
     void WriteXrefObjects(IOutputStreamPtr output, XrefBasePtr source);
