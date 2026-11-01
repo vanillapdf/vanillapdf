@@ -301,6 +301,32 @@ TEST(IncrementalSave, SavedDocumentKeepsItsObjects) {
     EXPECT_EQ(found, VANILLAPDF_RV_TRUE);
 }
 
+// Without changes there is nothing to append: a section with no entries would
+// also have no /Prev, which cuts the update off from the original file
+TEST(IncrementalSave, UnchangedSaveKeepsOriginalBytes) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateSavedDocument(saved_stream);
+    auto saved_bytes = ReadAll(saved_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto output_bytes = ReadAll(output_stream);
+    EXPECT_EQ(output_bytes, saved_bytes);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened);
+
+    bigint_type marker = -1;
+    GetPageMarker(reopened, &marker);
+    EXPECT_EQ(marker, 0);
+}
+
 // 7.5.5: /Size is one greater than the highest object number in the whole
 // file, not the number of entries in the new section
 TEST(IncrementalSave, SizeCoversWholeFile) {

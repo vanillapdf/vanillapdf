@@ -122,33 +122,39 @@ void FileWriter::WriteIncremental(FilePtr source, FilePtr destination) {
     // Write original data
     CopyStreamContent(input, output);
 
-    // TODO check the there is newline at the end
-
-    // Make an extra newline before starting new xref section
-    output->WriteLine();
-
     // The new section of the destination, holding copies of all changed entries
-    auto new_xref = CreateIncrementalXref(source, destination);
+    OutputPointer<XrefBasePtr> incremental_xref;
+    bool has_changes = TryCreateIncrementalXref(source, destination, incremental_xref);
 
-    // Insert the new section to destination xref chain
-    // NOTE: This is required, so that indirect references are accessible
-    auto dest_chain = destination->GetXrefChain();
-    dest_chain->Append(new_xref);
+    // Without changes, the original bytes are the whole update
+    if (has_changes) {
+        auto new_xref = *incremental_xref;
 
-    // Object stream contents has to be adjusted separately
-    RecalculateObjectStreamContent(dest_chain, new_xref);
+        // TODO check the there is newline at the end
 
-    // Stream length to be adjusted according to calculated size
-    RecalculateStreamsLength(new_xref);
+        // Make an extra newline before starting new xref section
+        output->WriteLine();
 
-    // The size covers the whole file, not only the new section
-    RecalculateIncrementalXrefSize(source->GetXrefChain(), new_xref);
+        // Insert the new section to destination xref chain
+        // NOTE: This is required, so that indirect references are accessible
+        auto dest_chain = destination->GetXrefChain();
+        dest_chain->Append(new_xref);
 
-    // Write all body objects
-    WriteXrefObjects(output, new_xref);
+        // Object stream contents has to be adjusted separately
+        RecalculateObjectStreamContent(dest_chain, new_xref);
 
-    // Write xref itself to output
-    WriteXref(output, new_xref);
+        // Stream length to be adjusted according to calculated size
+        RecalculateStreamsLength(new_xref);
+
+        // The size covers the whole file, not only the new section
+        RecalculateIncrementalXrefSize(source->GetXrefChain(), new_xref);
+
+        // Write all body objects
+        WriteXrefObjects(output, new_xref);
+
+        // Write xref itself to output
+        WriteXref(output, new_xref);
+    }
 
     // Notify observers
     BeforeOutputFlush(output);
@@ -1144,7 +1150,7 @@ DictionaryObjectPtr FileWriter::CloneTrailerDictionary(FilePtr source, XrefBaseP
     return new_trailer;
 }
 
-XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destination) {
+bool FileWriter::TryCreateIncrementalXref(FilePtr source, FilePtr destination, OutputPointer<XrefBasePtr>& result) {
     XrefFreeEntryPtr free_list_head_entry = make_deferred<XrefFreeEntry>(0, constant::MAX_GENERATION_NUMBER);
     free_list_head_entry->SetFile(destination);
 
@@ -1244,22 +1250,25 @@ XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destinatio
         }
     }
 
+    // No dirty entries, no section to write
+    if (!new_entries) {
+        return false;
+    }
+
     // Set trailer
     auto source_xref = chain->Begin()->Value();
     auto new_trailer = CloneTrailerDictionary(destination, source_xref);
 
-    // Skip table, if there were no dirty entries
-    if (new_entries) {
-        auto last_xref_offset = source_xref->GetOffset();
-        IntegerObjectPtr new_offset = make_deferred<IntegerObject>(last_xref_offset);
-        new_trailer->Insert(constant::Name::Prev, new_offset, true);
-    }
+    auto last_xref_offset = source_xref->GetOffset();
+    IntegerObjectPtr new_offset = make_deferred<IntegerObject>(last_xref_offset);
+    new_trailer->Insert(constant::Name::Prev, new_offset, true);
 
     new_table->SetTrailerDictionary(new_trailer);
     new_table->SetFile(destination);
     new_table->SetInitialized();
 
-    return new_table;
+    result = new_table;
+    return true;
 }
 
 void FileWriter::WriteEntry(IOutputStreamPtr output, XrefUsedEntryBasePtr entry) {
