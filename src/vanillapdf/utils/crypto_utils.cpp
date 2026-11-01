@@ -8,6 +8,7 @@
 #include <fmt/core.h>
 
 #if defined(VANILLAPDF_HAVE_OPENSSL)
+#include <openssl/asn1.h>
 #include <openssl/x509.h>
 #include <openssl/bio.h>
 #include <openssl/pem.h>
@@ -123,6 +124,17 @@ std::string CryptoUtils::GetLastOpensslError() {
     return fmt::format(
         "Error: '{}'\nFile: '{}'\nLine: '{}'\nData: '{}'\nFlags: '{}'\n",
         err_code, err_file, err_line, err_data, err_flags);
+#endif
+}
+
+size_t CryptoUtils::GetStringLength(const ASN1_STRING* value) {
+
+    // ASN1_STRING_length is deprecated since OpenSSL 4.1
+#if OPENSSL_VERSION_NUMBER >= 0x40100000L
+    return ASN1_STRING_get_length(value);
+#else
+    int length = ASN1_STRING_length(value);
+    return ValueConvertUtils::SafeConvert<size_t>(length);
 #endif
 }
 
