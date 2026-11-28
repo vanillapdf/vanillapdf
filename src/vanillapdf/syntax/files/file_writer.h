@@ -202,7 +202,7 @@ private:
     DictionaryObjectPtr AddWatermarkFont(FilePtr destination);
     void ApplyWatermarkPageNode(DictionaryObjectPtr obj, DictionaryObjectPtr watermark_font);
     void ApplyWatermarkPrependSave(StreamObjectPtr obj);
-    void ApplyWatermarkContentStream(StreamObjectPtr obj, ArrayObjectPtr<IntegerObjectPtr> media_box, const std::string& watermark_font);
+    void ApplyWatermarkContentStream(StreamObjectPtr obj, ArrayObjectPtr<RealObjectPtr> media_box, const std::string& watermark_font);
 
     XrefBasePtr FindPreviousXref(XrefChainPtr chain, XrefBasePtr source);
 
