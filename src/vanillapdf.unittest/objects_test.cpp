@@ -1,6 +1,8 @@
 #include "unittest.h"
 #include "handle_guard.h"
 
+#include <limits>
+
 namespace objects {
 
 TEST(LiteralStringObject, ParenthesesIncluded) {
@@ -392,6 +394,108 @@ TEST(RealObject, SerializationPrecision) {
     for (uint32_t i = 0; i < object_pdf_size; ++i) {
         EXPECT_EQ(object_pdf_data[i], REAL_VALUE_STRING_CHECK[i]);
     }
+}
+
+// Wraps a real object in an integer object sharing the same numeric value,
+// the same way bindings read a real number as an integer
+static void CreateIntegerFromReal(real_type value, HandleGuard<IntegerObjectHandle, IntegerObject_Release>& result) {
+    HandleGuard<RealObjectHandle, RealObject_Release> real_object;
+    HandleGuard<ObjectHandle, Object_Release> base_object;
+
+    ASSERT_EQ(RealObject_Create(real_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(RealObject_SetValue(real_object, value), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(RealObject_ToObject(real_object, base_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_FromObject(base_object, result.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NE(result.get(), nullptr);
+}
+
+static void ExpectIntegerValue(real_type value, bigint_type expected) {
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer_object;
+    CreateIntegerFromReal(value, integer_object);
+
+    bigint_type result = 0;
+    EXPECT_EQ(IntegerObject_GetIntegerValue(integer_object, &result), VANILLAPDF_ERROR_SUCCESS) << "value " << value;
+    EXPECT_EQ(result, expected) << "value " << value;
+}
+
+static void ExpectIntegerConversionError(real_type value) {
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer_object;
+    CreateIntegerFromReal(value, integer_object);
+
+    bigint_type result = 0;
+    EXPECT_EQ(IntegerObject_GetIntegerValue(integer_object, &result), VANILLAPDF_ERROR_CONVERSION) << "value " << value;
+}
+
+static void ExpectUnsignedIntegerValue(real_type value, biguint_type expected) {
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer_object;
+    CreateIntegerFromReal(value, integer_object);
+
+    biguint_type result = 0;
+    EXPECT_EQ(IntegerObject_GetUnsignedIntegerValue(integer_object, &result), VANILLAPDF_ERROR_SUCCESS) << "value " << value;
+    EXPECT_EQ(result, expected) << "value " << value;
+}
+
+static void ExpectUnsignedIntegerConversionError(real_type value) {
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer_object;
+    CreateIntegerFromReal(value, integer_object);
+
+    biguint_type result = 0;
+    EXPECT_EQ(IntegerObject_GetUnsignedIntegerValue(integer_object, &result), VANILLAPDF_ERROR_CONVERSION) << "value " << value;
+}
+
+// 2^63 and 2^64 are exact in a double
+const real_type TWO_POW_63 = 9223372036854775808.0;
+const real_type TWO_POW_64 = 18446744073709551616.0;
+
+TEST(RealObject, ReadAsIntegerWholeNumber) {
+    ExpectIntegerValue(100.0, 100);
+    ExpectIntegerValue(-3.0, -3);
+    ExpectIntegerValue(0.0, 0);
+    ExpectIntegerValue(-0.0, 0);
+    ExpectIntegerValue(-TWO_POW_63, std::numeric_limits<bigint_type>::lowest());
+}
+
+TEST(RealObject, ReadAsIntegerFraction) {
+    ExpectIntegerConversionError(0.5);
+    ExpectIntegerConversionError(-0.5);
+    ExpectIntegerConversionError(400.7);
+}
+
+TEST(RealObject, ReadAsIntegerOutOfRange) {
+    ExpectIntegerConversionError(TWO_POW_63);
+    ExpectIntegerConversionError(TWO_POW_64);
+    ExpectIntegerConversionError(-TWO_POW_64);
+    ExpectIntegerConversionError(std::numeric_limits<real_type>::quiet_NaN());
+    ExpectIntegerConversionError(std::numeric_limits<real_type>::infinity());
+    ExpectIntegerConversionError(-std::numeric_limits<real_type>::infinity());
+}
+
+TEST(RealObject, ReadAsUnsignedInteger) {
+    ExpectUnsignedIntegerValue(100.0, 100);
+    ExpectUnsignedIntegerValue(0.0, 0);
+    ExpectUnsignedIntegerValue(-0.0, 0);
+    ExpectUnsignedIntegerValue(TWO_POW_63, 9223372036854775808ULL);
+
+    ExpectUnsignedIntegerConversionError(0.5);
+    ExpectUnsignedIntegerConversionError(-0.5);
+    ExpectUnsignedIntegerConversionError(-1.0);
+    ExpectUnsignedIntegerConversionError(TWO_POW_64);
+    ExpectUnsignedIntegerConversionError(std::numeric_limits<real_type>::quiet_NaN());
+    ExpectUnsignedIntegerConversionError(std::numeric_limits<real_type>::infinity());
+}
+
+TEST(IntegerObject, ReadAsReal) {
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer_object;
+    HandleGuard<ObjectHandle, Object_Release> base_object;
+    HandleGuard<RealObjectHandle, RealObject_Release> real_object;
+
+    ASSERT_EQ(IntegerObject_CreateFromIntegerValue(-42, integer_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_ToObject(integer_object, base_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(RealObject_FromObject(base_object, real_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    real_type result = 0;
+    EXPECT_EQ(RealObject_GetValue(real_object, &result), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(result, -42.0);
 }
 
 TEST(NameObject, CreateRelease) {

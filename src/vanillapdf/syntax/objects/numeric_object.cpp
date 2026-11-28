@@ -167,8 +167,7 @@ types::big_uint NumericObjectBackend::GetUnsignedIntegerValue(void) const {
     }
 
     if (m_type == Type::Real) {
-        auto integer = ValueConvertUtils::SafeConvert<types::big_int>(m_real);
-        return ValueConvertUtils::SafeConvert<types::big_uint>(integer);
+        return ValueConvertUtils::SafeConvert<types::big_uint>(m_real);
     }
 
     assert(false && "Unknown numeric type");
