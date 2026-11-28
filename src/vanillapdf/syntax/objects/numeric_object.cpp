@@ -243,6 +243,17 @@ std::string NumericObjectBackend::ToString(void) const {
     LOG_ERROR_AND_THROW(InvalidParameterException, "Unknown numeric type: {}", static_cast<int>(m_type));
 }
 
+bool NumericObjectBackend::Equals(NumericObjectBackendPtr other) const {
+
+    // A real number compares by its real value, the same as RealObject::Equals does.
+    // Reading it as an integer would fail for a fractional value.
+    if (m_type == Type::Real || other->m_type == Type::Real) {
+        return GetRealValue() == other->GetRealValue();
+    }
+
+    return GetIntegerValue() == other->GetIntegerValue();
+}
+
 size_t NumericObjectBackend::Hash() const {
     if (m_type == Type::Real) {
         std::hash<decltype(m_real)> hasher;
