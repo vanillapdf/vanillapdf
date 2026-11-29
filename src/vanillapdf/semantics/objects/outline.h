@@ -17,9 +17,13 @@ class OutlineItemColor : public HighLevelObject<syntax::ArrayObjectPtr<syntax::R
 public:
     explicit OutlineItemColor(syntax::ArrayObjectPtr<syntax::RealObjectPtr> rgb);
 
-    syntax::RealObjectPtr Red(void) const;
-    syntax::RealObjectPtr Green(void) const;
-    syntax::RealObjectPtr Blue(void) const;
+    types::real GetRed(void) const;
+    types::real GetGreen(void) const;
+    types::real GetBlue(void) const;
+
+    void SetRed(types::real value);
+    void SetGreen(types::real value);
+    void SetBlue(types::real value);
 };
 
 class OutlineItemFlags : public HighLevelObject<syntax::IntegerObjectPtr> {

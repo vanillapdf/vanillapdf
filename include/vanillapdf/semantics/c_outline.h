@@ -254,18 +254,60 @@ extern "C"
 
     /**
     * \brief Get \b red component of defined RGB color
+    * \deprecated Use \ref OutlineItemColor_GetRedValue instead.
+    * The component is a real number in the range 0.0 to 1.0,
+    * reading a fractional value as an integer returns \ref VANILLAPDF_ERROR_CONVERSION.
+    * The result is a copy of the component, changing it does not change the document.
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetRed(OutlineItemColorHandle* handle, IntegerObjectHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetRed(OutlineItemColorHandle* handle, IntegerObjectHandle** result);
 
     /**
     * \brief Get \b green component of defined RGB color
+    * \deprecated Use \ref OutlineItemColor_GetGreenValue instead.
+    * The component is a real number in the range 0.0 to 1.0,
+    * reading a fractional value as an integer returns \ref VANILLAPDF_ERROR_CONVERSION.
+    * The result is a copy of the component, changing it does not change the document.
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetGreen(OutlineItemColorHandle* handle, IntegerObjectHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetGreen(OutlineItemColorHandle* handle, IntegerObjectHandle** result);
 
     /**
     * \brief Get \b blue component of defined RGB color
+    * \deprecated Use \ref OutlineItemColor_GetBlueValue instead.
+    * The component is a real number in the range 0.0 to 1.0,
+    * reading a fractional value as an integer returns \ref VANILLAPDF_ERROR_CONVERSION.
+    * The result is a copy of the component, changing it does not change the document.
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetBlue(OutlineItemColorHandle* handle, IntegerObjectHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetBlue(OutlineItemColorHandle* handle, IntegerObjectHandle** result);
+
+    /**
+    * \brief Get \b red component of defined RGB color, in the range 0.0 to 1.0
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetRedValue(OutlineItemColorHandle* handle, real_type* result);
+
+    /**
+    * \brief Get \b green component of defined RGB color, in the range 0.0 to 1.0
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetGreenValue(OutlineItemColorHandle* handle, real_type* result);
+
+    /**
+    * \brief Get \b blue component of defined RGB color, in the range 0.0 to 1.0
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetBlueValue(OutlineItemColorHandle* handle, real_type* result);
+
+    /**
+    * \brief Set \b red component of defined RGB color, in the range 0.0 to 1.0
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_SetRedValue(OutlineItemColorHandle* handle, real_type value);
+
+    /**
+    * \brief Set \b green component of defined RGB color, in the range 0.0 to 1.0
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_SetGreenValue(OutlineItemColorHandle* handle, real_type value);
+
+    /**
+    * \brief Set \b blue component of defined RGB color, in the range 0.0 to 1.0
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_SetBlueValue(OutlineItemColorHandle* handle, real_type value);
 
     /**
     * \brief Reinterpret current object as \ref IUnknownHandle
