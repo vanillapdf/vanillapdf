@@ -102,6 +102,11 @@ jobs:
       - name: Install qpdf
         run: choco install qpdf -y
 
+      # choco reports success when the package feed is unreachable and nothing
+      # was installed. Fail here, before the build, if qpdf is not available.
+      - name: Verify qpdf
+        run: qpdf --version
+
       - name: Bootstrap vcpkg
         run: ${{ github.workspace }}\external\vcpkg\bootstrap-vcpkg.bat
 
