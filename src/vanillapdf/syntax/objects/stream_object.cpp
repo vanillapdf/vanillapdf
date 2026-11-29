@@ -82,6 +82,15 @@ Object::Type StreamObject::GetObjectType(void) const noexcept {
 StreamObject* StreamObject::Clone(void) const {
     StreamObjectPtr result(pdf_new StreamObject(), false);
 
+    // The clone is usually attached to a different file and cannot load the body
+    // from this offset later, so load it now. Do it before taking the
+    // recursive _access_lock: otherwise the unlock in GetBodyRaw() would not
+    // release it around the file I/O, and the I/O could deadlock with parsing.
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/662
+    if (_raw_data_offset != constant::BAD_OFFSET) {
+        GetBodyRaw();
+    }
+
     ACCESS_LOCK_GUARD(_access_lock);
 
     result->_header = _header->Clone();

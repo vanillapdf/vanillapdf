@@ -38,6 +38,7 @@ set(VANILLAPDF_UNITTEST_SOURCES
     filter_test.cpp
     text_string_encoding_test.cpp
     file_structure_validator_test.cpp
+    file_writer_test.cpp
     test_environment.cpp
     attributes_test.cpp
     objects_test.cpp
