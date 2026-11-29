@@ -306,8 +306,11 @@ VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetRed(OutlineItem
 
     try
     {
-        auto value = obj->Red();
-        auto ptr = value.AddRefGet();
+        // The component is a real number, a fractional value fails the conversion
+        auto value = obj->GetRed();
+        auto value_converted = ValueConvertUtils::SafeConvert<types::big_int>(value);
+        auto integer = make_deferred<syntax::IntegerObject>(value_converted);
+        auto ptr = integer.AddRefGet();
         *result = reinterpret_cast<IntegerObjectHandle*>(ptr);
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS
@@ -321,8 +324,11 @@ VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetGreen(OutlineIt
 
     try
     {
-        auto value = obj->Green();
-        auto ptr = value.AddRefGet();
+        // The component is a real number, a fractional value fails the conversion
+        auto value = obj->GetGreen();
+        auto value_converted = ValueConvertUtils::SafeConvert<types::big_int>(value);
+        auto integer = make_deferred<syntax::IntegerObject>(value_converted);
+        auto ptr = integer.AddRefGet();
         *result = reinterpret_cast<IntegerObjectHandle*>(ptr);
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS
@@ -336,9 +342,87 @@ VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetBlue(OutlineIte
 
     try
     {
-        auto value = obj->Blue();
-        auto ptr = value.AddRefGet();
+        // The component is a real number, a fractional value fails the conversion
+        auto value = obj->GetBlue();
+        auto value_converted = ValueConvertUtils::SafeConvert<types::big_int>(value);
+        auto integer = make_deferred<syntax::IntegerObject>(value_converted);
+        auto ptr = integer.AddRefGet();
         *result = reinterpret_cast<IntegerObjectHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetRedValue(OutlineItemColorHandle* handle, real_type* result)
+{
+    OutlineItemColor* obj = reinterpret_cast<OutlineItemColor*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        *result = obj->GetRed();
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetGreenValue(OutlineItemColorHandle* handle, real_type* result)
+{
+    OutlineItemColor* obj = reinterpret_cast<OutlineItemColor*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        *result = obj->GetGreen();
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_GetBlueValue(OutlineItemColorHandle* handle, real_type* result)
+{
+    OutlineItemColor* obj = reinterpret_cast<OutlineItemColor*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        *result = obj->GetBlue();
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_SetRedValue(OutlineItemColorHandle* handle, real_type value)
+{
+    OutlineItemColor* obj = reinterpret_cast<OutlineItemColor*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+
+    try
+    {
+        obj->SetRed(value);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_SetGreenValue(OutlineItemColorHandle* handle, real_type value)
+{
+    OutlineItemColor* obj = reinterpret_cast<OutlineItemColor*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+
+    try
+    {
+        obj->SetGreen(value);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION OutlineItemColor_SetBlueValue(OutlineItemColorHandle* handle, real_type value)
+{
+    OutlineItemColor* obj = reinterpret_cast<OutlineItemColor*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+
+    try
+    {
+        obj->SetBlue(value);
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS
 }

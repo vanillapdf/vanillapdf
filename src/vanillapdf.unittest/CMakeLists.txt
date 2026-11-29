@@ -50,6 +50,7 @@ set(VANILLAPDF_UNITTEST_SOURCES
     signature_verifier_test.cpp
     thread_safety_test.cpp
     name_dictionary_test.cpp
+    outline_test.cpp
     io_strategy_test.cpp
     license_info_test.cpp
     content_stream_test.cpp

@@ -1382,24 +1382,23 @@ error_type process_outline_base(OutlineBaseHandle* outline, int nested) {
 }
 
 error_type process_outline_item_color(OutlineItemColorHandle* obj, int nested) {
-    IntegerObjectHandle* red = NULL;
-    IntegerObjectHandle* green = NULL;
-    IntegerObjectHandle* blue = NULL;
+    real_type red = 0;
+    real_type green = 0;
+    real_type blue = 0;
 
     print_spaces(nested);
     print_text("Outline item color begin\n");
 
-    RETURN_ERROR_IF_NOT_SUCCESS(OutlineItemColor_GetRed(obj, &red));
-    RETURN_ERROR_IF_NOT_SUCCESS(OutlineItemColor_GetGreen(obj, &green));
-    RETURN_ERROR_IF_NOT_SUCCESS(OutlineItemColor_GetBlue(obj, &blue));
+    RETURN_ERROR_IF_NOT_SUCCESS(OutlineItemColor_GetRedValue(obj, &red));
+    RETURN_ERROR_IF_NOT_SUCCESS(OutlineItemColor_GetGreenValue(obj, &green));
+    RETURN_ERROR_IF_NOT_SUCCESS(OutlineItemColor_GetBlueValue(obj, &blue));
 
-    RETURN_ERROR_IF_NOT_SUCCESS(process_integer(red, nested + 1));
-    RETURN_ERROR_IF_NOT_SUCCESS(process_integer(green, nested + 1));
-    RETURN_ERROR_IF_NOT_SUCCESS(process_integer(blue, nested + 1));
-
-    RETURN_ERROR_IF_NOT_SUCCESS(IntegerObject_Release(red));
-    RETURN_ERROR_IF_NOT_SUCCESS(IntegerObject_Release(green));
-    RETURN_ERROR_IF_NOT_SUCCESS(IntegerObject_Release(blue));
+    print_spaces(nested + 1);
+    print_text("Red: %g\n", red);
+    print_spaces(nested + 1);
+    print_text("Green: %g\n", green);
+    print_spaces(nested + 1);
+    print_text("Blue: %g\n", blue);
 
     print_spaces(nested);
     print_text("Outline item color end\n");

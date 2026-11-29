@@ -129,9 +129,35 @@ bool Outline::Count(syntax::IntegerObjectPtr& result) const {
     return true;
 }
 
-syntax::RealObjectPtr OutlineItemColor::Red(void) const { return _obj->GetValue(0); }
-syntax::RealObjectPtr OutlineItemColor::Green(void) const { return _obj->GetValue(1); }
-syntax::RealObjectPtr OutlineItemColor::Blue(void) const { return _obj->GetValue(2); }
+types::real OutlineItemColor::GetRed(void) const {
+    auto component = _obj->GetValue(0);
+    return component->GetValue();
+}
+
+types::real OutlineItemColor::GetGreen(void) const {
+    auto component = _obj->GetValue(1);
+    return component->GetValue();
+}
+
+types::real OutlineItemColor::GetBlue(void) const {
+    auto component = _obj->GetValue(2);
+    return component->GetValue();
+}
+
+void OutlineItemColor::SetRed(types::real value) {
+    auto component = make_deferred<syntax::RealObject>(value);
+    _obj->SetValue(0, component);
+}
+
+void OutlineItemColor::SetGreen(types::real value) {
+    auto component = make_deferred<syntax::RealObject>(value);
+    _obj->SetValue(1, component);
+}
+
+void OutlineItemColor::SetBlue(types::real value) {
+    auto component = make_deferred<syntax::RealObject>(value);
+    _obj->SetValue(2, component);
+}
 
 bool OutlineItem::Destination(OutputDestinationPtr& result) const {
     if (!_obj->Contains(constant::Name::Dest)) {
