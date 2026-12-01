@@ -47,7 +47,10 @@ int process_encrypt(const EncryptOptions& options) {
 
     RETURN_ERROR_IF_NOT_SUCCESS(DocumentEncryptionSettings_SetAlgorithm(encryption_settings, encryption_algorithm));
     RETURN_ERROR_IF_NOT_SUCCESS(DocumentEncryptionSettings_SetKeyLength(encryption_settings, options.key_length));
-    RETURN_ERROR_IF_NOT_SUCCESS(DocumentEncryptionSettings_SetUserAccessPermissions(encryption_settings, UserAccessPermissionFlag_None));
+
+    // Grant every action, as qpdf does by default: the passwords protect the content,
+    // and access restrictions are not needed by the tool
+    RETURN_ERROR_IF_NOT_SUCCESS(DocumentEncryptionSettings_SetUserAccessPermissions(encryption_settings, UserAccessPermissionFlag_All));
 
     RETURN_ERROR_IF_NOT_SUCCESS(Buffer_CreateFromData(options.owner_password.c_str(), options.owner_password.size(), owner_password_buffer.out()));
     RETURN_ERROR_IF_NOT_SUCCESS(Buffer_CreateFromData(options.user_password.c_str(), options.user_password.size(), user_password_buffer.out()));

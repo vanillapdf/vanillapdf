@@ -14,39 +14,12 @@ namespace semantics {
     }
 
     int32_t DocumentEncryptionSettings::GetPermissionInteger(UserAccessPermissionFlags value) {
+        // ISO 32000 Table 22: a set bit grants the action, a clear bit denies it.
+        // Start from a value that denies every action and set the bit of each
+        // flag that the caller passes. The reserved bits 7-8 and 13-32 stay 1.
         int32_t permission_value = -1;
 
-        if (value & UserAccessPermissionFlags::PrintDegraded) {
-            permission_value &= ~UserAccessPermissionFlags::PrintDegraded;
-        }
-
-        if (value & UserAccessPermissionFlags::ModifyContents) {
-            permission_value &= ~UserAccessPermissionFlags::ModifyContents;
-        }
-
-        if (value & UserAccessPermissionFlags::CopyAndExtract) {
-            permission_value &= ~UserAccessPermissionFlags::CopyAndExtract;
-        }
-
-        if (value & UserAccessPermissionFlags::AddAnnotations) {
-            permission_value &= ~UserAccessPermissionFlags::AddAnnotations;
-        }
-
-        if (value & UserAccessPermissionFlags::FillForms) {
-            permission_value &= ~UserAccessPermissionFlags::FillForms;
-        }
-
-        if (value & UserAccessPermissionFlags::ExtractText) {
-            permission_value &= ~UserAccessPermissionFlags::ExtractText;
-        }
-
-        if (value & UserAccessPermissionFlags::AssembleDocument) {
-            permission_value &= ~UserAccessPermissionFlags::AssembleDocument;
-        }
-
-        if (value & UserAccessPermissionFlags::PrintFaithful) {
-            permission_value &= ~UserAccessPermissionFlags::PrintFaithful;
-        }
+        permission_value &= ~UserAccessPermissionFlags::All;
 
         // ISO 32000 Table 22: bit positions 1 and 2 are reserved and shall be 0.
         // Leaving them set yields a /P value (e.g. -1) that we can still decrypt
@@ -55,6 +28,38 @@ namespace semantics {
         // conformant reader normalizes these reserved bits before deriving it.
         permission_value &= ~0x1;
         permission_value &= ~0x2;
+
+        if (value & UserAccessPermissionFlags::PrintDegraded) {
+            permission_value |= UserAccessPermissionFlags::PrintDegraded;
+        }
+
+        if (value & UserAccessPermissionFlags::ModifyContents) {
+            permission_value |= UserAccessPermissionFlags::ModifyContents;
+        }
+
+        if (value & UserAccessPermissionFlags::CopyAndExtract) {
+            permission_value |= UserAccessPermissionFlags::CopyAndExtract;
+        }
+
+        if (value & UserAccessPermissionFlags::AddAnnotations) {
+            permission_value |= UserAccessPermissionFlags::AddAnnotations;
+        }
+
+        if (value & UserAccessPermissionFlags::FillForms) {
+            permission_value |= UserAccessPermissionFlags::FillForms;
+        }
+
+        if (value & UserAccessPermissionFlags::ExtractText) {
+            permission_value |= UserAccessPermissionFlags::ExtractText;
+        }
+
+        if (value & UserAccessPermissionFlags::AssembleDocument) {
+            permission_value |= UserAccessPermissionFlags::AssembleDocument;
+        }
+
+        if (value & UserAccessPermissionFlags::PrintFaithful) {
+            permission_value |= UserAccessPermissionFlags::PrintFaithful;
+        }
 
         return permission_value;
     }
