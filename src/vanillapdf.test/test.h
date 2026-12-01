@@ -21,19 +21,19 @@ extern const int VANILLAPDF_TEST_ERROR_HEAP_CORRUPTION;
 extern const int VANILLAPDF_TEST_ERROR_FAILURE;
 
 /* Support functions */
-boolean_type is_quiet_mode();
+boolean_type is_quiet_mode(void);
 error_type set_quiet_mode(boolean_type value);
 void print_spaces(int nested);
 void print_text(const char * const format, ...);
-error_type print_last_error();
+error_type print_last_error(void);
 
 /* Utilities */
 error_type process_buffer(BufferHandle* buffer, int nested);
 error_type process_version(PDFVersion version, int nested);
-error_type process_library_info();
+error_type process_library_info(void);
 error_type process_license_info(string_type license_file);
-error_type process_logging();
-error_type process_constants();
+error_type process_logging(void);
+error_type process_constants(void);
 
 /* Files */
 error_type process_file(FileHandle* file, int nested);

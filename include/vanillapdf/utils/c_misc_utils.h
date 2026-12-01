@@ -28,13 +28,13 @@ extern "C" {
     * \brief Initialize OpenSSL with the default \ref CryptoSettingsHandle
     * \deprecated Use CryptoUtils_Initialize instead
     */
-    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION MiscUtils_InitializeOpenSSL();
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION MiscUtils_InitializeOpenSSL(void);
 
     /**
     * \brief Release what the initialization loaded
     * \deprecated Use CryptoUtils_Cleanup instead
     */
-    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION MiscUtils_CleanupOpenSSL();
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION MiscUtils_CleanupOpenSSL(void);
 
     /** @} */
 

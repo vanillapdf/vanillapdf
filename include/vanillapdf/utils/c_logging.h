@@ -194,7 +194,7 @@ extern "C"
     /**
     * \brief Gracefully terminate the entire logging ecosystem
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION Logging_Shutdown();
+    VANILLAPDF_API error_type CALLING_CONVENTION Logging_Shutdown(void);
 
     /** @} */
 

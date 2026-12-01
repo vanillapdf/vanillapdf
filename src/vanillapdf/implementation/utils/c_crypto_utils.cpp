@@ -27,7 +27,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION CryptoUtils_GetLegacyAlgorithmsAvai
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
-VANILLAPDF_API error_type CALLING_CONVENTION CryptoUtils_Cleanup() {
+VANILLAPDF_API error_type CALLING_CONVENTION CryptoUtils_Cleanup(void) {
     try {
         CryptoUtils::Cleanup();
         return VANILLAPDF_ERROR_SUCCESS;

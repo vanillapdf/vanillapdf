@@ -11,7 +11,7 @@ const int VANILLAPDF_TEST_ERROR_FAILURE = 255;
 
 static boolean_type quiet_mode = 0;
 
-boolean_type is_quiet_mode() {
+boolean_type is_quiet_mode(void) {
     return quiet_mode;
 }
 
@@ -124,7 +124,7 @@ error_type process_version(PDFVersion version, int nested) {
 }
 
 //! [Test logging]
-error_type process_logging() {
+error_type process_logging(void) {
 
     // Disable logging for unit testing
     RETURN_ERROR_IF_NOT_SUCCESS(Logging_SetSeverity(LoggingSeverity_Off));
@@ -133,7 +133,7 @@ error_type process_logging() {
 }
 //! [Test logging]
 
-error_type process_constants() {
+error_type process_constants(void) {
     boolean_type dummy_boolean;
     error_type dummy_error;
     const NameObjectHandle* dummy_name = NULL;
@@ -438,7 +438,7 @@ error_type process_license_info(string_type license_file) {
 //! [Set license file]
 
 //! [Print library info]
-error_type process_library_info() {
+error_type process_library_info(void) {
 
     // Misc
     string_type library_author = NULL;
@@ -483,7 +483,7 @@ error_type process_library_info() {
 //! [Print library info]
 
 //! [Print last error]
-error_type print_last_error() {
+error_type print_last_error(void) {
     error_type error = 0;
     char* error_message = NULL;
     char* error_code_name = NULL;
