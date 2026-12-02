@@ -21,7 +21,12 @@ XrefEntryBasePtr XrefChain::GetXrefEntry(types::big_uint obj_number, types::usho
             continue;
         }
 
-        assert(found->GetObjectNumber() == obj_number && found->GetGenerationNumber() == gen_number);
+        // 2026-12-02: Disabled until the xref repair is redesigned,
+        // see https://github.com/vanillapdf/vanillapdf/issues/677
+        // Damaged files can have entries pointing to the wrong object.
+        // When such an entry is loaded, it takes the number of the object it points to,
+        // but the table still finds it under the old number until it is repaired.
+        //assert(found->GetObjectNumber() == obj_number && found->GetGenerationNumber() == gen_number);
         return *found;
     }
 
@@ -42,7 +47,9 @@ bool XrefChain::Contains(types::big_uint obj_number, types::ushort gen_number) c
             continue;
         }
 
-        assert(found->GetObjectNumber() == obj_number && found->GetGenerationNumber() == gen_number);
+        // 2026-12-02: Disabled until the xref repair is redesigned, see GetXrefEntry
+        // and https://github.com/vanillapdf/vanillapdf/issues/677
+        //assert(found->GetObjectNumber() == obj_number && found->GetGenerationNumber() == gen_number);
         return true;
     }
 
