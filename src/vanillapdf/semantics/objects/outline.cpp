@@ -28,6 +28,13 @@ syntax::StringObjectPtr OutlineItem::Title(void) const {
 
 OutlineBasePtr OutlineItem::Parent(void) const {
     auto parent = _obj->FindAs<syntax::DictionaryObjectPtr>(constant::Name::Parent);
+
+    // The parent of a top-level item is the outline dictionary, which has no /Parent.
+    // The parent of a nested item is another item, for which /Parent is required.
+    if (parent->Contains(constant::Name::Parent)) {
+        return make_deferred<OutlineItem>(parent);
+    }
+
     return make_deferred<Outline>(parent);
 }
 
