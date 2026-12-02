@@ -43,8 +43,10 @@ VANILLAPDF_API error_type CALLING_CONVENTION Date_SetYear(DateHandle* handle, in
     Date* obj = reinterpret_cast<Date*>(handle);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
 
-    obj->SetYear(value);
-    return VANILLAPDF_ERROR_SUCCESS;
+    try {
+        obj->SetYear(value);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
 VANILLAPDF_API error_type CALLING_CONVENTION Date_GetMonth(DateHandle* handle, integer_type* result)
@@ -61,8 +63,10 @@ VANILLAPDF_API error_type CALLING_CONVENTION Date_SetMonth(DateHandle* handle, i
     Date* obj = reinterpret_cast<Date*>(handle);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
 
-    obj->SetMonth(value);
-    return VANILLAPDF_ERROR_SUCCESS;
+    try {
+        obj->SetMonth(value);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
 VANILLAPDF_API error_type CALLING_CONVENTION Date_GetDay(DateHandle* handle, integer_type* result)
@@ -79,8 +83,10 @@ VANILLAPDF_API error_type CALLING_CONVENTION Date_SetDay(DateHandle* handle, int
     Date* obj = reinterpret_cast<Date*>(handle);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
 
-    obj->SetDay(value);
-    return VANILLAPDF_ERROR_SUCCESS;
+    try {
+        obj->SetDay(value);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
 VANILLAPDF_API error_type CALLING_CONVENTION Date_GetHour(DateHandle* handle, integer_type* result)
@@ -97,8 +103,10 @@ VANILLAPDF_API error_type CALLING_CONVENTION Date_SetHour(DateHandle* handle, in
     Date* obj = reinterpret_cast<Date*>(handle);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
 
-    obj->SetHour(value);
-    return VANILLAPDF_ERROR_SUCCESS;
+    try {
+        obj->SetHour(value);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
 VANILLAPDF_API error_type CALLING_CONVENTION Date_GetMinute(DateHandle* handle, integer_type* result)
@@ -115,8 +123,10 @@ VANILLAPDF_API error_type CALLING_CONVENTION Date_SetMinute(DateHandle* handle, 
     Date* obj = reinterpret_cast<Date*>(handle);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
 
-    obj->SetMinute(value);
-    return VANILLAPDF_ERROR_SUCCESS;
+    try {
+        obj->SetMinute(value);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
 VANILLAPDF_API error_type CALLING_CONVENTION Date_GetSecond(DateHandle* handle, integer_type* result)
@@ -133,8 +143,10 @@ VANILLAPDF_API error_type CALLING_CONVENTION Date_SetSecond(DateHandle* handle, 
     Date* obj = reinterpret_cast<Date*>(handle);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
 
-    obj->SetSecond(value);
-    return VANILLAPDF_ERROR_SUCCESS;
+    try {
+        obj->SetSecond(value);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
 VANILLAPDF_API error_type CALLING_CONVENTION Date_GetTimezone(DateHandle* handle, TimezoneType* result)
@@ -161,18 +173,20 @@ VANILLAPDF_API error_type CALLING_CONVENTION Date_SetTimezone(DateHandle* handle
     Date* obj = reinterpret_cast<Date*>(handle);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
 
-    switch (value) {
-        case TimezoneType_UTC:
-            obj->SetTimezone(Timezone::UTC); break;
-        case TimezoneType_Later:
-            obj->SetTimezone(Timezone::Later); break;
-        case TimezoneType_Earlier:
-            obj->SetTimezone(Timezone::Earlier); break;
-        default:
-            return Errors::SetLastError(VANILLAPDF_ERROR_GENERAL, "Unknown timezone type");
-    }
+    try {
+        switch (value) {
+            case TimezoneType_UTC:
+                obj->SetTimezone(Timezone::UTC); break;
+            case TimezoneType_Later:
+                obj->SetTimezone(Timezone::Later); break;
+            case TimezoneType_Earlier:
+                obj->SetTimezone(Timezone::Earlier); break;
+            default:
+                return Errors::SetLastError(VANILLAPDF_ERROR_GENERAL, "Unknown timezone type");
+        }
 
-    return VANILLAPDF_ERROR_SUCCESS;
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
 VANILLAPDF_API error_type CALLING_CONVENTION Date_GetHourOffset(DateHandle* handle, integer_type* result)
@@ -189,8 +203,10 @@ VANILLAPDF_API error_type CALLING_CONVENTION Date_SetHourOffset(DateHandle* hand
     Date* obj = reinterpret_cast<Date*>(handle);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
 
-    obj->SetHourOffset(value);
-    return VANILLAPDF_ERROR_SUCCESS;
+    try {
+        obj->SetHourOffset(value);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
 VANILLAPDF_API error_type CALLING_CONVENTION Date_GetMinuteOffset(DateHandle* handle, integer_type* result)
@@ -207,8 +223,10 @@ VANILLAPDF_API error_type CALLING_CONVENTION Date_SetMinuteOffset(DateHandle* ha
     Date* obj = reinterpret_cast<Date*>(handle);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
 
-    obj->SetMinuteOffset(value);
-    return VANILLAPDF_ERROR_SUCCESS;
+    try {
+        obj->SetMinuteOffset(value);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
 VANILLAPDF_API error_type CALLING_CONVENTION Date_ToUnknown(DateHandle* handle, IUnknownHandle** result) {
