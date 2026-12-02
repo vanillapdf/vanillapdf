@@ -52,7 +52,7 @@ extern "C"
     /**
     * \brief Reset peak and total counters to current active count.
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION ObjectDiagnostics_ResetCounters();
+    VANILLAPDF_API error_type CALLING_CONVENTION ObjectDiagnostics_ResetCounters(void);
 
     /** @} */
 

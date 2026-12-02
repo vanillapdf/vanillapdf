@@ -33,7 +33,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION ObjectDiagnostics_GetTotalObjectsCr
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
-VANILLAPDF_API error_type CALLING_CONVENTION ObjectDiagnostics_ResetCounters() {
+VANILLAPDF_API error_type CALLING_CONVENTION ObjectDiagnostics_ResetCounters(void) {
     try {
         IUnknown::ResetDiagnosticCounters();
         return VANILLAPDF_ERROR_SUCCESS;

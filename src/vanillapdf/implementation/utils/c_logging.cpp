@@ -166,7 +166,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION Logging_SetSeverity(LoggingSeverity
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
-VANILLAPDF_API error_type CALLING_CONVENTION Logging_Shutdown()
+VANILLAPDF_API error_type CALLING_CONVENTION Logging_Shutdown(void)
 {
     try
     {

@@ -215,7 +215,7 @@ extern "C"
     * Do not call this function while another thread calls a library function,
     * because that thread can still use a logger after it is released.
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION Logging_Shutdown();
+    VANILLAPDF_API error_type CALLING_CONVENTION Logging_Shutdown(void);
 
     /** @} */
 

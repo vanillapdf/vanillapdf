@@ -150,6 +150,18 @@ function(vanillapdf_target_compile_defaults TARGET)
             -Wno-unused-parameter
         )
 
+        # Apply only to C
+        target_compile_options(${TARGET} PRIVATE
+
+            # The C sources include the public C headers, so these warnings check
+            # the headers the way a strict C consumer compiles them.
+            # A declaration with empty parentheses has no prototype in C and
+            # breaks consumers that build with -Wstrict-prototypes -Werror.
+            # Clang enables -Wstrict-prototypes with -Wpedantic, GCC does not.
+            $<$<COMPILE_LANGUAGE:C>:-Wpedantic>
+            $<$<COMPILE_LANGUAGE:C>:-Wstrict-prototypes>
+        )
+
         # Apply only to C++
         target_compile_options(${TARGET} PRIVATE
 

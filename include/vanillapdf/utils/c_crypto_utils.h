@@ -63,7 +63,7 @@ extern "C"
     * to apply different settings, or before unloading the library. The toolkit can be initialized again
     * afterwards, explicitly or by the next cryptographic operation.
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION CryptoUtils_Cleanup();
+    VANILLAPDF_API error_type CALLING_CONVENTION CryptoUtils_Cleanup(void);
 
     /** @} */
 
