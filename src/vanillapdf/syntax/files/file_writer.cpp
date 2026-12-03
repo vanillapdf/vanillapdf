@@ -148,7 +148,8 @@ void FileWriter::WriteIncremental(FilePtr source, FilePtr destination) {
         RecalculateStreamsLength(new_xref);
 
         // The size covers the whole file, not only the new section
-        RecalculateIncrementalXrefSize(source->GetXrefChain(), new_xref);
+        auto source_chain = source->GetXrefChain();
+        RecalculateIncrementalXrefSize(source_chain, new_xref);
 
         // Write all body objects
         WriteXrefObjects(output, new_xref);
@@ -717,7 +718,8 @@ void FileWriter::RecalculateIncrementalXrefSize(XrefChainPtr source_chain, XrefB
         auto trailer_dictionary = xref->GetTrailerDictionary();
         if (trailer_dictionary->Contains(constant::Name::Size)) {
             auto previous_size = trailer_dictionary->FindAs<IntegerObjectPtr>(constant::Name::Size);
-            new_size = std::max<types::big_uint>(new_size, previous_size->SafeConvert<types::big_uint>());
+            auto previous_size_converted = previous_size->SafeConvert<types::big_uint>();
+            new_size = std::max<types::big_uint>(new_size, previous_size_converted);
         }
     }
 
@@ -1159,11 +1161,13 @@ DictionaryObjectPtr FileWriter::CreateIncrementalTrailerDictionary(FilePtr desti
     DictionaryObjectPtr new_trailer;
 
     // Recalculated over the whole file, once the section is complete
-    IntegerObjectPtr new_size = make_deferred<IntegerObject>(source_xref->GetSize());
+    auto source_size = source_xref->GetSize();
+    IntegerObjectPtr new_size = make_deferred<IntegerObject>(source_size);
     new_trailer->Insert(constant::Name::Size, new_size);
 
     // The update refers to the newest section of the source (7.5.6)
-    IntegerObjectPtr new_prev = make_deferred<IntegerObject>(source_xref->GetOffset());
+    auto source_offset = source_xref->GetOffset();
+    IntegerObjectPtr new_prev = make_deferred<IntegerObject>(source_offset);
     new_trailer->Insert(constant::Name::Prev, new_prev);
 
     auto source_trailer = source_xref->GetTrailerDictionary();
@@ -1329,7 +1333,8 @@ bool FileWriter::TryCreateIncrementalXref(FilePtr source, FilePtr destination, O
             continue;
         }
 
-        if (AddDirtyIncrementalEntries(xref_table->GetHybridStream(), destination, new_table)) {
+        auto hybrid_stream = xref_table->GetHybridStream();
+        if (AddDirtyIncrementalEntries(hybrid_stream, destination, new_table)) {
             new_entries = true;
         }
     }
