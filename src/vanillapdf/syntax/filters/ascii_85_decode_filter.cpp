@@ -2,12 +2,66 @@
 #include "ascii_85_decode_filter.h"
 #include "syntax/exceptions/syntax_exceptions.h"
 #include "utils/character.h"
+#include "utils/math_utils.h"
 
 namespace vanillapdf {
 namespace syntax {
 
-BufferPtr ASCII85DecodeFilter::Encode(IInputStreamPtr, types::stream_size, DictionaryObjectPtr parameters /* = DictionaryObjectPtr() */, AttributeListPtr /* = AttributeListPtr() */) const {
-    LOG_ERROR_AND_THROW(NotSupportedException, "ASCII85DecodeFilter encoding is not supported");
+BufferPtr ASCII85DecodeFilter::Encode(IInputStreamPtr src, types::stream_size length, DictionaryObjectPtr parameters /* = DictionaryObjectPtr() */, AttributeListPtr /* = AttributeListPtr() */) const {
+    auto data = src->Read(length);
+
+    auto data_size = ValueConvertUtils::SafeConvert<types::stream_size>(data->size());
+    if (data_size != length) {
+        LOG_ERROR_AND_THROW(ParseException, "Unexpected end of file inside stream: read {} of {} bytes", data_size, length);
+    }
+
+    // Every group of four bytes becomes at most five characters,
+    // followed by the two character end of data marker
+    auto data_size_rounded = SafeAddition<Buffer::size_type>(data->size(), 3);
+    auto group_count = data_size_rounded / 4;
+    auto encoded_size = SafeMultiply<Buffer::size_type, Buffer::size_type>(group_count, 5);
+    auto encoded_size_total = SafeAddition<Buffer::size_type>(encoded_size, 2);
+
+    BufferPtr result;
+    result->reserve(encoded_size_total);
+
+    for (Buffer::size_type offset = 0; offset < data->size(); offset += 4) {
+        auto remaining_length = data->size() - offset;
+        auto group_length = std::min<Buffer::size_type>(remaining_length, 4);
+
+        // Big endian value of the group, a final partial group is padded with zero bytes
+        uint32_t value = 0;
+        for (Buffer::size_type i = 0; i < 4; ++i) {
+            value <<= 8;
+
+            if (i < group_length) {
+                auto byte_converted = static_cast<unsigned char>((*data)[offset + i]);
+                value |= byte_converted;
+            }
+        }
+
+        // A complete group of four zero bytes is abbreviated to a single 'z'
+        if (value == 0 && group_length == 4) {
+            result->push_back('z');
+            continue;
+        }
+
+        // Base 85 digits starting with the most significant one
+        char digits[5] = { 0 };
+        for (int i = 4; i >= 0; --i) {
+            digits[i] = static_cast<char>((value % 85) + '!');
+            value /= 85;
+        }
+
+        // A final partial group of n bytes is written as its first n + 1 digits
+        for (Buffer::size_type i = 0; i <= group_length; ++i) {
+            result->push_back(digits[i]);
+        }
+    }
+
+    result->push_back('~');
+    result->push_back('>');
+    return result;
 }
 
 BufferPtr ASCII85DecodeFilter::Decode(IInputStreamPtr src, types::stream_size length, DictionaryObjectPtr parameters /* = DictionaryObjectPtr() */, AttributeListPtr /* = AttributeListPtr() */) const {
