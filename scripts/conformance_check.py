@@ -6,6 +6,7 @@ Saves each test PDF through vanillapdf.tools and validates the output with
 ``qpdf --check``. ``--mode`` selects how the file is saved - re-saved as a
 whole (``resave``) or as an incremental update (``incremental``). Each run
 covers one mode, so a failure points at a single scenario.
+An incremental update must also keep the original bytes and append to them.
 
 Which files to test is an opt-in allowlist (conformance_check.cfg), keyed by
 corpus-relative path. Passwords for encrypted files come from the corpus
@@ -92,6 +93,25 @@ SAVE_MODES = {
     "resave": run_resave,
     "incremental": run_incremental,
 }
+
+
+def check_incremental_update(src, dst):
+    """Return why *dst* is not an incremental update of *src*, or None.
+
+    An update appends to the original bytes, which stay untouched (7.5.6).
+    ``vanillapdf.tools incremental`` always changes the document, so an
+    output without appended bytes lost the change.
+    """
+    with open(src, "rb") as fh:
+        original = fh.read()
+    with open(dst, "rb") as fh:
+        updated = fh.read()
+
+    if not updated.startswith(original):
+        return "the original bytes were changed"
+    if len(updated) == len(original):
+        return "nothing was appended, the change was lost"
+    return None
 
 
 def run_qpdf_check(qpdf_binary, pdf_path, password=None, timeout=60):
@@ -228,6 +248,7 @@ def main():
     failed = 0
     missing = 0
     save_failures = []
+    update_failures = []
     qpdf_failures = []
 
     for rel_path in file_list:
@@ -259,7 +280,16 @@ def main():
                     print(f"        {line}")
             continue
 
-        # Step 2: qpdf --check
+        # Step 2: the incremental update has to carry the change
+        if args.mode == "incremental":
+            reason = check_incremental_update(pdf_path, out_path)
+            if reason is not None:
+                failed += 1
+                update_failures.append((rel_path, reason))
+                print(f"  FAIL  {rel_path} ({reason})")
+                continue
+
+        # Step 3: qpdf --check
         # Any warning fails as well (qpdf exit code 3), the allowlisted files are saved without any
         rc, output = run_qpdf_check(args.qpdf, out_path, password=password)
         if rc != 0:
@@ -273,7 +303,7 @@ def main():
 
         passed += 1
 
-        # Step 3: for encrypted files, verify qpdf can decrypt them
+        # Step 4: for encrypted files, verify qpdf can decrypt them
         if password is not None:
             decrypted_path = out_path + ".decrypted.pdf"
             rc, output = run_qpdf_decrypt(
@@ -283,7 +313,7 @@ def main():
             # Known: stream /Length mismatch in encrypted files
             # https://github.com/vanillapdf/vanillapdf/issues/364
             if rc not in (0, 3):
-                # Undo the pass from step 2
+                # Undo the pass from step 3
                 passed -= 1
                 failed += 1
                 qpdf_failures.append((rel_path + " (decrypt)", output.strip()))
@@ -315,6 +345,13 @@ def main():
             if msg:
                 for line in msg.splitlines()[:3]:
                     print(f"    {line}")
+
+    if update_failures:
+        print()
+        print(f"Update failures ({len(update_failures)}):")
+        for name, msg in update_failures:
+            print(f"  - {name}")
+            print(f"    {msg}")
 
     if qpdf_failures:
         print()
