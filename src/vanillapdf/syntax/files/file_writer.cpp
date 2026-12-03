@@ -1151,6 +1151,64 @@ DictionaryObjectPtr FileWriter::CloneTrailerDictionary(FilePtr source, XrefBaseP
     return new_trailer;
 }
 
+DictionaryObjectPtr FileWriter::CreateIncrementalTrailerDictionary(FilePtr destination, XrefBasePtr source_xref) {
+
+    // The new section is always a cross-reference table. Only the document level
+    // keys are carried over: the stream keys of a cross-reference stream describe
+    // that stream, and /XRefStm belongs to the hybrid section it was written for.
+    DictionaryObjectPtr new_trailer;
+
+    // Recalculated over the whole file, once the section is complete
+    IntegerObjectPtr new_size = make_deferred<IntegerObject>(source_xref->GetSize());
+    new_trailer->Insert(constant::Name::Size, new_size);
+
+    // The update refers to the newest section of the source (7.5.6)
+    IntegerObjectPtr new_prev = make_deferred<IntegerObject>(source_xref->GetOffset());
+    new_trailer->Insert(constant::Name::Prev, new_prev);
+
+    auto source_trailer = source_xref->GetTrailerDictionary();
+
+    // Set document ID
+    if (source_trailer->Contains(constant::Name::ID)) {
+        ContainableObjectPtr id = source_trailer->Find(constant::Name::ID);
+        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(id);
+
+        // The document ID cannot be encrypted as it is used for calculating the keys
+        cloned->SetEncryptionExempted();
+
+        new_trailer->Insert(constant::Name::ID, cloned);
+    }
+
+    // Set document Info
+    if (source_trailer->Contains(constant::Name::Info)) {
+        ContainableObjectPtr info = source_trailer->Find(constant::Name::Info);
+        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(info);
+        new_trailer->Insert(constant::Name::Info, cloned);
+    }
+
+    // Set document Root
+    if (source_trailer->Contains(constant::Name::Root)) {
+        ContainableObjectPtr root = source_trailer->Find(constant::Name::Root);
+        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(root);
+        new_trailer->Insert(constant::Name::Root, cloned);
+    }
+
+    // Set encryption dictionary
+    if (source_trailer->Contains(constant::Name::Encrypt)) {
+        ContainableObjectPtr encryption_dictionary = source_trailer->Find(constant::Name::Encrypt);
+        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(encryption_dictionary);
+        new_trailer->Insert(constant::Name::Encrypt, cloned);
+    }
+
+    // Set encryption exemption
+    if (source_trailer->IsEncryptionExempted()) {
+        new_trailer->SetEncryptionExempted();
+    }
+
+    new_trailer->SetFile(destination);
+    return new_trailer;
+}
+
 bool FileWriter::TryCreateIncrementalXref(FilePtr source, FilePtr destination, OutputPointer<XrefBasePtr>& result) {
     XrefFreeEntryPtr free_list_head_entry = make_deferred<XrefFreeEntry>(0, constant::MAX_GENERATION_NUMBER);
     free_list_head_entry->SetFile(destination);
@@ -1258,11 +1316,7 @@ bool FileWriter::TryCreateIncrementalXref(FilePtr source, FilePtr destination, O
 
     // Set trailer
     auto source_xref = chain->Begin()->Value();
-    auto new_trailer = CloneTrailerDictionary(destination, source_xref);
-
-    auto last_xref_offset = source_xref->GetOffset();
-    IntegerObjectPtr new_offset = make_deferred<IntegerObject>(last_xref_offset);
-    new_trailer->Insert(constant::Name::Prev, new_offset, true);
+    auto new_trailer = CreateIncrementalTrailerDictionary(destination, source_xref);
 
     new_table->SetTrailerDictionary(new_trailer);
     new_table->SetFile(destination);
