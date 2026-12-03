@@ -5,6 +5,10 @@
 #include "syntax/filters/ascii_hex_decode_filter.h"
 #include "syntax/exceptions/syntax_exceptions.h"
 
+#include "utils/math_utils.h"
+
+#include <fmt/ranges.h>
+
 namespace vanillapdf {
 namespace syntax {
 
@@ -15,8 +19,23 @@ char HexPairToByte(const std::string& hex_pair) {
     return reinterpret_cast<char&>(converted);
 }
 
-BufferPtr ASCIIHexDecodeFilter::Encode(IInputStreamPtr, types::stream_size, DictionaryObjectPtr parameters/* = DictionaryObjectPtr() */, AttributeListPtr object_attributes /* = AttributeListPtr() */) const {
-    LOG_ERROR_AND_THROW(NotSupportedException, "ASCIIHexDecodeFilter encoding is not supported");
+BufferPtr ASCIIHexDecodeFilter::Encode(IInputStreamPtr src, types::stream_size length, DictionaryObjectPtr parameters/* = DictionaryObjectPtr() */, AttributeListPtr object_attributes /* = AttributeListPtr() */) const {
+    auto data = src->Read(length);
+
+    auto data_size = ValueConvertUtils::SafeConvert<types::stream_size>(data->size());
+    if (data_size != length) {
+        LOG_ERROR_AND_THROW(ParseException, "Unexpected end of file inside stream: read {} of {} bytes", data_size, length);
+    }
+
+    // Two hexadecimal digits for every byte and the end of data marker
+    auto encoded_size = SafeMultiply<Buffer::size_type, Buffer::size_type>(data->size(), 2);
+    auto encoded_size_total = SafeAddition<Buffer::size_type>(encoded_size, 1);
+
+    BufferPtr result;
+    result->reserve(encoded_size_total);
+
+    fmt::format_to(std::back_inserter(*result), "{:02X}>", fmt::join(*data, ""));
+    return result;
 }
 
 BufferPtr ASCIIHexDecodeFilter::Decode(IInputStreamPtr src, types::stream_size length, DictionaryObjectPtr parameters/* = DictionaryObjectPtr() */, AttributeListPtr object_attributes /* = AttributeListPtr() */) const {
