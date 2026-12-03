@@ -9,8 +9,9 @@ namespace incremental_save {
 
 // An incremental update appends the changed objects and a new cross-reference
 // section after the original bytes, which stay untouched (7.5.6). The source
-// is a document the library saved itself, so it carries an xref stream and
-// keeps its objects in object streams - the shape signing has to handle.
+// is a document the library saved itself, which ends in a cross-reference
+// table. Sources with cross-reference streams, hybrid sections and object
+// streams are covered by the incremental mode of scripts/conformance_check.py.
 
 static std::string ReadAll(InputOutputStreamHandle* stream) {
     offset_type size = 0;

@@ -140,9 +140,6 @@ void FileWriter::WriteIncremental(FilePtr source, FilePtr destination) {
         auto dest_chain = destination->GetXrefChain();
         dest_chain->Append(new_xref);
 
-        // Object stream contents has to be adjusted separately
-        RecalculateObjectStreamContent(dest_chain, new_xref);
-
         // Stream length to be adjusted according to calculated size
         RecalculateStreamsLength(new_xref);
 
@@ -1269,14 +1266,13 @@ bool FileWriter::AddDirtyIncrementalEntries(XrefBasePtr source_xref, FilePtr des
             // Set the destination file on the new object
             obj->SetFile(destination);
 
-            auto new_obj_stream_number = compressed_entry->GetObjectStreamNumber();
-            auto new_index = compressed_entry->GetIndex();
-
-            XrefCompressedEntryPtr new_entry = make_deferred<XrefCompressedEntry>(
+            // The new section is a table, which cannot refer into an object stream,
+            // and the object stream itself is never rewritten. The object is written
+            // as a regular object instead, its offset is set when it is written.
+            XrefUsedEntryPtr new_entry = make_deferred<XrefUsedEntry>(
                 new_obj_number,
                 new_gen_number,
-                new_obj_stream_number,
-                new_index);
+                0);
 
             new_entry->SetFile(destination);
             new_entry->SetReference(obj);
