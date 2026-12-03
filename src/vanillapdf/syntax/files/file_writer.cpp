@@ -1208,6 +1208,98 @@ DictionaryObjectPtr FileWriter::CreateIncrementalTrailerDictionary(FilePtr desti
     return new_trailer;
 }
 
+bool FileWriter::AddDirtyIncrementalEntries(XrefBasePtr source_xref, FilePtr destination, XrefTablePtr new_table) {
+    bool new_entries = false;
+
+    auto table_size = source_xref->GetSize();
+    auto table_items = source_xref->Entries();
+    for (decltype(table_size) i = 0; i < table_size; ++i) {
+        auto entry = table_items[i];
+
+        if (!entry->IsDirty()) {
+            continue;
+        }
+
+        // At least one dirty entry was found
+        // meaning that a new xref section will
+        // be created
+        new_entries = true;
+
+        auto new_obj_number = entry->GetObjectNumber();
+        auto new_gen_number = entry->GetGenerationNumber();
+
+        if (entry->GetUsage() == XrefEntryBase::Usage::Used) {
+            auto used_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefUsedEntryPtr>(entry);
+
+            // Entry was released
+            if (!used_entry->HasReference()) {
+                continue;
+            }
+
+            // Deep clone existing object, so the source document keeps its own
+            auto obj = ObjectUtils::Clone<ObjectPtr>(used_entry->GetReference());
+
+            // Set the destination file on the new object
+            obj->SetFile(destination);
+
+            auto new_offset = used_entry->GetOffset();
+
+            XrefUsedEntryPtr new_entry = make_deferred<XrefUsedEntry>(
+                new_obj_number,
+                new_gen_number,
+                new_offset);
+
+            new_entry->SetFile(destination);
+            new_entry->SetReference(obj);
+            new_entry->SetInitialized();
+            new_table->Add(new_entry);
+            continue;
+        }
+
+        if (entry->GetUsage() == XrefEntryBase::Usage::Compressed) {
+            auto compressed_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefCompressedEntryPtr>(entry);
+
+            // Deep clone existing object, so the source document keeps its own
+            auto obj = ObjectUtils::Clone<ObjectPtr>(compressed_entry->GetReference());
+
+            // Set the destination file on the new object
+            obj->SetFile(destination);
+
+            auto new_obj_stream_number = compressed_entry->GetObjectStreamNumber();
+            auto new_index = compressed_entry->GetIndex();
+
+            XrefCompressedEntryPtr new_entry = make_deferred<XrefCompressedEntry>(
+                new_obj_number,
+                new_gen_number,
+                new_obj_stream_number,
+                new_index);
+
+            new_entry->SetFile(destination);
+            new_entry->SetReference(obj);
+            new_entry->SetInitialized();
+            new_table->Add(new_entry);
+            continue;
+        }
+
+        if (entry->GetUsage() == XrefEntryBase::Usage::Free) {
+            auto free_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefFreeEntryPtr>(entry);
+
+            XrefFreeEntryPtr new_entry = make_deferred<XrefFreeEntry>(
+                new_obj_number,
+                new_gen_number);
+
+            new_entry->SetFile(destination);
+            new_entry->SetInitialized();
+            new_table->Add(new_entry);
+            continue;
+        }
+
+        assert(false && "Uncrecognized entry type");
+    }
+
+    return new_entries;
+}
+
 bool FileWriter::TryCreateIncrementalXref(FilePtr source, FilePtr destination, OutputPointer<XrefBasePtr>& result) {
     XrefFreeEntryPtr free_list_head_entry = make_deferred<XrefFreeEntry>(0, constant::MAX_GENERATION_NUMBER);
     free_list_head_entry->SetFile(destination);
@@ -1221,90 +1313,23 @@ bool FileWriter::TryCreateIncrementalXref(FilePtr source, FilePtr destination, O
     for (auto it = chain->Begin(); *it != *end; ++(*it)) {
         auto xref = it->Value();
 
-        auto table_size = xref->GetSize();
-        auto table_items = xref->Entries();
-        for (decltype(table_size) i = 0; i < table_size; ++i) {
-            auto entry = table_items[i];
-
-            if (!entry->IsDirty()) {
-                continue;
-            }
-
-            // At least one dirty entry was found
-            // meaning that a new xref section will
-            // be created
+        if (AddDirtyIncrementalEntries(xref, destination, new_table)) {
             new_entries = true;
+        }
 
-            auto new_obj_number = entry->GetObjectNumber();
-            auto new_gen_number = entry->GetGenerationNumber();
+        if (xref->GetType() != XrefBase::Type::Table) {
+            continue;
+        }
 
-            if (entry->GetUsage() == XrefEntryBase::Usage::Used) {
-                auto used_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefUsedEntryPtr>(entry);
+        // A hybrid section resolves the objects missing in its table through the
+        // cross-reference stream from /XRefStm (7.5.8.4)
+        auto xref_table = ConvertUtils<XrefBasePtr>::ConvertTo<XrefTablePtr>(xref);
+        if (!xref_table->HasHybridStream()) {
+            continue;
+        }
 
-                // Entry was released
-                if (!used_entry->HasReference()) {
-                    continue;
-                }
-
-                // Deep clone existing object, so the source document keeps its own
-                auto obj = ObjectUtils::Clone<ObjectPtr>(used_entry->GetReference());
-
-                // Set the destination file on the new object
-                obj->SetFile(destination);
-
-                auto new_offset = used_entry->GetOffset();
-
-                XrefUsedEntryPtr new_entry = make_deferred<XrefUsedEntry>(
-                    new_obj_number,
-                    new_gen_number,
-                    new_offset);
-
-                new_entry->SetFile(destination);
-                new_entry->SetReference(obj);
-                new_entry->SetInitialized();
-                new_table->Add(new_entry);
-                continue;
-            }
-
-            if (entry->GetUsage() == XrefEntryBase::Usage::Compressed) {
-                auto compressed_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefCompressedEntryPtr>(entry);
-
-                // Deep clone existing object, so the source document keeps its own
-                auto obj = ObjectUtils::Clone<ObjectPtr>(compressed_entry->GetReference());
-
-                // Set the destination file on the new object
-                obj->SetFile(destination);
-
-                auto new_obj_stream_number = compressed_entry->GetObjectStreamNumber();
-                auto new_index = compressed_entry->GetIndex();
-
-                XrefCompressedEntryPtr new_entry = make_deferred<XrefCompressedEntry>(
-                    new_obj_number,
-                    new_gen_number,
-                    new_obj_stream_number,
-                    new_index);
-
-                new_entry->SetFile(destination);
-                new_entry->SetReference(obj);
-                new_entry->SetInitialized();
-                new_table->Add(new_entry);
-                continue;
-            }
-
-            if (entry->GetUsage() == XrefEntryBase::Usage::Free) {
-                auto free_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefFreeEntryPtr>(entry);
-
-                XrefFreeEntryPtr new_entry = make_deferred<XrefFreeEntry>(
-                    new_obj_number,
-                    new_gen_number);
-
-                new_entry->SetFile(destination);
-                new_entry->SetInitialized();
-                new_table->Add(new_entry);
-                continue;
-            }
-
-            assert(false && "Uncrecognized entry type");
+        if (AddDirtyIncrementalEntries(xref_table->GetHybridStream(), destination, new_table)) {
+            new_entries = true;
         }
     }
 
