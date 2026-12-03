@@ -403,6 +403,28 @@ Query the version at runtime:
    * - :cpp:func:`LibraryInfo_GetBuildYear <LibraryInfo::LibraryInfo_GetBuildYear>`
      - Year when library was compiled
 
+The version of the headers is also known at compile time. The generated
+``vanillapdf/c_vanillapdf_config.h``, included by every public header, defines
+``VANILLAPDF_VERSION_MAJOR``, ``VANILLAPDF_VERSION_MINOR``,
+``VANILLAPDF_VERSION_PATCH`` and ``VANILLAPDF_VERSION_NUMBER``, which combines
+them as ``0xMMmmpp``. Use it to support several releases from one codebase, and
+compare it with the runtime getters above to detect headers that do not match
+the loaded library:
+
+.. code-block:: c
+
+   #if VANILLAPDF_VERSION_NUMBER >= 0x020400
+       /* Code that uses an API added in 2.4.0 */
+   #endif
+
+   integer_type major = 0;
+   LibraryInfo_GetVersionMajor(&major);
+   if (major != VANILLAPDF_VERSION_MAJOR) {
+       /* The headers do not belong to the loaded library */
+   }
+
+The build number is available only at runtime.
+
 Debugging
 ---------
 

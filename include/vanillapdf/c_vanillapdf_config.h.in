@@ -18,6 +18,40 @@
 */
 
 /**
+* \def VANILLAPDF_VERSION_MAJOR
+* \brief Major version of the library these headers belong to.
+*
+* The version is known at compile time, so a consumer can guard an API
+* added in a later release with
+* <tt>\#if VANILLAPDF_VERSION_NUMBER >= 0x020400</tt>.
+* Compare it with \ref LibraryInfo_GetVersionMajor and the other runtime
+* getters to detect headers that do not match the loaded library.
+* The build number is not part of the header,
+* it is available only at runtime through \ref LibraryInfo_GetVersionBuild.
+*/
+#define VANILLAPDF_VERSION_MAJOR @VANILLAPDF_VERSION_MAJOR@
+
+/**
+* \def VANILLAPDF_VERSION_MINOR
+* \brief Minor version of the library these headers belong to.
+*/
+#define VANILLAPDF_VERSION_MINOR @VANILLAPDF_VERSION_MINOR@
+
+/**
+* \def VANILLAPDF_VERSION_PATCH
+* \brief Patch version of the library these headers belong to.
+*/
+#define VANILLAPDF_VERSION_PATCH @VANILLAPDF_VERSION_PATCH@
+
+/**
+* \def VANILLAPDF_VERSION_NUMBER
+* \brief The version as a single number, <tt>0xMMmmpp</tt>, for comparisons in the preprocessor.
+*
+* For example, version 2.4.0 is <tt>0x020400</tt>.
+*/
+#define VANILLAPDF_VERSION_NUMBER ((VANILLAPDF_VERSION_MAJOR << 16) | (VANILLAPDF_VERSION_MINOR << 8) | VANILLAPDF_VERSION_PATCH)
+
+/**
 * \def VANILLAPDF_FEATURE_ENCRYPTION
 * \brief Defined to 1 when the library supports encryption and digital signatures (OpenSSL), otherwise 0.
 */

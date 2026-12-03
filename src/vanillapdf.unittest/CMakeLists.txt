@@ -53,6 +53,7 @@ set(VANILLAPDF_UNITTEST_SOURCES
     outline_test.cpp
     io_strategy_test.cpp
     license_info_test.cpp
+    library_info_test.cpp
     content_stream_test.cpp
     xobject_test.cpp
 )
