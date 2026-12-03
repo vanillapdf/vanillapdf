@@ -906,7 +906,13 @@ ObjectPtr File::GetIndirectObjectInternal(
                 // The object numbering does take precedence before the XREF
                 // Forcing the initialization will immediately resolve the differences
                 for (auto xref_table : _xref) {
-                    for (auto& [obj_num, xref_entry] : xref_table) {
+
+                    // Loop over a copy, because the table can change during the loop.
+                    // A compressed entry loads its object stream through GetIndirectObject.
+                    // That call can run this recovery again, and that clears the table.
+                    auto entries_to_initialize = xref_table->Entries();
+
+                    for (auto& xref_entry : entries_to_initialize) {
                         auto is_used_entry = ConvertUtils<XrefEntryBasePtr>::IsType<XrefUsedEntryBasePtr>(xref_entry);
                         if (!is_used_entry) {
                             continue;
