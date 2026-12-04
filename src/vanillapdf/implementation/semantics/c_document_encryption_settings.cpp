@@ -21,6 +21,14 @@ static_assert(static_cast<int32_t>(UserAccessPermissionFlag_FillForms) == static
 static_assert(static_cast<int32_t>(UserAccessPermissionFlag_ExtractText) == static_cast<int32_t>(DocumentEncryptionSettings::UserAccessPermissionFlags::ExtractText));
 static_assert(static_cast<int32_t>(UserAccessPermissionFlag_AssembleDocument) == static_cast<int32_t>(DocumentEncryptionSettings::UserAccessPermissionFlags::AssembleDocument));
 static_assert(static_cast<int32_t>(UserAccessPermissionFlag_PrintFaithful) == static_cast<int32_t>(DocumentEncryptionSettings::UserAccessPermissionFlags::PrintFaithful));
+static_assert(static_cast<int32_t>(UserAccessPermissionFlag_All) == static_cast<int32_t>(DocumentEncryptionSettings::UserAccessPermissionFlags::All));
+
+// The combined value must contain every permission flag
+static_assert(UserAccessPermissionFlag_All == (
+    UserAccessPermissionFlag_PrintDegraded | UserAccessPermissionFlag_ModifyContents |
+    UserAccessPermissionFlag_CopyAndExtract | UserAccessPermissionFlag_AddAnnotations |
+    UserAccessPermissionFlag_FillForms | UserAccessPermissionFlag_ExtractText |
+    UserAccessPermissionFlag_AssembleDocument | UserAccessPermissionFlag_PrintFaithful));
 
 VANILLAPDF_API error_type CALLING_CONVENTION DocumentEncryptionSettings_Create(DocumentEncryptionSettingsHandle** result) {
     RETURN_ERROR_PARAM_VALUE_IF_NULL(result);

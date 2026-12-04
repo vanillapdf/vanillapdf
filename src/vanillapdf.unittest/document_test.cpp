@@ -343,6 +343,116 @@ INSTANTIATE_TEST_SUITE_P(
     }
 );
 
+// Encrypts a document with the given user access permissions, saves it and reads
+// the /P entry of the encryption dictionary back from the saved file.
+// ISO 32000 Table 22: a set bit in /P grants the action, bits 1-2 are 0, and
+// the reserved bits 7-8 and 13-32 are 1.
+struct PermissionValueParam {
+    std::string name;
+    EncryptionAlgorithmType algorithm;
+    integer_type key_length;
+    UserAccessPermissionFlags permissions;
+    bigint_type expected_value;
+};
+
+class EncryptionPermissionValue : public ::testing::TestWithParam<PermissionValueParam> {
+};
+
+TEST_P(EncryptionPermissionValue, SavedPermissionEntry) {
+    auto param = GetParam();
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> memory_file;
+    HandleGuard<DocumentHandle, Document_Release> memory_document;
+    HandleGuard<DocumentEncryptionSettingsHandle, DocumentEncryptionSettings_Release> encryption_settings;
+    HandleGuard<BufferHandle, Buffer_Release> owner_password_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> user_password_buffer;
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_io_stream;
+    HandleGuard<FileHandle, File_Release> destination_save_file;
+    HandleGuard<FileHandle, File_Release> destination_load_file;
+
+    std::string owner_password = "owner";
+    std::string user_password = "user";
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(io_stream, "temp", memory_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(memory_file, memory_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(DocumentEncryptionSettings_Create(encryption_settings.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetAlgorithm(encryption_settings, param.algorithm), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetKeyLength(encryption_settings, param.key_length), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetUserAccessPermissions(encryption_settings, param.permissions), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Buffer_CreateFromData(owner_password.data(), owner_password.length(), owner_password_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(user_password.data(), user_password.length(), user_password_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetOwnerPassword(encryption_settings, owner_password_buffer), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetUserPassword(encryption_settings, user_password_buffer), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Document_AddEncryption(memory_document, encryption_settings), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(destination_io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(destination_io_stream, "temp_destination", destination_save_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(memory_document, destination_save_file), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(File_OpenStream(destination_io_stream, "temp_destination", destination_load_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(destination_load_file), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_SetEncryptionPassword(destination_load_file, user_password.data()), VANILLAPDF_ERROR_SUCCESS);
+
+    // Find the encryption dictionary through the /Encrypt entry of the trailer
+    HandleGuard<XrefChainHandle, XrefChain_Release> xref_chain;
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> xref_iterator;
+    HandleGuard<XrefHandle, Xref_Release> xref;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> trailer;
+    HandleGuard<NameObjectHandle, NameObject_Release> encrypt_name;
+    HandleGuard<ObjectHandle, Object_Release> encrypt_object;
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> encrypt_reference;
+    HandleGuard<ObjectHandle, Object_Release> encryption_object;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> encryption_dictionary;
+
+    ASSERT_EQ(File_XrefChain(destination_load_file, xref_chain.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChain_GetIterator(xref_chain, xref_iterator.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChainIterator_GetValue(xref_iterator, xref.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Xref_GetTrailerDictionary(xref, trailer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(NameObject_CreateFromDecodedString("Encrypt", encrypt_name.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Find(trailer, encrypt_name, encrypt_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_FromObject(encrypt_object, encrypt_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_GetReferencedObject(encrypt_reference, encryption_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_FromObject(encryption_object, encryption_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // Read the /P entry
+    HandleGuard<NameObjectHandle, NameObject_Release> permission_name;
+    HandleGuard<ObjectHandle, Object_Release> permission_object;
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> permission_integer;
+    bigint_type permission_value = 0;
+
+    ASSERT_EQ(NameObject_CreateFromDecodedString("P", permission_name.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Find(encryption_dictionary, permission_name, permission_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_FromObject(permission_object, permission_integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_GetIntegerValue(permission_integer, &permission_value), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(permission_value, param.expected_value);
+}
+
+// -3904 (0xFFFFF0C0) denies every action, -4 (0xFFFFFFFC) grants every action
+INSTANTIATE_TEST_SUITE_P(
+    UserAccessPermissions,
+    EncryptionPermissionValue,
+    ::testing::Values(
+        PermissionValueParam{"rc4_128_none", EncryptionAlgorithmType_RC4, 128, UserAccessPermissionFlag_None, -3904},
+        PermissionValueParam{"rc4_128_print", EncryptionAlgorithmType_RC4, 128,
+            static_cast<UserAccessPermissionFlags>(UserAccessPermissionFlag_PrintDegraded | UserAccessPermissionFlag_PrintFaithful), -1852},
+        PermissionValueParam{"rc4_128_all", EncryptionAlgorithmType_RC4, 128, UserAccessPermissionFlag_All, -4},
+        PermissionValueParam{"aes_128_none", EncryptionAlgorithmType_AES, 128, UserAccessPermissionFlag_None, -3904},
+        PermissionValueParam{"aes_256_none", EncryptionAlgorithmType_AES, 256, UserAccessPermissionFlag_None, -3904},
+        PermissionValueParam{"aes_256_copy", EncryptionAlgorithmType_AES, 256, UserAccessPermissionFlag_CopyAndExtract, -3888}
+    ),
+    [](const ::testing::TestParamInfo<PermissionValueParam>& info) {
+        return info.param.name;
+    }
+);
+
 TEST(Document, Sign) {
 
     HandleGuard<FileHandle, File_Release> source_memory_file;
