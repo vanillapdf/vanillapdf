@@ -297,4 +297,28 @@ TEST(ByteRangeCollection, ClearCollection) {
     EXPECT_EQ(size_after, 0);
 }
 
+TEST(ByteRangeCollection, RemoveIndexOutOfRange) {
+    HandleGuard<ByteRangeCollectionHandle, ByteRangeCollection_Release> collection;
+    ASSERT_EQ(ByteRangeCollection_Create(collection.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    for (int i = 0; i < 2; i++) {
+        HandleGuard<IntegerObjectHandle, IntegerObject_Release> offset;
+        ASSERT_EQ(IntegerObject_Create(offset.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(IntegerObject_SetIntegerValue(offset, i * 100), VANILLAPDF_ERROR_SUCCESS);
+        HandleGuard<IntegerObjectHandle, IntegerObject_Release> length;
+        ASSERT_EQ(IntegerObject_Create(length.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(IntegerObject_SetIntegerValue(length, 50), VANILLAPDF_ERROR_SUCCESS);
+        HandleGuard<ByteRangeHandle, ByteRange_Release> range;
+        ASSERT_EQ(ByteRange_CreateFromData(offset, length, range.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(ByteRangeCollection_Append(collection, range), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    // Removing at the size reports the error instead of removing nothing
+    EXPECT_EQ(ByteRangeCollection_Remove(collection, 2), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
+    size_type size = 0;
+    ASSERT_EQ(ByteRangeCollection_GetSize(collection, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(size, 2u);
+}
+
 } // namespace byte_range_objects

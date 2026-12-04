@@ -94,6 +94,11 @@ VANILLAPDF_API error_type CALLING_CONVENTION ContentInstructionCollection_Insert
 
     try
     {
+        // Inserting at the size appends the instruction
+        if (obj->size() < at) {
+            LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the instruction collection of size {}", at, obj->size());
+        }
+
         InstructionBasePtr instruction_ptr(instruction);
         obj->insert(obj->begin() + at, instruction_ptr);
         return VANILLAPDF_ERROR_SUCCESS;
@@ -104,8 +109,15 @@ VANILLAPDF_API error_type CALLING_CONVENTION ContentInstructionCollection_Remove
     BaseInstructionCollection* obj = reinterpret_cast<BaseInstructionCollection*>(handle);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
 
-    obj->erase(obj->begin() + at);
-    return VANILLAPDF_ERROR_SUCCESS;
+    try
+    {
+        if (obj->size() <= at) {
+            LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the instruction collection of size {}", at, obj->size());
+        }
+
+        obj->erase(obj->begin() + at);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
 VANILLAPDF_API error_type CALLING_CONVENTION ContentInstructionCollection_Clear(ContentInstructionCollectionHandle* handle) {

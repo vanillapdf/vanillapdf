@@ -34,6 +34,12 @@ Detailed coding style preferences for C++ code in this project. This file is con
   - Good: `return (A) || (B);`
   - Avoid: `if (A) return true; return B;`
 
+## Bounds Checks
+
+- Put the size of the collection on the left and the index or offset on the right, so the condition reads as "the size is smaller than the index" rather than "the index is beyond the size"
+  - Good: `if (m_data.size() <= at)` / `if (m_data.size() < at)` (insert, where `at == size()` appends)
+  - Avoid: `if (at >= m_data.size())` / `if (at > m_data.size())`
+
 ## Function Bodies
 
 - Put the opening brace at the end of the signature line and the body on the following lines, even for one-statement getters and setters
