@@ -6,7 +6,8 @@ Saves each test PDF through vanillapdf.tools and validates the output with
 ``qpdf --check``. ``--mode`` selects how the file is saved - re-saved as a
 whole (``resave``) or as an incremental update (``incremental``). Each run
 covers one mode, so a failure points at a single scenario.
-An incremental update must also keep the original bytes and append to them.
+An incremental update must also keep the original bytes and append to them,
+and qpdf has to read the modification date it sets.
 
 Which files to test is an opt-in allowlist (conformance_check.cfg), keyed by
 corpus-relative path. Passwords for encrypted files come from the corpus
@@ -26,6 +27,7 @@ import argparse
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -111,6 +113,53 @@ def check_incremental_update(src, dst):
         return "the original bytes were changed"
     if len(updated) == len(original):
         return "nothing was appended, the change was lost"
+    return None
+
+
+def run_qpdf_json(qpdf_binary, pdf_path, password=None, timeout=60):
+    """Run ``qpdf --json`` and return (returncode, objects or error output).
+
+    The objects map the keys ``trailer`` and ``obj:<num> <gen> R`` to their
+    values. qpdf decrypts the strings, and writes text as ``u:<text>`` and
+    other strings as ``b:<hex>``.
+    """
+    cmd = [qpdf_binary, "--json=2", "--json-key=qpdf", pdf_path]
+    if password is not None:
+        cmd += ["--password=" + password]
+    result = subprocess.run(
+        cmd, capture_output=True, encoding="utf-8", errors="replace",
+        timeout=timeout,
+    )
+    if result.returncode != 0:
+        return result.returncode, _collect_output(result)
+    document = json.loads(result.stdout)
+    return result.returncode, document["qpdf"][1]
+
+
+def check_modification_date(qpdf_binary, pdf_path, password=None):
+    """Return why qpdf does not read the updated /ModDate of *pdf_path*, or None.
+
+    ``vanillapdf.tools incremental`` sets /ModDate in the document information.
+    qpdf has to read it back as a date string (7.9.4). An object written
+    without the encryption of the document decrypts to arbitrary bytes, which
+    ``qpdf --check`` does not notice.
+    """
+    rc, objects = run_qpdf_json(qpdf_binary, pdf_path, password)
+    if rc != 0:
+        return f"qpdf --json returned {rc}"
+
+    trailer = objects["trailer"]["value"]
+    info_reference = trailer.get("/Info")
+    if info_reference is None:
+        return "qpdf does not find /Info in the trailer"
+
+    info = objects["obj:" + info_reference]["value"]
+    modification_date = info.get("/ModDate")
+    if modification_date is None:
+        return "qpdf does not find /ModDate in /Info"
+
+    if not re.match(r"u:D:\d{4}", modification_date):
+        return f"qpdf reads /ModDate as {modification_date}"
     return None
 
 
@@ -301,9 +350,18 @@ def main():
                     print(f"        {line}")
             continue
 
+        # Step 4: qpdf reads the change the incremental update carries
+        if args.mode == "incremental":
+            reason = check_modification_date(args.qpdf, out_path, password=password)
+            if reason is not None:
+                failed += 1
+                update_failures.append((rel_path, reason))
+                print(f"  FAIL  {rel_path} ({reason})")
+                continue
+
         passed += 1
 
-        # Step 4: for encrypted files, verify qpdf can decrypt them
+        # Step 5: for encrypted files, verify qpdf can decrypt them
         if password is not None:
             decrypted_path = out_path + ".decrypted.pdf"
             rc, output = run_qpdf_decrypt(
@@ -313,7 +371,7 @@ def main():
             # Known: stream /Length mismatch in encrypted files
             # https://github.com/vanillapdf/vanillapdf/issues/364
             if rc not in (0, 3):
-                # Undo the pass from step 3
+                # Undo the pass from step 4
                 passed -= 1
                 failed += 1
                 qpdf_failures.append((rel_path + " (decrypt)", output.strip()))
