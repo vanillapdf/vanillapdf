@@ -69,6 +69,10 @@ inline bool IsAlpha(int c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 }
 
+inline bool IsHexadecimalDigit(int c) {
+    return IsNumeric(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
 inline bool IsRegular(int c) {
     return !IsWhiteSpace(c) && !IsDelimiter(c) && !IsEof(c);
 }

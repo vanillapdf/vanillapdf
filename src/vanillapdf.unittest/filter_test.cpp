@@ -1199,6 +1199,71 @@ TEST(ASCIIHexDecodeFilter, EncodeDecodeAllByteValues) {
     ASCIIHexEncodeDecodeAndCompare(input, nullptr);
 }
 
+struct ASCIIHexDecodeCase {
+    std::string_view name;
+    std::string encoded;
+    error_type expected_error;
+    std::vector<uint8_t> expected_decoded;
+};
+
+class ASCIIHexDecodeTest : public ::testing::TestWithParam<ASCIIHexDecodeCase> {};
+
+TEST_P(ASCIIHexDecodeTest, DecodeCheck) {
+    const auto& param = GetParam();
+
+    HandleGuard<ASCIIHexDecodeFilterHandle, ASCIIHexDecodeFilter_Release> filter;
+    HandleGuard<BufferHandle, Buffer_Release> encoded_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> decoded_buffer;
+
+    ASSERT_EQ(ASCIIHexDecodeFilter_Create(filter.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Buffer_CreateFromData(param.encoded.data(), static_cast<size_type>(param.encoded.size()), encoded_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(ASCIIHexDecodeFilter_Decode(filter, encoded_buffer, decoded_buffer.out()), param.expected_error);
+    if (param.expected_error != VANILLAPDF_ERROR_SUCCESS) {
+        return;
+    }
+
+    string_type decoded_data = nullptr;
+    size_type decoded_len = 0;
+    ASSERT_EQ(Buffer_GetData(decoded_buffer, &decoded_data, &decoded_len), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(decoded_len, param.expected_decoded.size());
+    for (size_type i = 0; i < decoded_len; ++i) {
+        EXPECT_EQ(static_cast<unsigned char>(decoded_data[i]), param.expected_decoded[i]);
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ASCIIHexDecodeFilter,
+    ASCIIHexDecodeTest,
+    ::testing::Values(
+        // An odd final digit is treated as if it is followed by the digit zero
+        ASCIIHexDecodeCase{ "OddFinalDigit", "A>", VANILLAPDF_ERROR_SUCCESS, { 0xA0 } },
+        ASCIIHexDecodeCase{ "OddFinalDigitAfterPairs", "41 4", VANILLAPDF_ERROR_SUCCESS, { 0x41, 0x40 } },
+
+        // Lower case digits are accepted
+        ASCIIHexDecodeCase{ "LowerCase", "a5ff>", VANILLAPDF_ERROR_SUCCESS, { 0xA5, 0xFF } },
+
+        // White space between and inside the pairs is ignored
+        ASCIIHexDecodeCase{ "WhiteSpace", "4 1\n42\t>", VANILLAPDF_ERROR_SUCCESS, { 0x41, 0x42 } },
+
+        // Data after the end of data marker is ignored
+        ASCIIHexDecodeCase{ "DataAfterMarker", "41>zz", VANILLAPDF_ERROR_SUCCESS, { 0x41 } },
+
+        // Characters other than hexadecimal digits are rejected, in either position of a pair
+        ASCIIHexDecodeCase{ "IllegalFirstCharacter", "G1>", VANILLAPDF_ERROR_PARSE_EXCEPTION, {} },
+        ASCIIHexDecodeCase{ "IllegalSecondCharacter", "1G>", VANILLAPDF_ERROR_PARSE_EXCEPTION, {} },
+
+        // A number prefix or a sign is not part of the hexadecimal digits
+        ASCIIHexDecodeCase{ "NumberPrefix", "0x41>", VANILLAPDF_ERROR_PARSE_EXCEPTION, {} },
+        ASCIIHexDecodeCase{ "Sign", "-1>", VANILLAPDF_ERROR_PARSE_EXCEPTION, {} }
+    ),
+    [](const ::testing::TestParamInfo<ASCIIHexDecodeCase>& info) {
+        return std::string(info.param.name);
+    }
+);
+
 TEST(FilterBase, ToUnknown_NullChecks) {
     IUnknownHandle* unknown = nullptr;
 
