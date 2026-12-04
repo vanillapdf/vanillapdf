@@ -40,9 +40,10 @@ types::size_type SignatureVerificationResult::GetCertificateChainCount() const {
 }
 
 BufferPtr SignatureVerificationResult::GetCertificateChainAt(types::size_type index) const {
-    if (index >= m_certificate_chain.size()) {
-        LOG_ERROR_AND_THROW(CryptoErrorException,"Certificate chain index out of range: {}", index);
+    if (m_certificate_chain.size() <= index) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the certificate chain of size {}", index, m_certificate_chain.size());
     }
+
     return m_certificate_chain[index];
 }
 

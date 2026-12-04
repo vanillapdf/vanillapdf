@@ -709,7 +709,7 @@ TEST(ResourceDictionary, XObjectEnumeration) {
 
     // Index outside the enumeration is rejected
     HandleGuard<NameObjectHandle, NameObject_Release> out_of_range_name;
-    ASSERT_EQ(ResourceDictionary_GetXObjectName(resources, 2, out_of_range_name.out()), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    ASSERT_EQ(ResourceDictionary_GetXObjectName(resources, 2, out_of_range_name.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
 
     // Lookup resolves the registered form through the base class
     HandleGuard<XObjectHandle, XObject_Release> found_xobject;

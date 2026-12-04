@@ -602,4 +602,27 @@ TEST(IndirectReferenceObject, HashUpdatesAfterNumberChange) {
     EXPECT_NE(hash_before, hash_after);
 }
 
+TEST(ArrayObject, IndexOutOfRange) {
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> array;
+    ASSERT_EQ(ArrayObject_Create(array.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer;
+    ASSERT_EQ(IntegerObject_Create(integer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> value;
+    ASSERT_EQ(IntegerObject_ToObject(integer, value.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_Append(array, value), VANILLAPDF_ERROR_SUCCESS);
+
+    // Reading, writing and removing at the size, and inserting one past the size, are outside of the array
+    HandleGuard<ObjectHandle, Object_Release> beyond;
+    EXPECT_EQ(ArrayObject_GetValue(array, 1, beyond.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(ArrayObject_SetValue(array, 1, value), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(ArrayObject_Remove(array, 1), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(ArrayObject_Insert(array, 2, value), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
+    size_type size = 0;
+    ASSERT_EQ(ArrayObject_GetSize(array, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(size, 1u);
+}
+
 } /* objects */

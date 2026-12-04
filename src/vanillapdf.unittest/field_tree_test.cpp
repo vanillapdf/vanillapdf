@@ -279,7 +279,7 @@ TEST(FieldTree, ChildrenWalkFromTheTopLevel) {
     EXPECT_EQ(GetRootChildQualifiedName(sample.tree, 1), "email");
 
     HandleGuard<FieldHandle, Field_Release> out_of_range;
-    EXPECT_EQ(FieldTree_GetRootChild(sample.tree, 2, out_of_range.out()), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(FieldTree_GetRootChild(sample.tree, 2, out_of_range.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
 
     HandleGuard<FieldHandle, Field_Release> address;
     ASSERT_EQ(FieldTree_GetRootChild(sample.tree, 0, address.out()), VANILLAPDF_ERROR_SUCCESS);
@@ -299,7 +299,7 @@ TEST(FieldTree, ChildrenWalkFromTheTopLevel) {
     HandleGuard<FieldHandle, Field_Release> street;
     ASSERT_EQ(Field_GetChild(address, 0, street.out()), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_EQ(GetChildCount(street), 0u);
-    EXPECT_EQ(Field_GetChild(street, 0, out_of_range.out()), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(Field_GetChild(street, 0, out_of_range.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
 
     // The flat view is the same tree, terminals only, in the same order
     ASSERT_EQ(GetFieldCount(sample.tree), 3u);
@@ -820,7 +820,7 @@ TEST(FieldTree, InsertChildAtPosition) {
     HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> beyond_dictionary;
     HandleGuard<FieldHandle, Field_Release> beyond;
     CreateTextFieldDictionary(sample.file, "beyond", beyond_dictionary, beyond);
-    EXPECT_EQ(FieldTree_InsertRootChild(sample.tree, 6, beyond), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(FieldTree_InsertRootChild(sample.tree, 6, beyond), VANILLAPDF_ERROR_OUT_OF_RANGE);
     EXPECT_EQ(GetRootChildCount(sample.tree), 5u);
 
     // Under a group, the index counts the group's /Kids
@@ -837,8 +837,20 @@ TEST(FieldTree, InsertChildAtPosition) {
     EXPECT_EQ(GetChildQualifiedName(address, 1), "address.country");
     EXPECT_EQ(GetChildQualifiedName(address, 2), "address.city");
 
-    EXPECT_EQ(FieldTree_InsertChild(sample.tree, address, 4, beyond), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(FieldTree_InsertChild(sample.tree, address, 4, beyond), VANILLAPDF_ERROR_OUT_OF_RANGE);
     EXPECT_EQ(GetChildCount(address), 3u);
+
+    // Under a field without /Kids, a refused insert does not create the array
+    HandleGuard<FieldHandle, Field_Release> email;
+    ASSERT_EQ(FieldTree_GetRootChild(sample.tree, 3, email.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(FieldTree_InsertChild(sample.tree, email, 1, beyond), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> kids_key;
+    ASSERT_EQ(NameObject_CreateFromDecodedString("Kids", kids_key.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    boolean_type contains_kids = VANILLAPDF_RV_TRUE;
+    ASSERT_EQ(DictionaryObject_Contains(sample.email, kids_key, &contains_kids), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(contains_kids, VANILLAPDF_RV_FALSE);
 }
 
 // --- RemoveChild ---

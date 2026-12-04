@@ -181,7 +181,7 @@ TEST(SignatureField, AddAndRemoveWidget) {
 
     ASSERT_EQ(Field_GetWidgetCount(field, &widget_count), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_EQ(widget_count, 0u);
-    EXPECT_EQ(Field_GetWidget(field, 0, found.out()), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(Field_GetWidget(field, 0, found.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
 
     WidgetHasEntry(widget, "Parent", &has_parent);
     EXPECT_EQ(has_parent, VANILLAPDF_RV_FALSE);

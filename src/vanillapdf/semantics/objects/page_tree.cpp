@@ -56,7 +56,7 @@ void PageTree::BuildPageCache() const {
 
 PageObjectPtr PageTree::GetCachedPage(types::size_type page_number) const {
     if (page_number < 1) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Invalid page number: {}", page_number);
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Invalid page number: {}. Page numbers are 1-based", page_number);
     }
 
     ACCESS_LOCK_GUARD(m_cache_lock);
@@ -65,8 +65,8 @@ PageObjectPtr PageTree::GetCachedPage(types::size_type page_number) const {
         BuildPageCache();
     }
 
-    if (page_number > m_page_cache.size()) {
-        LOG_ERROR_AND_THROW(ObjectMissingException, "Page number was not found: {}", page_number);
+    if (m_page_cache.size() < page_number) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Page number {} is outside of the document with {} page(s)", page_number, m_page_cache.size());
     }
 
     spdlog::debug("Searching for page {}", page_number);
@@ -134,7 +134,7 @@ PageTreeNodePtr PageTree::FindPageParent(types::size_type page_number, types::si
 
     types::size_type current_page_number = 0;
     if (!FindPageParentInternal(root, page_number, current_page_number, parent_node, kid_index)) {
-        LOG_ERROR_AND_THROW(ObjectMissingException, "Page number was not found: {}", page_number);
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Page number was not found: {}", page_number);
     }
 
     return parent_node;
@@ -167,7 +167,7 @@ bool PageTree::FindPageParentInternal(PageTreeNodePtr node, types::size_type pag
 
 void PageTree::Insert(PageObjectPtr object, types::size_type page_index) {
     if (page_index < 1) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Invalid page index: {}. Page indices are 1-based", page_index);
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Invalid page index: {}. Page indices are 1-based", page_index);
     }
 
     // Hold the cache lock across the whole mutation, not only the final
@@ -218,7 +218,7 @@ void PageTree::Append(PageObjectPtr object) {
 
 void PageTree::Remove(types::size_type page_index) {
     if (page_index < 1) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Invalid page index: {}. Page indices are 1-based", page_index);
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Invalid page index: {}. Page indices are 1-based", page_index);
     }
 
     // Hold the cache lock across the whole mutation, see Insert

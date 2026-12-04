@@ -64,6 +64,10 @@ VANILLAPDF_API error_type CALLING_CONVENTION ContentInstructionCollection_At(Con
 
     try
     {
+        if (obj->size() <= at) {
+            LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the instruction collection of size {}", at, obj->size());
+        }
+
         auto instruction = obj->at(at);
         auto base = instruction.AddRefGet();
         *result = reinterpret_cast<ContentInstructionHandle*>(base);

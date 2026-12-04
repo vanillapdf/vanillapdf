@@ -326,7 +326,7 @@ extern "C"
     *
     * Together with \ref Field_GetChildCount this walks the hierarchy down
     * from the top-level fields of \ref FieldTree_GetRootChild.
-    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING when the index is out
+    * \returns \ref VANILLAPDF_ERROR_OUT_OF_RANGE when the index is out
     * of range.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION Field_GetChild(FieldHandle* handle, size_type index, FieldHandle** result);
@@ -358,7 +358,7 @@ extern "C"
     /**
     * \brief
     * Get the widget annotation at the given zero-based index, in /Kids order.
-    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING when the index is out of range.
+    * \returns \ref VANILLAPDF_ERROR_OUT_OF_RANGE when the index is out of range.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION Field_GetWidget(FieldHandle* handle, size_type index, WidgetAnnotationHandle** result);
 

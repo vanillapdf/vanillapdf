@@ -1064,6 +1064,11 @@ TEST(SignatureVerifier, CreateAndVerifySignature) {
         ASSERT_NE(chain_cert.get(), nullptr);
     }
 
+    // The chain count is outside of the chain
+    HandleGuard<BufferHandle, Buffer_Release> beyond_cert;
+    EXPECT_EQ(SignatureVerificationResult_GetCertificateChainAt(verify_result, chain_count, beyond_cert.out()),
+              VANILLAPDF_ERROR_OUT_OF_RANGE);
+
     // Validate signature and document integrity
     // Note: We manually add the signer certificate to the trust store for testing
     EXPECT_EQ(status, SignatureStatus_Valid);

@@ -1733,7 +1733,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION PageAnnotations_Remove(PageAnnotati
     {
         bool removed = obj->Remove(at);
         if (!removed) {
-            return Errors::SetLastError(VANILLAPDF_ERROR_GENERAL, "Annotation could not be removed");
+            return Errors::SetLastError(VANILLAPDF_ERROR_OUT_OF_RANGE, "Index is outside of the page annotations");
         }
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS

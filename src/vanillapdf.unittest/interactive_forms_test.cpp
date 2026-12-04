@@ -536,8 +536,8 @@ TEST(InteractiveForm, FieldTreeMissingOnBlankForm) {
     EXPECT_EQ(count, 0u);
 
     HandleGuard<FieldHandle, Field_Release> field;
-    EXPECT_EQ(FieldTree_GetField(tree, 0, field.out()), VANILLAPDF_ERROR_OBJECT_MISSING);
-    EXPECT_EQ(FieldTree_GetRootChild(tree, 0, field.out()), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(FieldTree_GetField(tree, 0, field.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(FieldTree_GetRootChild(tree, 0, field.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
     EXPECT_EQ(FindFieldByName(tree, "missing", field.out()), VANILLAPDF_ERROR_OBJECT_MISSING);
 
     // The attached instance is the one the form hands out from now on
