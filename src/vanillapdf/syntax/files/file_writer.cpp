@@ -113,6 +113,15 @@ void FileWriter::WriteIncremental(FilePtr source, FilePtr destination) {
         LOG_ERROR_AND_THROW(NotSupportedException, "Incremental update of a recovered file is not supported");
     }
 
+    // The original bytes stay encrypted the way they were, so an update
+    // cannot change the encryption of the document
+    if (source->IsEncryptionDirty()) {
+        LOG_ERROR_AND_THROW(NotSupportedException, "Incremental update of a file with changed encryption is not supported");
+    }
+
+    // The update is encrypted the same way as the original bytes
+    SetIncrementalEncryptionData(source, destination);
+
     auto input = source->GetInputStream();
     auto output = destination->GetInputOutputStream();
 
@@ -508,6 +517,26 @@ void FileWriter::SetEncryptionData(FilePtr source, FilePtr destination) {
 
     // Encryption dictionary needs to be exempted from the encryption explicitly
     destination_encryption_object->SetEncryptionExempted();
+}
+
+void FileWriter::SetIncrementalEncryptionData(FilePtr source, FilePtr destination) {
+
+    // Terminate for unencrypted files
+    if (!source->IsEncrypted()) {
+        return;
+    }
+
+    // The destination holds only the new section, which does not contain the
+    // encryption dictionary, as it is never rewritten. The dictionary of the
+    // source describes the encryption of the whole file, the update included.
+    auto source_encryption_dictionary = source->GetEncryptionDictionary();
+
+    // Not SetEncryptionDictionary, which would mark the encryption as changed
+    destination->SetEncryptionDictionaryInternal(source_encryption_dictionary);
+
+    // Possessing the key of the source means that the user is authorized to save the file
+    auto source_encryption_key = source->GetEncryptionKey();
+    destination->SetEncryptionKey(source_encryption_key);
 }
 
 void FileWriter::RecalculateXrefPrevOffset(XrefBasePtr source, XrefBasePtr prev) {
@@ -1265,6 +1294,11 @@ bool FileWriter::AddDirtyIncrementalEntries(XrefBasePtr source_xref, FilePtr des
 
             // Set the destination file on the new object
             obj->SetFile(destination);
+
+            // The parser exempts objects in an object stream from the encryption,
+            // because the stream is encrypted as a whole. As a regular object it
+            // is encrypted on its own. Exemptions of its children are kept.
+            obj->SetEncryptionExempted(false);
 
             // The new section is a table, which cannot refer into an object stream,
             // and the object stream itself is never rewritten. The object is written
