@@ -2,6 +2,8 @@
 
 #include "semantics/objects/date.h"
 
+#include "syntax/exceptions/syntax_exceptions.h"
+
 #include "utils/text_string_encoding.h"
 #include "utils/time_utils.h"
 
@@ -35,7 +37,7 @@ Date::Date(syntax::StringObjectPtr root) : HighLevelObject(root) {
 
     std::smatch sm;
     if (!std::regex_match(str, sm, header_regex)) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Could not parse datetime: {}", str);
+        LOG_ERROR_AND_THROW(syntax::ParseException, "Could not parse datetime: {}", str);
     }
 
     auto length = sm.size();
@@ -57,30 +59,30 @@ Date::Date(syntax::StringObjectPtr root) : HighLevelObject(root) {
         } else if (sm[7].str() == "-") {
             m_timezone = Timezone::Earlier;
         } else {
-            LOG_ERROR_AND_THROW(InvalidParameterException, "Could not parse datetime: {}",str);
+            LOG_ERROR_AND_THROW(syntax::ParseException, "Could not parse datetime: {}", str);
         }
     }
 
     if (m_month < 1 || m_month > 12) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Month is out of range: {}", m_month);
+        LOG_ERROR_AND_THROW(syntax::ParseException, "Month is out of range: {}", m_month);
     }
     if (m_day < 1 || m_day > 31) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Day is out of range: {}", m_day);
+        LOG_ERROR_AND_THROW(syntax::ParseException, "Day is out of range: {}", m_day);
     }
     if (m_hour < 0 || m_hour > 23) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Hour is out of range: {}", m_hour);
+        LOG_ERROR_AND_THROW(syntax::ParseException, "Hour is out of range: {}", m_hour);
     }
     if (m_minute < 0 || m_minute > 59) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Minute is out of range: {}", m_minute);
+        LOG_ERROR_AND_THROW(syntax::ParseException, "Minute is out of range: {}", m_minute);
     }
     if (m_second < 0 || m_second > 59) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Second is out of range: {}", m_second);
+        LOG_ERROR_AND_THROW(syntax::ParseException, "Second is out of range: {}", m_second);
     }
     if (m_hour_offset < 0 || m_hour_offset > 23) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Hour offset is out of range: {}", m_hour_offset);
+        LOG_ERROR_AND_THROW(syntax::ParseException, "Hour offset is out of range: {}", m_hour_offset);
     }
     if (m_minute_offset < 0 || m_minute_offset > 59) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Minute offset is out of range: {}", m_minute_offset);
+        LOG_ERROR_AND_THROW(syntax::ParseException, "Minute offset is out of range: {}", m_minute_offset);
     }
 }
 
@@ -139,26 +141,46 @@ void Date::SetYear(int32_t value) {
 }
 
 void Date::SetMonth(int32_t value) {
+    if (value < 1 || value > 12) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Month shall be between 1 and 12, but is {}", value);
+    }
+
     m_month = value;
     UpdateObject();
 }
 
 void Date::SetDay(int32_t value) {
+    if (value < 1 || value > 31) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Day shall be between 1 and 31, but is {}", value);
+    }
+
     m_day = value;
     UpdateObject();
 }
 
 void Date::SetHour(int32_t value) {
+    if (value < 0 || value > 23) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Hour shall be between 0 and 23, but is {}", value);
+    }
+
     m_hour = value;
     UpdateObject();
 }
 
 void Date::SetMinute(int32_t value) {
+    if (value < 0 || value > 59) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Minute shall be between 0 and 59, but is {}", value);
+    }
+
     m_minute = value;
     UpdateObject();
 }
 
 void Date::SetSecond(int32_t value) {
+    if (value < 0 || value > 59) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Second shall be between 0 and 59, but is {}", value);
+    }
+
     m_second = value;
     UpdateObject();
 }
@@ -169,11 +191,19 @@ void Date::SetTimezone(Timezone value) {
 }
 
 void Date::SetHourOffset(int32_t value) {
+    if (value < 0 || value > 23) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Hour offset shall be between 0 and 23, but is {}", value);
+    }
+
     m_hour_offset = value;
     UpdateObject();
 }
 
 void Date::SetMinuteOffset(int32_t value) {
+    if (value < 0 || value > 59) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Minute offset shall be between 0 and 59, but is {}", value);
+    }
+
     m_minute_offset = value;
     UpdateObject();
 }
