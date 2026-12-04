@@ -7,7 +7,8 @@ Saves each test PDF through vanillapdf.tools and validates the output with
 whole (``resave``) or as an incremental update (``incremental``). Each run
 covers one mode, so a failure points at a single scenario.
 An incremental update must also keep the original bytes and append to them,
-and qpdf has to read the modification date it sets.
+and qpdf has to read the modification date it sets and a new second element
+of the document ID.
 
 Which files to test is an opt-in allowlist (conformance_check.cfg), keyed by
 corpus-relative path. Passwords for encrypted files come from the corpus
@@ -116,12 +117,13 @@ def check_incremental_update(src, dst):
     return None
 
 
-def run_qpdf_json(qpdf_binary, pdf_path, password=None, timeout=60):
+def run_qpdf_json(qpdf_binary, pdf_path, password=None, allow_warnings=False, timeout=60):
     """Run ``qpdf --json`` and return (returncode, objects or error output).
 
     The objects map the keys ``trailer`` and ``obj:<num> <gen> R`` to their
     values. qpdf decrypts the strings, and writes text as ``u:<text>`` and
-    other strings as ``b:<hex>``.
+    other strings as ``b:<hex>``. With *allow_warnings*, warnings only (exit
+    code 3) count as success, the objects are complete then as well.
     """
     cmd = [qpdf_binary, "--json=2", "--json-key=qpdf", pdf_path]
     if password is not None:
@@ -130,24 +132,24 @@ def run_qpdf_json(qpdf_binary, pdf_path, password=None, timeout=60):
         cmd, capture_output=True, encoding="utf-8", errors="replace",
         timeout=timeout,
     )
-    if result.returncode != 0:
-        return result.returncode, _collect_output(result)
+    returncode = result.returncode
+    if allow_warnings and returncode == 3:
+        returncode = 0
+    if returncode != 0:
+        return returncode, _collect_output(result)
     document = json.loads(result.stdout)
-    return result.returncode, document["qpdf"][1]
+    return returncode, document["qpdf"][1]
 
 
-def check_modification_date(qpdf_binary, pdf_path, password=None):
-    """Return why qpdf does not read the updated /ModDate of *pdf_path*, or None.
+def check_modification_date(objects):
+    """Return why qpdf does not read the updated /ModDate, or None.
 
+    *objects* are the objects of the update from ``run_qpdf_json``.
     ``vanillapdf.tools incremental`` sets /ModDate in the document information.
     qpdf has to read it back as a date string (7.9.4). An object written
     without the encryption of the document decrypts to arbitrary bytes, which
     ``qpdf --check`` does not notice.
     """
-    rc, objects = run_qpdf_json(qpdf_binary, pdf_path, password)
-    if rc != 0:
-        return f"qpdf --json returned {rc}"
-
     trailer = objects["trailer"]["value"]
     info_reference = trailer.get("/Info")
     if info_reference is None:
@@ -161,6 +163,48 @@ def check_modification_date(qpdf_binary, pdf_path, password=None):
     if not re.match(r"u:D:\d{4}", modification_date):
         return f"qpdf reads /ModDate as {modification_date}"
     return None
+
+
+def check_document_id(source_objects, objects):
+    """Return why the /ID of the update does not follow the original, or None.
+
+    *source_objects* and *objects* are the objects of the original and of the
+    update from ``run_qpdf_json``. The first element of /ID identifies the
+    document and stays, the second one changes with every update (14.4).
+    Originals without /ID are not checked.
+    """
+    source_trailer = source_objects["trailer"]["value"]
+    source_id = source_trailer.get("/ID")
+    if source_id is None:
+        return None
+
+    trailer = objects["trailer"]["value"]
+    document_id = trailer.get("/ID")
+    if document_id is None:
+        return "the update has no /ID"
+
+    if document_id[0] != source_id[0]:
+        return "the update changes the first element of /ID"
+    if document_id[1] == source_id[1]:
+        return "the update keeps the second element of /ID"
+    return None
+
+
+def check_update_with_qpdf(qpdf_binary, src, dst, password=None):
+    """Return why qpdf does not read the update *dst* of *src* as expected, or None."""
+    # The original is only read, not validated: its warnings do not matter
+    rc, source_objects = run_qpdf_json(qpdf_binary, src, password, allow_warnings=True)
+    if rc != 0:
+        return f"qpdf --json returned {rc} for the original"
+
+    rc, objects = run_qpdf_json(qpdf_binary, dst, password)
+    if rc != 0:
+        return f"qpdf --json returned {rc}"
+
+    reason = check_modification_date(objects)
+    if reason is not None:
+        return reason
+    return check_document_id(source_objects, objects)
 
 
 def run_qpdf_check(qpdf_binary, pdf_path, password=None, timeout=60):
@@ -352,7 +396,7 @@ def main():
 
         # Step 4: qpdf reads the change the incremental update carries
         if args.mode == "incremental":
-            reason = check_modification_date(args.qpdf, out_path, password=password)
+            reason = check_update_with_qpdf(args.qpdf, pdf_path, out_path, password=password)
             if reason is not None:
                 failed += 1
                 update_failures.append((rel_path, reason))
