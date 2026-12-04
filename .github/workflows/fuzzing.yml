@@ -47,6 +47,9 @@ jobs:
           - name: ascii85
             target: vanillapdf.fuzz.ascii85_decode
             corpus: ascii85_decode
+          - name: ascii85-roundtrip
+            target: vanillapdf.fuzz.ascii85_roundtrip
+            corpus: ascii85_roundtrip
           - name: asciihex
             target: vanillapdf.fuzz.asciihex_decode
             corpus: asciihex_decode
