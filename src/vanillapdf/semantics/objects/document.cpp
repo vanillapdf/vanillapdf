@@ -21,6 +21,7 @@
 #include "semantics/utils/semantic_utils.h"
 
 #include "utils/math_utils.h"
+#include "utils/misc_utils.h"
 #include "semantics/utils/document_signer.h"
 #include "semantics/utils/document_encryption_settings.h"
 
@@ -126,8 +127,9 @@ ArrayObjectPtr<HexadecimalStringObjectPtr> Document::GenerateDocumentId() {
     //   - The size of the file in bytes
     //   - The values of all entries in the file's document information dictionary(see 14.3.3, "Document Information Dictionary")
 
-    // We are going to use random data as for example we don't know the path, neither file size
-    BufferPtr document_id_value = EncryptionUtils::GenerateRandomData(16);
+    // We are going to use random data as for example we don't know the path, neither file size.
+    // The identifier only has to be unique, it is not a secret.
+    BufferPtr document_id_value = MiscUtils::GenerateUniqueData(16);
 
     // An array of two byte-strings constituting a file identifier (see 14.4, "File Identifiers") for the file.
     // If there is an Encrypt entry this array and the two byte-strings shall be direct objects and shall be unencrypted.
