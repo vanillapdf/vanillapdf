@@ -1199,14 +1199,10 @@ DictionaryObjectPtr FileWriter::CreateIncrementalTrailerDictionary(FilePtr desti
     auto source_trailer = source_xref->GetTrailerDictionary();
 
     // Set document ID
-    if (source_trailer->Contains(constant::Name::ID)) {
-        ContainableObjectPtr id = source_trailer->Find(constant::Name::ID);
-        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(id);
-
-        // The document ID cannot be encrypted as it is used for calculating the keys
-        cloned->SetEncryptionExempted();
-
-        new_trailer->Insert(constant::Name::ID, cloned);
+    OutputPointer<MixedArrayObjectPtr> new_id;
+    bool has_new_id = TryCreateIncrementalDocumentId(source_trailer, new_id);
+    if (has_new_id) {
+        new_trailer->Insert(constant::Name::ID, *new_id);
     }
 
     // Set document Info
@@ -1237,6 +1233,56 @@ DictionaryObjectPtr FileWriter::CreateIncrementalTrailerDictionary(FilePtr desti
 
     new_trailer->SetFile(destination);
     return new_trailer;
+}
+
+bool FileWriter::TryCreateIncrementalDocumentId(DictionaryObjectPtr source_trailer, OutputPointer<MixedArrayObjectPtr>& result) {
+
+    // The first element identifies the document and stays, the second one
+    // changes with every update (14.4)
+    MixedArrayObjectPtr new_id;
+
+    // Keep the first element of the source, if it has one
+    bool has_source_id = false;
+    if (source_trailer->Contains(constant::Name::ID)) {
+        auto source_id = source_trailer->Find(constant::Name::ID);
+        bool is_array = ObjectUtils::IsType<MixedArrayObjectPtr>(source_id);
+        if (is_array) {
+            auto source_id_array = ObjectUtils::ConvertTo<MixedArrayObjectPtr>(source_id);
+            auto source_id_size = source_id_array->GetSize();
+            if (source_id_size > 0) {
+                auto source_permanent_id = source_id_array->GetValue(0);
+                auto permanent_id = ObjectUtils::Clone<ContainableObjectPtr>(source_permanent_id);
+                new_id->Append(permanent_id);
+                has_source_id = true;
+            }
+        }
+    }
+
+    // The keys of an encrypted file are computed from the first element, which
+    // the original bytes do not have, so the update cannot add one
+    bool is_encrypted = source_trailer->Contains(constant::Name::Encrypt);
+    if (!has_source_id && is_encrypted) {
+        return false;
+    }
+
+    // The document ID only has to be unique, it is not a secret (14.4)
+    auto changing_id_value = MiscUtils::GenerateUniqueData(16);
+
+    // A document without an ID gets a new one, PDF 2.0 requires it. Both
+    // elements are the same then, as in a newly created document.
+    if (!has_source_id) {
+        auto permanent_id = HexadecimalStringObject::CreateFromDecoded(changing_id_value);
+        new_id->Append(permanent_id);
+    }
+
+    auto changing_id = HexadecimalStringObject::CreateFromDecoded(changing_id_value);
+    new_id->Append(changing_id);
+
+    // The document ID cannot be encrypted as it is used for calculating the keys
+    new_id->SetEncryptionExempted();
+
+    result = new_id;
+    return true;
 }
 
 bool FileWriter::AddDirtyIncrementalEntries(XrefBasePtr source_xref, FilePtr destination, XrefTablePtr new_table) {

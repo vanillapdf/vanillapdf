@@ -171,15 +171,21 @@ def check_document_id(source_objects, objects):
     *source_objects* and *objects* are the objects of the original and of the
     update from ``run_qpdf_json``. The first element of /ID identifies the
     document and stays, the second one changes with every update (14.4).
-    Originals without /ID are not checked.
+    An original without /ID gets one, unless it is encrypted: its keys are
+    computed without the first element.
     """
     source_trailer = source_objects["trailer"]["value"]
     source_id = source_trailer.get("/ID")
-    if source_id is None:
-        return None
-
     trailer = objects["trailer"]["value"]
     document_id = trailer.get("/ID")
+
+    if source_id is None:
+        if "/Encrypt" in source_trailer:
+            return None
+        if document_id is None:
+            return "the update does not add /ID"
+        return None
+
     if document_id is None:
         return "the update has no /ID"
 
