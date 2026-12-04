@@ -1113,6 +1113,92 @@ INSTANTIATE_TEST_SUITE_P(
     }
 );
 
+static void ASCIIHexEncodeDecodeAndCompare(
+    const std::vector<uint8_t>& input, const std::string* expected_encoded) {
+
+    HandleGuard<ASCIIHexDecodeFilterHandle, ASCIIHexDecodeFilter_Release> filter;
+    HandleGuard<BufferHandle, Buffer_Release> input_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> encoded_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> decoded_buffer;
+
+    ASSERT_EQ(ASCIIHexDecodeFilter_Create(filter.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(input.data()), static_cast<size_type>(input.size()), input_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(ASCIIHexDecodeFilter_Encode(filter, input_buffer, encoded_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NE(encoded_buffer.get(), nullptr);
+
+    string_type encoded_data = nullptr;
+    size_type encoded_len = 0;
+    ASSERT_EQ(Buffer_GetData(encoded_buffer, &encoded_data, &encoded_len), VANILLAPDF_ERROR_SUCCESS);
+
+    // The encoded data always ends with the end of data marker
+    ASSERT_GT(encoded_len, 0u);
+    EXPECT_EQ(encoded_data[encoded_len - 1], '>');
+
+    if (expected_encoded != nullptr) {
+        EXPECT_EQ(std::string(encoded_data, encoded_len), *expected_encoded);
+    }
+
+    ASSERT_EQ(ASCIIHexDecodeFilter_Decode(filter, encoded_buffer, decoded_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NE(decoded_buffer.get(), nullptr);
+
+    string_type decoded_data = nullptr;
+    size_type decoded_len = 0;
+    ASSERT_EQ(Buffer_GetData(decoded_buffer, &decoded_data, &decoded_len), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(decoded_len, input.size());
+    for (size_type i = 0; i < decoded_len; ++i) {
+        EXPECT_EQ(static_cast<unsigned char>(decoded_data[i]), input[i]);
+    }
+}
+
+struct ASCIIHexEncodeCase {
+    std::string_view name;
+    std::vector<uint8_t> input;
+    std::string expected_encoded;
+};
+
+class ASCIIHexEncodeTest : public ::testing::TestWithParam<ASCIIHexEncodeCase> {};
+
+TEST_P(ASCIIHexEncodeTest, EncodeDecodeCheck) {
+    const auto& param = GetParam();
+    ASCIIHexEncodeDecodeAndCompare(param.input, &param.expected_encoded);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ASCIIHexDecodeFilter,
+    ASCIIHexEncodeTest,
+    ::testing::Values(
+        // An empty input produces nothing but the end of data marker
+        ASCIIHexEncodeCase{ "Empty", {}, ">" },
+
+        // Every byte becomes two upper case hexadecimal digits
+        ASCIIHexEncodeCase{ "SingleByte", { 0xA5 }, "A5>" },
+
+        // Both digits of a byte are padded, so leading zero nibbles are kept
+        ASCIIHexEncodeCase{ "BoundaryValues", { 0x00, 0x0F, 0x10, 0x7F, 0x80, 0xFF }, "000F107F80FF>" },
+
+        // Longer data stays on a single line without any line breaks
+        ASCIIHexEncodeCase{
+            "NoLineBreaks",
+            std::vector<uint8_t>(33, 0xAB),
+            "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB>" }
+    ),
+    [](const ::testing::TestParamInfo<ASCIIHexEncodeCase>& info) {
+        return std::string(info.param.name);
+    }
+);
+
+TEST(ASCIIHexDecodeFilter, EncodeDecodeAllByteValues) {
+    std::vector<uint8_t> input;
+    for (int i = 0; i < 256; ++i) {
+        input.push_back(static_cast<uint8_t>(i));
+    }
+
+    ASCIIHexEncodeDecodeAndCompare(input, nullptr);
+}
+
 TEST(FilterBase, ToUnknown_NullChecks) {
     IUnknownHandle* unknown = nullptr;
 
