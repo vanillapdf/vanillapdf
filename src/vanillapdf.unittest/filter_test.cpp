@@ -378,6 +378,28 @@ INSTANTIATE_TEST_SUITE_P(
     }
 );
 
+// /Colors and /Columns are each valid on their own, but their product does not
+// fit into the 32 bit scanline size. The overflow is reported as out of range,
+// not as a general error.
+TEST(FlateDecodeFilter, RejectsOverflowingScanlineSize) {
+    HandleGuard<FlateDecodeFilterHandle, FlateDecodeFilter_Release> filter;
+    HandleGuard<BufferHandle, Buffer_Release> input_buffer;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> params;
+    HandleGuard<BufferHandle, Buffer_Release> decoded;
+
+    ASSERT_EQ(FlateDecodeFilter_Create(filter.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(INPUT_AVERAGE), sizeof(INPUT_AVERAGE), input_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Create(params.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    InsertIntegerEntry(params, "Predictor", 15);
+    InsertIntegerEntry(params, "Colors", 65536);
+    InsertIntegerEntry(params, "BitsPerComponent", 8);
+    InsertIntegerEntry(params, "Columns", 65536);
+
+    EXPECT_EQ(FlateDecodeFilter_DecodeParams(filter, input_buffer, params, decoded.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(decoded.get(), nullptr);
+}
+
 TEST(DCTDecodeFilter, Decode) {
 
     const unsigned char INPUT_DATA[] = {

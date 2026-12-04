@@ -18,8 +18,7 @@ Result SafeAddition(ValueFirst number, ValueSecond addend) {
     if (number < 0) {
         if (addend < 0) {
             if (result > number) {
-                throw std::out_of_range(
-                    fmt::format("Could not compute sum of {} and {}", number, addend));
+                LOG_ERROR_AND_THROW(OutOfRangeException, "Could not compute sum of {} and {}", number, addend);
             }
         }
 
@@ -27,8 +26,7 @@ Result SafeAddition(ValueFirst number, ValueSecond addend) {
     }
 
     if (result < number) {
-        throw std::out_of_range(
-            fmt::format("Could not compute sum of {} and {}", number, addend));
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Could not compute sum of {} and {}", number, addend);
     }
 
     return result;
@@ -49,7 +47,7 @@ ResultType SafeMultiply(ValueType number, ValueType multiplier) {
     // would result in number greater than the operand means,
     // that the multiply operation would overflow.
     if ((std::numeric_limits<ResultType>::max() / converted_multiplier) < converted_number) {
-        throw fmt::format("Could not multiply {} by {}.The operation would overflow", converted_number, converted_multiplier);
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Could not multiply {} by {}. The operation would overflow", converted_number, converted_multiplier);
     }
 
     // Compute the result
