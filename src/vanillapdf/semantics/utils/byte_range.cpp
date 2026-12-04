@@ -59,7 +59,7 @@ void ByteRangeCollection::Insert(types::size_type at, ByteRangePtr byte_range) {
 }
 
 void ByteRangeCollection::Remove(types::size_type at) {
-    if (at >= GetSize()) {
+    if (GetSize() <= at) {
         LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the byte range collection of size {}", at, GetSize());
     }
 

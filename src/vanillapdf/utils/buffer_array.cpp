@@ -11,7 +11,7 @@ void BufferArray::Append(BufferPtr value) {
 void BufferArray::Insert(BufferPtr value, size_type at) {
 
     // Inserting at the size appends the value
-    if (at > m_data.size()) {
+    if (m_data.size() < at) {
         LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the buffer array of size {}", at, m_data.size());
     }
 
@@ -21,7 +21,7 @@ void BufferArray::Insert(BufferPtr value, size_type at) {
 bool BufferArray::Remove(size_type at) {
 
     // An iterator past the end must not be created, so the index is checked first
-    if (at >= m_data.size()) {
+    if (m_data.size() <= at) {
         return false;
     }
 

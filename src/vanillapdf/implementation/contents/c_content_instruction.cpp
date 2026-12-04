@@ -95,7 +95,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION ContentInstructionCollection_Insert
     try
     {
         // Inserting at the size appends the instruction
-        if (at > obj->size()) {
+        if (obj->size() < at) {
             LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the instruction collection of size {}", at, obj->size());
         }
 
@@ -111,7 +111,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION ContentInstructionCollection_Remove
 
     try
     {
-        if (at >= obj->size()) {
+        if (obj->size() <= at) {
             LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the instruction collection of size {}", at, obj->size());
         }
 
