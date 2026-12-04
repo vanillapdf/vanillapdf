@@ -648,10 +648,9 @@ endif()
 # Specify the limit on the size of a single decoded image
 target_compile_definitions(vanillapdf PRIVATE -DVANILLAPDF_MAX_IMAGE_SIZE=${VANILLAPDF_MAX_IMAGE_SIZE})
 
-# Specify version identificators
-target_compile_definitions(vanillapdf PRIVATE -DVANILLAPDF_VERSION_MAJOR=${VANILLAPDF_VERSION_MAJOR})
-target_compile_definitions(vanillapdf PRIVATE -DVANILLAPDF_VERSION_MINOR=${VANILLAPDF_VERSION_MINOR})
-target_compile_definitions(vanillapdf PRIVATE -DVANILLAPDF_VERSION_PATCH=${VANILLAPDF_VERSION_PATCH})
+# The major, minor and patch versions are in the generated c_vanillapdf_config.h.
+# The build number changes on every CI build, so it stays out of the public header,
+# which every source file includes, and is passed to the library only.
 target_compile_definitions(vanillapdf PRIVATE -DVANILLAPDF_VERSION_BUILD=${VANILLAPDF_VERSION_BUILD})
 
 # Specify build time identificators

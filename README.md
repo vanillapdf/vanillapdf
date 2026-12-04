@@ -129,7 +129,7 @@ Current known limitations:
 
 ## Versioning
 
-Vanilla.PDF follows [Semantic Versioning](https://semver.org/). The C API is stable within a major version: minor releases add functionality without breaking existing callers, patch releases contain only fixes. Query the version at runtime with `LibraryInfo_GetVersionMajor`, `LibraryInfo_GetVersionMinor`, `LibraryInfo_GetVersionPatch`.
+Vanilla.PDF follows [Semantic Versioning](https://semver.org/). The C API is stable within a major version: minor releases add functionality without breaking existing callers, patch releases contain only fixes. Query the version at runtime with `LibraryInfo_GetVersionMajor`, `LibraryInfo_GetVersionMinor`, `LibraryInfo_GetVersionPatch`. At compile time, `VANILLAPDF_VERSION_MAJOR`, `VANILLAPDF_VERSION_MINOR`, `VANILLAPDF_VERSION_PATCH` and `VANILLAPDF_VERSION_NUMBER` (`0xMMmmpp`, e.g. `#if VANILLAPDF_VERSION_NUMBER >= 0x020400`) give the version of the headers.
 
 ## Documentation
 
