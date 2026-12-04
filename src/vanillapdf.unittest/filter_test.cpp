@@ -928,6 +928,67 @@ TEST(RunLengthDecodeFilter, EncodeDecodeMaximumLengths) {
     RunLengthEncodeDecodeAndCompare(input, nullptr);
 }
 
+struct ASCII85EncodeCase {
+    std::string_view name;
+    std::vector<uint8_t> input;
+    std::string expected_encoded;
+};
+
+class ASCII85EncodeTest : public ::testing::TestWithParam<ASCII85EncodeCase> {};
+
+TEST_P(ASCII85EncodeTest, EncodeCheck) {
+    const auto& param = GetParam();
+
+    HandleGuard<ASCII85DecodeFilterHandle, ASCII85DecodeFilter_Release> filter;
+    HandleGuard<BufferHandle, Buffer_Release> input_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> encoded_buffer;
+
+    ASSERT_EQ(ASCII85DecodeFilter_Create(filter.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(param.input.data()), static_cast<size_type>(param.input.size()), input_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(ASCII85DecodeFilter_Encode(filter, input_buffer, encoded_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NE(encoded_buffer.get(), nullptr);
+
+    string_type encoded_data = nullptr;
+    size_type encoded_len = 0;
+    ASSERT_EQ(Buffer_GetData(encoded_buffer, &encoded_data, &encoded_len), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(std::string(encoded_data, encoded_len), param.expected_encoded);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ASCII85DecodeFilter,
+    ASCII85EncodeTest,
+    ::testing::Values(
+        // An empty input produces nothing but the end of data marker
+        ASCII85EncodeCase{ "Empty", {}, "~>" },
+
+        // A complete group of four bytes becomes five characters
+        ASCII85EncodeCase{ "CompleteGroup", { 'M', 'a', 'n', ' ' }, "9jqo^~>" },
+
+        // The largest group value uses the highest digits
+        ASCII85EncodeCase{ "MaximumValue", { 0xFF, 0xFF, 0xFF, 0xFF }, "s8W-!~>" },
+
+        // A complete group of zero bytes is abbreviated to 'z'
+        ASCII85EncodeCase{ "ZeroGroup", { 0x00, 0x00, 0x00, 0x00 }, "z~>" },
+
+        // A final partial group of n bytes is written as n + 1 characters
+        ASCII85EncodeCase{ "PartialGroupOneByte", { 'M' }, "9`~>" },
+        ASCII85EncodeCase{ "PartialGroupTwoBytes", { 'M', 'a' }, "9jn~>" },
+        ASCII85EncodeCase{ "PartialGroupThreeBytes", { 'M', 'a', 'n' }, "9jqo~>" },
+
+        // A partial group of zero bytes is never abbreviated to 'z'
+        ASCII85EncodeCase{ "PartialZeroGroup", { 0x00, 0x00 }, "!!!~>" },
+
+        // Groups are encoded one after another, followed by the partial group
+        ASCII85EncodeCase{ "MultipleGroups", { 0x00, 0x00, 0x00, 0x00, 'M', 'a', 'n', ' ', 0x00 }, "z9jqo^!!~>" }
+    ),
+    [](const ::testing::TestParamInfo<ASCII85EncodeCase>& info) {
+        return std::string(info.param.name);
+    }
+);
+
 TEST(FilterBase, ToUnknown_NullChecks) {
     IUnknownHandle* unknown = nullptr;
 
