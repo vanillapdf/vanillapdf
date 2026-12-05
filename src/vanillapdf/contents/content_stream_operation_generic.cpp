@@ -24,7 +24,11 @@ types::size_type OperationGeneric::GetOperandsSize() const {
 }
 
 syntax::ObjectPtr OperationGeneric::GetOperandAt(types::size_type at) const {
-    return _operands.at(at);
+    if (_operands.size() <= at) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the operands of size {}", at, _operands.size());
+    }
+
+    return _operands[at];
 }
 
 std::string OperationGeneric::ToPdf() const {

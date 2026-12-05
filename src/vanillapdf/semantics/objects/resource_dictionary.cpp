@@ -59,8 +59,8 @@ syntax::NameObjectPtr ResourceDictionary::GetXObjectName(types::size_type index)
         BuildXObjectNameCache();
     }
 
-    if (index >= m_xobject_name_cache.size()) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "XObject name index is out of range: {}", index);
+    if (m_xobject_name_cache.size() <= index) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the XObject names of size {}", index, m_xobject_name_cache.size());
     }
 
     return m_xobject_name_cache[index];

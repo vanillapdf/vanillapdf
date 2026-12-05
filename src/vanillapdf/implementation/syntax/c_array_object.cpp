@@ -112,7 +112,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION ArrayObject_Remove(ArrayObjectHandl
     {
         bool removed = obj->Remove(at);
         if (!removed) {
-            return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
+            return Errors::SetLastError(VANILLAPDF_ERROR_OUT_OF_RANGE, "Index is outside of the array");
         }
 
         return VANILLAPDF_ERROR_SUCCESS;

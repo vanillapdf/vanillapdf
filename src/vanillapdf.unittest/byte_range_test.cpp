@@ -297,7 +297,7 @@ TEST(ByteRangeCollection, ClearCollection) {
     EXPECT_EQ(size_after, 0);
 }
 
-TEST(ByteRangeCollection, RemoveIndexOutOfRange) {
+TEST(ByteRangeCollection, IndexOutOfRange) {
     HandleGuard<ByteRangeCollectionHandle, ByteRangeCollection_Release> collection;
     ASSERT_EQ(ByteRangeCollection_Create(collection.out()), VANILLAPDF_ERROR_SUCCESS);
 
@@ -315,6 +315,14 @@ TEST(ByteRangeCollection, RemoveIndexOutOfRange) {
 
     // Removing at the size reports the error instead of removing nothing
     EXPECT_EQ(ByteRangeCollection_Remove(collection, 2), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
+    // Reading at the size and inserting one past the size are outside of the collection
+    HandleGuard<ByteRangeHandle, ByteRange_Release> beyond;
+    EXPECT_EQ(ByteRangeCollection_GetValue(collection, 2, beyond.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
+    HandleGuard<ByteRangeHandle, ByteRange_Release> first;
+    ASSERT_EQ(ByteRangeCollection_GetValue(collection, 0, first.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(ByteRangeCollection_Insert(collection, 3, first), VANILLAPDF_ERROR_OUT_OF_RANGE);
 
     size_type size = 0;
     ASSERT_EQ(ByteRangeCollection_GetSize(collection, &size), VANILLAPDF_ERROR_SUCCESS);

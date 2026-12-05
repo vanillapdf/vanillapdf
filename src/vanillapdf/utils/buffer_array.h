@@ -27,8 +27,8 @@ public:
     size_type GetSize(void) const noexcept { return m_data.size(); }
     const BufferPtr& operator[](size_type i) const { return m_data[i]; }
     BufferPtr& operator[](size_type i) { return m_data[i]; }
-    const BufferPtr& At(size_type at) const { return m_data.at(at); }
-    BufferPtr& At(size_type at) { return m_data.at(at); }
+    const BufferPtr& At(size_type at) const;
+    BufferPtr& At(size_type at);
 
     // stl compatibility
     void push_back(BufferPtr value) { m_data.push_back(value); }

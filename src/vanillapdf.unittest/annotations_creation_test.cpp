@@ -2763,6 +2763,11 @@ TEST(PageAnnotations, AtAnnotation) {
     ASSERT_EQ(PageAnnotations_At(annots, 0, &retrieved_annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(retrieved_annot, nullptr);
 
+    // The size is outside of the annotations
+    AnnotationHandle* beyond_annot = nullptr;
+    EXPECT_EQ(PageAnnotations_At(annots, 1, &beyond_annot), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(PageAnnotations_Remove(annots, 1), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
     // Verify retrieved annotation type
     ASSERT_EQ(Annotation_GetAnnotationType(retrieved_annot, &annot_type), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_EQ(annot_type, AnnotationType_Text);

@@ -45,6 +45,10 @@ types::size_type ByteRangeCollection::GetSize(void) const {
 }
 
 ByteRangePtr ByteRangeCollection::GetValue(types::size_type at) const {
+    if (GetSize() <= at) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the byte range collection of size {}", at, GetSize());
+    }
+
     return make_deferred<ByteRange>(_obj->GetValue(at * 2), _obj->GetValue(at * 2 + 1));
 }
 
@@ -54,6 +58,12 @@ void ByteRangeCollection::Append(ByteRangePtr byte_range) {
 }
 
 void ByteRangeCollection::Insert(types::size_type at, ByteRangePtr byte_range) {
+
+    // Inserting at the size appends the byte range
+    if (GetSize() < at) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the byte range collection of size {}", at, GetSize());
+    }
+
     _obj->Insert(at * 2, byte_range->ByteOffset());
     _obj->Insert(at * 2 + 1, byte_range->Length());
 }

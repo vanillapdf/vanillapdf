@@ -163,7 +163,7 @@ FieldPtr Field::GetChild(types::size_type index) const {
         }
     }
 
-    LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Child field index out of range: {}", index);
+    LOG_ERROR_AND_THROW(OutOfRangeException, "Child field index {} is out of range", index);
 }
 
 bool Field::GetParent(OuputFieldPtr& result) const {
@@ -223,7 +223,7 @@ WidgetAnnotationPtr Field::GetWidget(types::size_type index) const {
         }
     }
 
-    LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Widget index out of range: {}", index);
+    LOG_ERROR_AND_THROW(OutOfRangeException, "Widget index {} is out of range", index);
 }
 
 void Field::AddWidget(WidgetAnnotationPtr widget) {

@@ -115,8 +115,8 @@ TEST(PageTree, InsertPageZeroIndexIsRejected) {
 
     // Page indices are 1-based; index 0 must be rejected, not silently
     // reinterpreted as "insert at the front"
-    EXPECT_EQ(PageTree_InsertPage(page_tree, 0, new_page), VANILLAPDF_ERROR_PARAMETER_VALUE);
-    EXPECT_EQ(PageTree_RemovePage(page_tree, 0), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(PageTree_InsertPage(page_tree, 0, new_page), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(PageTree_RemovePage(page_tree, 0), VANILLAPDF_ERROR_OUT_OF_RANGE);
 
     // 1-based index 1 still works, including on the front of the tree
     ASSERT_EQ(PageTree_GetPageCount(page_tree, &page_count), VANILLAPDF_ERROR_SUCCESS);
@@ -124,6 +124,12 @@ TEST(PageTree, InsertPageZeroIndexIsRejected) {
     ASSERT_EQ(PageTree_InsertPage(page_tree, 1, new_page), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(PageTree_GetPageCount(page_tree, &page_count), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_EQ(page_count, initial_count + 1);
+
+    // Past the last page is out of range, only one past the last page appends
+    PageObjectHandle* beyond_page = nullptr;
+    EXPECT_EQ(PageTree_GetPage(page_tree, page_count + 1, &beyond_page), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(PageTree_RemovePage(page_tree, page_count + 1), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(PageTree_InsertPage(page_tree, page_count + 2, new_page), VANILLAPDF_ERROR_OUT_OF_RANGE);
 
     // Cleanup
     ASSERT_EQ(PageObject_Release(new_page), VANILLAPDF_ERROR_SUCCESS);

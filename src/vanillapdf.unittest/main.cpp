@@ -31,9 +31,12 @@ TEST(BufferArray, IndexOutOfRange) {
     // Inserting one past the size is outside of the array
     EXPECT_EQ(BufferArray_Insert(buffer_array, 3, inserted), VANILLAPDF_ERROR_OUT_OF_RANGE);
 
-    // Removing at the size or beyond finds no element
-    EXPECT_EQ(BufferArray_Remove(buffer_array, 2), VANILLAPDF_ERROR_OBJECT_MISSING);
-    EXPECT_EQ(BufferArray_Remove(buffer_array, 100), VANILLAPDF_ERROR_OBJECT_MISSING);
+    // Removing or reading at the size or beyond is outside of the array
+    EXPECT_EQ(BufferArray_Remove(buffer_array, 2), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(BufferArray_Remove(buffer_array, 100), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
+    HandleGuard<BufferHandle, Buffer_Release> read;
+    EXPECT_EQ(BufferArray_At(buffer_array, 2, read.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
 
     size_type size = 0;
     ASSERT_EQ(BufferArray_GetSize(buffer_array, &size), VANILLAPDF_ERROR_SUCCESS);
