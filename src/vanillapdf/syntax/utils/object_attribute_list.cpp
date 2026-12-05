@@ -14,6 +14,12 @@ std::shared_ptr<AttributeList::map_type> AttributeList::GetAttributes() const {
     return m_attributes;
 }
 
+bool AttributeList::Empty(void) const {
+
+    // Does not create the map, unlike GetAttributes
+    return (!m_attributes || m_attributes->empty());
+}
+
 bool AttributeList::Contains(BaseAttribute::Type type) const {
     // Optimization:
     // The unordered map allocates 16 empty entries,
@@ -49,8 +55,14 @@ bool AttributeList::Remove(BaseAttribute::Type type) {
 }
 
 BaseAttributePtr AttributeList::Get(BaseAttribute::Type type) const {
-    auto found = GetAttributes()->find(type);
-    if (found == GetAttributes()->end()) {
+
+    // Do not create the map for a lookup, unlike GetAttributes
+    if (!m_attributes) {
+        LOG_ERROR_AND_THROW(ObjectMissingException, "Attribute with key {} was not found in the list", static_cast<int>(type));
+    }
+
+    auto found = m_attributes->find(type);
+    if (found == m_attributes->end()) {
         LOG_ERROR_AND_THROW(ObjectMissingException, "Attribute with key {} was not found in the list", static_cast<int>(type));
     }
 

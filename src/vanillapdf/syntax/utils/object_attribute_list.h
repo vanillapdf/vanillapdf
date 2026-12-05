@@ -26,6 +26,7 @@ public:
     typedef map_type::difference_type difference_type;
 
 public:
+    bool Empty(void) const;
     bool Contains(BaseAttribute::Type type) const;
     void Add(BaseAttributePtr attribute, bool overwrite = false);
     bool Remove(BaseAttribute::Type type);

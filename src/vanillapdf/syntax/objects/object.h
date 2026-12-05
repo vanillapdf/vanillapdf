@@ -33,6 +33,16 @@ public:
     static const char* TypeName(Type type);
 
 public:
+    Object() = default;
+
+    // The copy gets its own attribute list. The implicit copy would share
+    // the list with the source and create it there, when it does not exist.
+    // The name constants are copied concurrently from many threads,
+    // so the copy must not change the source.
+    Object(const Object& other);
+    Object& operator=(const Object& other);
+
+public:
     virtual Type GetObjectType(void) const noexcept = 0;
     virtual std::string ToString(void) const { return ToPdf(); }
     virtual std::string ToPdf(void) const;
@@ -84,7 +94,8 @@ public:
 
     template <typename T>
     T GetAttributeAs(BaseAttribute::Type type) {
-        return m_attributes->GetAs<T>(type);
+        auto attribute = GetAttribute(type);
+        return ConvertUtils<BaseAttributePtr>::ConvertTo<T>(attribute);
     }
 
     bool Identity(ObjectPtr other) const;
@@ -107,6 +118,9 @@ public:
     // Raw pointer, because at this point the smart pointer may not be constructed
     // When cloning an object, it's reference counter must be zero
     void CloneBaseProperties(Object* other) const;
+
+private:
+    void CloneAttributes(Object* other) const;
 
 protected:
     WeakReference<File> m_file;

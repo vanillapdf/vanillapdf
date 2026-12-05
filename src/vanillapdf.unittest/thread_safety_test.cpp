@@ -1705,4 +1705,73 @@ TEST(XrefEntryThreadSafety, ConcurrentInitializeWithIndirectStreamLength) {
     EXPECT_EQ(error_count.load(), 0);
 }
 
+// The library shares its name constants between all documents and threads.
+// A lookup or an insert by const handle copies the name. The copy used to create
+// the attribute list of the source on first access, without a lock.
+// Serialization checks the attributes of the name, which also created the list.
+// Each name only races on its first copy, so repeat over many fresh names,
+// and use a spin barrier so all threads copy the same name at the same moment.
+// A normal build does not fail reliably. The TSan build reports the data race.
+TEST(NameObjectThreadSafety, ConcurrentKeyCopyDoesNotModifySource) {
+    constexpr int NUM_NAMES = 500;
+    constexpr int NUM_THREADS = 16;
+
+    std::atomic<int> error_count = 0;
+
+    for (int n = 0; n < NUM_NAMES; ++n) {
+        HandleGuard<NameObjectHandle, NameObject_Release> name;
+        ASSERT_EQ(NameObject_CreateFromDecodedString("SharedKey", name.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        HandleGuard<ObjectHandle, Object_Release> name_object;
+        ASSERT_EQ(NameObject_ToObject(name, name_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        std::atomic<int> ready = 0;
+        std::atomic<bool> go = false;
+
+        std::vector<std::thread> threads;
+        for (int t = 0; t < NUM_THREADS; ++t) {
+            threads.emplace_back([&]() {
+
+                // Every thread inserts into its own dictionary, only the name is shared
+                HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> dictionary;
+                HandleGuard<IntegerObjectHandle, IntegerObject_Release> value;
+                HandleGuard<ObjectHandle, Object_Release> value_object;
+
+                bool created = (DictionaryObject_Create(dictionary.out()) == VANILLAPDF_ERROR_SUCCESS)
+                    && (IntegerObject_CreateFromIntegerValue(1, value.out()) == VANILLAPDF_ERROR_SUCCESS)
+                    && (IntegerObject_ToObject(value, value_object.out()) == VANILLAPDF_ERROR_SUCCESS);
+
+                ready.fetch_add(1);
+                while (!go.load()) { std::this_thread::yield(); }
+
+                if (!created) {
+                    error_count.fetch_add(1);
+                    return;
+                }
+
+                boolean_type contains = VANILLAPDF_RV_FALSE;
+                if (DictionaryObject_InsertConst(dictionary, name, value_object, VANILLAPDF_RV_FALSE) != VANILLAPDF_ERROR_SUCCESS
+                    || DictionaryObject_Contains(dictionary, name, &contains) != VANILLAPDF_ERROR_SUCCESS
+                    || contains != VANILLAPDF_RV_TRUE) {
+                    error_count.fetch_add(1);
+                }
+
+                HandleGuard<BufferHandle, Buffer_Release> pdf_buffer;
+                if (Object_ToPdf(name_object, pdf_buffer.out()) != VANILLAPDF_ERROR_SUCCESS) {
+                    error_count.fetch_add(1);
+                }
+            });
+        }
+
+        while (ready.load() < NUM_THREADS) { std::this_thread::yield(); }
+        go.store(true);
+
+        for (auto& thread : threads) {
+            thread.join();
+        }
+    }
+
+    EXPECT_EQ(error_count.load(), 0);
+}
+
 } /* thread_safety */
