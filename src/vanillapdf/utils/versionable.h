@@ -30,10 +30,6 @@ namespace vanillapdf {
 //   LiteralStringObjectToPdf/empty                2250        1535     +47%
 //   RealObjectToPdf/no_precision                   609         531     +15%
 //
-// IUnknown is not a virtual base: no class reaches IUnknown both through
-// Versionable and through another base. As a virtual base, every hand-written
-// copy constructor of an abstract derived class had to initialize it for GCC
-// (-Wextra), while MSVC rejects the same initializer (C4589).
 class Versionable : public IUnknown {
 public:
     Versionable() = default;
