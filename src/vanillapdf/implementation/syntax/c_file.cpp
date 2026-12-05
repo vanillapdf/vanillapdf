@@ -284,16 +284,6 @@ VANILLAPDF_API error_type CALLING_CONVENTION File_SetEncryptionKey(FileHandle* h
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
-static EncryptionAccessType ConvertEncryptionAccess(EncryptionAccess access) {
-    switch (access) {
-        case EncryptionAccess::None: return EncryptionAccess_None;
-        case EncryptionAccess::User: return EncryptionAccess_User;
-        case EncryptionAccess::Owner: return EncryptionAccess_Owner;
-        case EncryptionAccess::Recipient: return EncryptionAccess_Recipient;
-        default: LOG_ERROR_AND_THROW(GeneralException, "Unknown encryption access: {}", static_cast<int>(access));
-    }
-}
-
 VANILLAPDF_API error_type CALLING_CONVENTION File_GetEncryptionAccess(FileHandle* handle, EncryptionAccessType* result)
 {
     File* file = reinterpret_cast<File*>(handle);
@@ -304,7 +294,19 @@ VANILLAPDF_API error_type CALLING_CONVENTION File_GetEncryptionAccess(FileHandle
     try
     {
         auto access = file->GetEncryptionAccess();
-        *result = ConvertEncryptionAccess(access);
+        switch (access) {
+            case EncryptionAccess::None:
+                *result = EncryptionAccess_None; break;
+            case EncryptionAccess::User:
+                *result = EncryptionAccess_User; break;
+            case EncryptionAccess::Owner:
+                *result = EncryptionAccess_Owner; break;
+            case EncryptionAccess::Recipient:
+                *result = EncryptionAccess_Recipient; break;
+            default:
+                LOG_ERROR_AND_THROW(GeneralException, "Unknown encryption access: {}", static_cast<int>(access));
+        }
+
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
