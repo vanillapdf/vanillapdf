@@ -35,7 +35,8 @@ void EncryptDocument(
     std::string user_password,
     EncryptionAlgorithmType encryption_algorithm,
     integer_type encryption_key_length,
-    UserAccessPermissionFlags user_permissions) {
+    UserAccessPermissionFlags user_permissions,
+    EncryptionAccessType expected_user_password_access) {
 
     HandleGuard<FileHandle, File_Release> memory_file;
     HandleGuard<DocumentHandle, Document_Release> memory_document;
@@ -76,8 +77,20 @@ void EncryptDocument(
     ASSERT_EQ(DocumentEncryptionSettings_SetOwnerPassword(encryption_settings, owner_password_buffer), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(DocumentEncryptionSettings_SetUserPassword(encryption_settings, user_password_buffer), VANILLAPDF_ERROR_SUCCESS);
 
+    // Not encrypted yet
+    EncryptionAccessType source_access = EncryptionAccess_Owner;
+    ASSERT_EQ(File_GetEncryptionAccess(memory_file, &source_access), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(source_access, EncryptionAccess_None);
+
+    integer_type source_permissions = 0;
+    EXPECT_EQ(File_GetUserAccessPermissions(memory_file, &source_permissions), VANILLAPDF_ERROR_INVALID_OPERATION);
+
     // Add encryption dictionary and initialize keys
     ASSERT_EQ(Document_AddEncryption(memory_document, encryption_settings), VANILLAPDF_ERROR_SUCCESS);
+
+    // Whoever added the encryption has owner access
+    ASSERT_EQ(File_GetEncryptionAccess(memory_file, &source_access), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(source_access, EncryptionAccess_Owner);
 
     // Create the destination stream file for output
     ASSERT_EQ(InputOutputStream_CreateFromMemory(destination_io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
@@ -98,8 +111,29 @@ void EncryptDocument(
 
     EXPECT_EQ(destination_is_encrypted, VANILLAPDF_RV_TRUE);
 
-    ASSERT_EQ(File_SetEncryptionPassword(destination_load_file, owner_password.data()), VANILLAPDF_ERROR_SUCCESS);
+    // Nothing has been decrypted yet
+    EncryptionAccessType destination_access = EncryptionAccess_Owner;
+    ASSERT_EQ(File_GetEncryptionAccess(destination_load_file, &destination_access), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(destination_access, EncryptionAccess_None);
+
+    // The permissions do not require the file to be unlocked.
+    // ISO 32000 Table 22: bits 1 and 2 are reserved and shall be 0.
+    integer_type destination_permissions = 0;
+    ASSERT_EQ(File_GetUserAccessPermissions(destination_load_file, &destination_permissions), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(destination_permissions & 0x3, 0);
+
     ASSERT_EQ(File_SetEncryptionPassword(destination_load_file, user_password.data()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_GetEncryptionAccess(destination_load_file, &destination_access), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(destination_access, expected_user_password_access);
+
+    ASSERT_EQ(File_SetEncryptionPassword(destination_load_file, owner_password.data()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_GetEncryptionAccess(destination_load_file, &destination_access), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(destination_access, EncryptionAccess_Owner);
+
+    // A wrong password keeps the previous access
+    ASSERT_EQ(File_SetEncryptionPassword(destination_load_file, "wrong"), VANILLAPDF_ERROR_INVALID_PASSWORD);
+    ASSERT_EQ(File_GetEncryptionAccess(destination_load_file, &destination_access), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(destination_access, EncryptionAccess_Owner);
 }
 
 void EncryptDocumentExpectingError(
@@ -149,19 +183,28 @@ void EncryptDocumentExpectingError(
 }
 
 TEST(Document, Encrypt_RC4_40) {
-    EncryptDocument("owner", "user", EncryptionAlgorithmType_RC4, 40, UserAccessPermissionFlag_None);
+    EncryptDocument("owner", "user", EncryptionAlgorithmType_RC4, 40, UserAccessPermissionFlag_None, EncryptionAccess_User);
 }
 
 TEST(Document, Encrypt_RC4_128) {
-    EncryptDocument("owner", "user", EncryptionAlgorithmType_RC4, 128, UserAccessPermissionFlag_None);
+    EncryptDocument("owner", "user", EncryptionAlgorithmType_RC4, 128, UserAccessPermissionFlag_None, EncryptionAccess_User);
 }
 
 TEST(Document, Encrypt_AES_128) {
-    EncryptDocument("owner", "user", EncryptionAlgorithmType_AES, 128, UserAccessPermissionFlag_None);
+    EncryptDocument("owner", "user", EncryptionAlgorithmType_AES, 128, UserAccessPermissionFlag_None, EncryptionAccess_User);
 }
 
 TEST(Document, Encrypt_AES_256) {
-    EncryptDocument("owner", "user", EncryptionAlgorithmType_AES, 256, UserAccessPermissionFlag_None);
+    EncryptDocument("owner", "user", EncryptionAlgorithmType_AES, 256, UserAccessPermissionFlag_None, EncryptionAccess_User);
+}
+
+// The owner password is checked first, so a password that is both grants owner access
+TEST(Document, Encrypt_RC4_128_SamePasswords) {
+    EncryptDocument("secret", "secret", EncryptionAlgorithmType_RC4, 128, UserAccessPermissionFlag_None, EncryptionAccess_Owner);
+}
+
+TEST(Document, Encrypt_AES_256_SamePasswords) {
+    EncryptDocument("secret", "secret", EncryptionAlgorithmType_AES, 256, UserAccessPermissionFlag_None, EncryptionAccess_Owner);
 }
 
 // PDF defines exactly two AES crypt filter methods: AESV2 (128-bit) and AESV3 (256-bit).

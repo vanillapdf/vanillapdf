@@ -1004,8 +1004,10 @@ void Document::AddEncryption(DocumentEncryptionSettingsPtr settings) {
     // The encryption dictionary needs to be set explicitly as it is only initialized during the parse process
     m_holder->SetEncryptionDictionary(encryption_dictionary);
 
-    // The document needs to have encryption/decryption key initialized
-    bool password_set = m_holder->SetEncryptionPassword(settings->GetUserPassword());
+    // The document needs to have encryption/decryption key initialized.
+    // Whoever adds the encryption knows the owner password, so the file is unlocked with owner access.
+    // An empty owner password is a valid owner password, the dictionary is created with it as is.
+    bool password_set = m_holder->SetEncryptionPassword(settings->GetOwnerPassword());
 
     if (!password_set) {
         LOG_ERROR_AND_THROW(CryptoErrorException, "Could not verify the encryption password");

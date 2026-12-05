@@ -284,6 +284,47 @@ VANILLAPDF_API error_type CALLING_CONVENTION File_SetEncryptionKey(FileHandle* h
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
+static EncryptionAccessType ConvertEncryptionAccess(EncryptionAccess access) {
+    switch (access) {
+        case EncryptionAccess::None: return EncryptionAccess_None;
+        case EncryptionAccess::User: return EncryptionAccess_User;
+        case EncryptionAccess::Owner: return EncryptionAccess_Owner;
+        case EncryptionAccess::Recipient: return EncryptionAccess_Recipient;
+        default: LOG_ERROR_AND_THROW(GeneralException, "Unknown encryption access: {}", static_cast<int>(access));
+    }
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION File_GetEncryptionAccess(FileHandle* handle, EncryptionAccessType* result)
+{
+    File* file = reinterpret_cast<File*>(handle);
+
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(file);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        auto access = file->GetEncryptionAccess();
+        *result = ConvertEncryptionAccess(access);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION File_GetUserAccessPermissions(FileHandle* handle, integer_type* result)
+{
+    File* file = reinterpret_cast<File*>(handle);
+
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(file);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        // The P entry is a 32-bit set of flags, keep its bit pattern
+        uint32_t permissions = file->GetUserAccessPermissions();
+        *result = static_cast<integer_type>(permissions);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION File_ToUnknown(FileHandle* handle, IUnknownHandle** result) {
     return SafeObjectConvert<File, IUnknown, FileHandle, IUnknownHandle>(handle, result);
 }
