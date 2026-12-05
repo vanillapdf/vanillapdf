@@ -63,6 +63,18 @@ Detailed coding style preferences for C++ code in this project. This file is con
   - Avoid: `return ValueConvertUtils::SafeConvert<size_t>(ASN1_STRING_length(value));`
 - When a variable holds the converted form of another, name it with a `_converted` suffix (`encrypted_content_length_converted`, `count_converted`)
 
+## Comments
+
+- Reference a GitHub issue with a `See also:` line holding the full URL, as the last line of the comment. Do not put a bare `#number` inline. The full URL can be clicked in the editor; a bare number has to be looked up by hand
+  - Good:
+    ```cpp
+    // Lock order: first the input stream lock, then the entry lock.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/696
+    ```
+  - Avoid: `// Lock order: first the input stream lock, then the entry lock (issue #696).`
+- Explain a lock order or a multi-step interaction as a sequence (`A -> B -> C`, or one line per thread), not as a paragraph of prose
+
 ## Visual Cohesion
 
 - Do not insert structurally different code into a group of similarly-looking lines without separating it with a blank line and a comment
