@@ -152,8 +152,13 @@ BufferPtr StreamObject::LoadBody(types::stream_offset offset) const {
     auto input = locked_file->GetInputStream();
 
     input->ExclusiveInputLock();
-    input->SetInputPosition(offset);
 
+    // Remember the position before moving to the stream data, and restore it afterwards.
+    // LoadBody can run inside another parse operation on the same thread:
+    //   parse stream A -> resolve /Length of A -> load object stream -> LoadBody(object stream)
+    // The parser of stream A continues from the restored position.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/698
     auto pos = input->GetInputPosition();
 
     auto cleanup_lambda = [&input, pos]() {
@@ -162,6 +167,8 @@ BufferPtr StreamObject::LoadBody(types::stream_offset offset) const {
     };
 
     SCOPE_GUARD(cleanup_lambda);
+
+    input->SetInputPosition(offset);
 
     auto size = _header->FindAs<IntegerObjectPtr>(constant::Name::Length);
     return input->Read(size->SafeConvert<types::size_type>());
