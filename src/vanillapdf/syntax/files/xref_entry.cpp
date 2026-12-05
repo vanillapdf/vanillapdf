@@ -171,24 +171,23 @@ void XrefUsedEntry::Initialize(void) {
         LOG_ERROR_AND_THROW(ObjectMissingException, "Xref entry data offset is not initialized");
     }
 
-    ACCESS_LOCK_GUARD(m_access_lock);
-
-    if (IsInitialized()) {
-        return;
-    }
-
     auto locked_file = _file.GetReference();
     auto input = locked_file->GetInputStream();
-
-    spdlog::debug("Initializing xref USED entry {} {} at offset {}", _obj_number, _gen_number, _offset);
-
-    // In case the we have a document with XRefStm, there are multiple entries for the same object.
-    // What this means is that we are reading the same object multiple times and not sharing the reference.
-    // We should try to search for such cases before actually reading from the disk.
 
     // Multiple xref entries needs to be synchronized locking shared property such as input stream.
     // This prevents the cases, where 2 xref entries simultaneously check if the object was loaded,
     // where both of them do not find anything yet and both of them load the indirect object from disk.
+
+    // Lock order: first the input stream lock, then the entry lock.
+    //
+    // Parsing already uses this order. Example, a stream with /Length 12 0 R:
+    //   Initialize(stream entry) -> input stream lock -> parse /Length -> Initialize(entry 12) -> entry lock
+    //
+    // If this function took the entry lock first, two threads could deadlock:
+    //   Thread 1: holds the input stream lock, waits for the lock of entry 12
+    //   Thread 2: holds the lock of entry 12, waits for the input stream lock
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/696
     input->ExclusiveInputLock();
 
     auto unlock_lambda = [&input]() {
@@ -196,6 +195,18 @@ void XrefUsedEntry::Initialize(void) {
     };
 
     SCOPE_GUARD(unlock_lambda);
+
+    ACCESS_LOCK_GUARD(m_access_lock);
+
+    if (IsInitialized()) {
+        return;
+    }
+
+    spdlog::debug("Initializing xref USED entry {} {} at offset {}", _obj_number, _gen_number, _offset);
+
+    // In case the we have a document with XRefStm, there are multiple entries for the same object.
+    // What this means is that we are reading the same object multiple times and not sharing the reference.
+    // We should try to search for such cases before actually reading from the disk.
 
     auto xref_chain = locked_file->GetXrefChain(false);
 
