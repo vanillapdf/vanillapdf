@@ -92,6 +92,12 @@ public:
     bool SetEncryptionPassword(const std::string& password);
     bool SetEncryptionKey(IEncryptionKey& key);
 
+    // Returns None until the file is unlocked, and for files that are not encrypted
+    EncryptionAccess GetEncryptionAccess(void) const;
+
+    // The P entry of the standard security handler, as an unsigned 32-bit set of flags
+    uint32_t GetUserAccessPermissions(void) const;
+
     BufferPtr DecryptStream(const Buffer& data,
         types::big_uint objNumber,
         types::ushort genNumber);
@@ -143,6 +149,11 @@ private:
     BufferPtr _decryption_key;
     ObjectPtr _encryption_dictionary;
 
+    // Set right after _decryption_key, which is not synchronized on its own.
+    // The atomic lets GetEncryptionAccess race with the lazy unlock in DecryptData without undefined behavior,
+    // it does not make the pair of values change at once.
+    std::atomic<EncryptionAccess> m_encryption_access_type = EncryptionAccess::None;
+
     types::stream_offset GetLastXrefOffset(types::stream_size file_size);
     void ReadXref(types::stream_offset offset);
     EncryptionAlgorithm GetEncryptionAlgorithmForFilter(const NameObject& filter_name);
@@ -182,9 +193,12 @@ private:
         return _decryption_key;
     }
 
-    void SetEncryptionKey(BufferPtr data) {
+    void SetEncryptionKey(BufferPtr data, EncryptionAccess access_type) {
         _decryption_key = data;
+        m_encryption_access_type = access_type;
     }
+
+    static uint32_t ConvertPermissionsValue(IntegerObjectPtr permissions);
 
     // FileWriter might need to access some private functions such as encryption key
     friend class FileWriter;

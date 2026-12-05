@@ -19,6 +19,14 @@ enum class EncryptionAlgorithm {
     AES
 };
 
+// What unlocked an encrypted file
+enum class EncryptionAccess {
+    None = 0,
+    User,
+    Owner,
+    Recipient
+};
+
 class EncryptionUtils {
 public:
     static BufferPtr ComputeObjectKey(
@@ -135,7 +143,8 @@ public:
         const Buffer& o_value,
         const Buffer& oe_value,
         const Buffer& perms_value,
-        Buffer& decryption_key);
+        Buffer& decryption_key,
+        EncryptionAccess& access_type);
 };
 
 } // syntax

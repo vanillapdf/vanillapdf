@@ -978,10 +978,18 @@ void Document::AddEncryption(DocumentEncryptionSettingsPtr settings) {
     auto permissions_flags = settings->GetUserPermissions();
     auto permission_value = DocumentEncryptionSettings::GetPermissionInteger(permissions_flags);
 
+    // ISO 32000 Algorithm 3, step (a): if there is no owner password, use the user password instead.
+    // An empty owner password would unlock the document with owner access without knowing the user password.
+    // The same applies to revision 6, which would accept an empty password as the owner password.
+    auto owner_password = settings->GetOwnerPassword();
+    if (owner_password->empty()) {
+        owner_password = settings->GetUserPassword();
+    }
+
     auto encryption_dictionary = EncryptionUtils::CreateEncryptionDictionary(
         document_id_buffer,
         settings->GetUserPassword(),
-        settings->GetOwnerPassword(),
+        owner_password,
         settings->GetEncryptionAlgorithm(),
         settings->GetKeyLength(),
         permission_value);
@@ -1004,8 +1012,9 @@ void Document::AddEncryption(DocumentEncryptionSettingsPtr settings) {
     // The encryption dictionary needs to be set explicitly as it is only initialized during the parse process
     m_holder->SetEncryptionDictionary(encryption_dictionary);
 
-    // The document needs to have encryption/decryption key initialized
-    bool password_set = m_holder->SetEncryptionPassword(settings->GetUserPassword());
+    // The document needs to have encryption/decryption key initialized.
+    // Whoever adds the encryption knows the owner password, so the file is unlocked with owner access.
+    bool password_set = m_holder->SetEncryptionPassword(owner_password);
 
     if (!password_set) {
         LOG_ERROR_AND_THROW(CryptoErrorException, "Could not verify the encryption password");

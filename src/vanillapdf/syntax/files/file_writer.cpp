@@ -494,7 +494,8 @@ void FileWriter::SetEncryptionData(FilePtr source, FilePtr destination) {
     // Possessing the password to the original file means that the user is authorized to save the file
     // Although it seems to be safe I am not going to expose the functionality on the DLL border
     auto source_encryption_key = source->GetEncryptionKey();
-    destination->SetEncryptionKey(source_encryption_key);
+    auto source_access_type = source->GetEncryptionAccess();
+    destination->SetEncryptionKey(source_encryption_key, source_access_type);
 
     // Encryption dictionary needs to be exempted from the encryption explicitly
     destination_encryption_object->SetEncryptionExempted();

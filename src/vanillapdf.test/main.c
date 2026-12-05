@@ -124,18 +124,38 @@ int main(int argc, char *argv[]) {
         }
 
         if (password != NULL) {
+            EncryptionAccessType access = EncryptionAccess_None;
+
             RETURN_ERROR_IF_NOT_SUCCESS(File_SetEncryptionPassword(file, password));
+
+            // A password unlocks the file either as the user or as the owner
+            RETURN_ERROR_IF_NOT_SUCCESS(File_GetEncryptionAccess(file, &access));
+            if (access != EncryptionAccess_User && access != EncryptionAccess_Owner) {
+                return VANILLAPDF_TEST_ERROR_FAILURE;
+            }
         }
 
         if (cert_path != NULL) {
             PKCS12KeyHandle* pkcs12_key = NULL;
             EncryptionKeyHandle* encryption_key = NULL;
+            EncryptionAccessType access = EncryptionAccess_None;
+            integer_type permissions = 0;
 
             RETURN_ERROR_IF_NOT_SUCCESS(PKCS12Key_CreateFromFile(cert_path, cert_password, &pkcs12_key));
             RETURN_ERROR_IF_NOT_SUCCESS(PKCS12Key_ToEncryptionKey(pkcs12_key, &encryption_key));
             RETURN_ERROR_IF_NOT_SUCCESS(File_SetEncryptionKey(file, encryption_key));
             RETURN_ERROR_IF_NOT_SUCCESS(EncryptionKey_Release(encryption_key));
             RETURN_ERROR_IF_NOT_SUCCESS(PKCS12Key_Release(pkcs12_key));
+
+            RETURN_ERROR_IF_NOT_SUCCESS(File_GetEncryptionAccess(file, &access));
+            if (access != EncryptionAccess_Recipient) {
+                return VANILLAPDF_TEST_ERROR_FAILURE;
+            }
+
+            // The public-key security handler stores the permissions in the envelope of each recipient
+            if (File_GetUserAccessPermissions(file, &permissions) != VANILLAPDF_ERROR_NOT_SUPPORTED) {
+                return VANILLAPDF_TEST_ERROR_FAILURE;
+            }
         }
     } else {
         // Password for un-encrypted file

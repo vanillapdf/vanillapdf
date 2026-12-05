@@ -839,7 +839,8 @@ BufferPtr EncryptionUtils::GenerateOwnerEncryptionKey(
         algorithm == EncryptionAlgorithm::AES) {
 
         // Pad or truncate the owner password string as described in step (a) of "Algorithm 2: Computing an encryption key".
-        // If there is no owner password, use the user password instead.
+        // The step also says to use the user password if there is no owner password.
+        // The caller substitutes it (Document::AddEncryption), here an empty password is an actual password to check.
         BufferPtr pad_owner_password = EncryptionUtils::PadTruncatePassword(owner_password);
 
         // Initialize the MD5 hash function and pass the result of step (a) as input to this function.
@@ -1640,7 +1641,8 @@ bool EncryptionUtils::CheckKeyR6(
     const Buffer& o_value,
     const Buffer& oe_value,
     const Buffer& perms_value,
-    Buffer& decryption_key) {
+    Buffer& decryption_key,
+    EncryptionAccess& access_type) {
 
 #if VANILLAPDF_FEATURE_ENCRYPTION
 
@@ -1650,18 +1652,27 @@ bool EncryptionUtils::CheckKeyR6(
     Buffer password_truncated(password.begin(), password.begin() + std::min<types::size_type>(password.size(), 127));
     Buffer empty_u;
 
-    // Try user password (u_for_hash is empty for user checks)
-    if (TryRecoverKeyR6(password_truncated, u_value, ue_value, perms_value, empty_u, decryption_key)) {
+    // ISO 32000-2 Algorithm 2.A checks the owner password first,
+    // so a password that is both the owner and the user password grants owner access.
+
+    // Try owner password (u_for_hash is the full U value for owner checks)
+    if (TryRecoverKeyR6(password_truncated, o_value, oe_value, perms_value, u_value, decryption_key)) {
+        access_type = EncryptionAccess::Owner;
         return true;
     }
 
-    // Try owner password (u_for_hash is the full U value for owner checks)
-    return TryRecoverKeyR6(password_truncated, o_value, oe_value, perms_value, u_value, decryption_key);
+    // Try user password (u_for_hash is empty for user checks)
+    if (TryRecoverKeyR6(password_truncated, u_value, ue_value, perms_value, empty_u, decryption_key)) {
+        access_type = EncryptionAccess::User;
+        return true;
+    }
+
+    return false;
 
 #else
     (void) password; (void) u_value; (void) ue_value;
     (void) o_value; (void) oe_value; (void) perms_value;
-    (void) decryption_key;
+    (void) decryption_key; (void) access_type;
     LOG_ERROR_AND_THROW(NotSupportedException, "This library was compiled without OpenSSL support");
 #endif
 
