@@ -30,15 +30,19 @@ namespace vanillapdf {
 //   LiteralStringObjectToPdf/empty                2250        1535     +47%
 //   RealObjectToPdf/no_precision                   609         531     +15%
 //
-class Versionable : public virtual IUnknown {
+// IUnknown is not a virtual base: no class reaches IUnknown both through
+// Versionable and through another base. As a virtual base, every hand-written
+// copy constructor of an abstract derived class had to initialize it for GCC
+// (-Wextra), while MSVC rejects the same initializer (C4589).
+class Versionable : public IUnknown {
 public:
     Versionable() = default;
 
     // Copy/move: intentionally do not copy version state.
     // A copied object starts as clean with version 0.
-    Versionable(const Versionable&) noexcept : m_version(0), m_initialized(false) {}
+    Versionable(const Versionable& other) noexcept : IUnknown(other), m_version(0), m_initialized(false) {}
     Versionable& operator=(const Versionable&) noexcept { return *this; }
-    Versionable(Versionable&&) noexcept : m_version(0), m_initialized(false) {}
+    Versionable(Versionable&& other) noexcept : IUnknown(other), m_version(0), m_initialized(false) {}
     Versionable& operator=(Versionable&&) noexcept { return *this; }
 
     uint32_t GetVersion() const noexcept {
