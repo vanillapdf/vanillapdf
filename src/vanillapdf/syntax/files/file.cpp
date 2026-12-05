@@ -393,7 +393,28 @@ bool File::SetEncryptionPassword(const Buffer& password) {
         assert(length_bits->GetIntegerValue() % 8 == 0 && "Key length is not multiplier of 8");
     }
 
+    int64_t permissions_int64_value = permissions->GetIntegerValue();
+
+    // By default it should be sufficient to check only for positive uint32_t limit,
+    // however anything lower than FFFFFFFF00000000 = -4294967296 on 64-bit integer
+    // would not fall under this condition.
+
+    constexpr uint32_t numeric_limit_max = std::numeric_limits<uint32_t>::max();
+    int64_t numeric_limit_min = -static_cast<int64_t>(numeric_limit_max);
+
+    if (permissions_int64_value < numeric_limit_min || permissions_int64_value > numeric_limit_max) {
+        spdlog::warn("Permission field is outside specified threshold ({}), truncating", permissions_int64_value);
+    }
+
     auto permissions_value = ConvertPermissionsValue(permissions);
+
+    // ISO 32000 Table 22: bit positions 1 and 2 are reserved and shall be 0.
+    // Some writers (including older versions of this library) leave them set;
+    // we still decrypt such files, but surface the nonconformance for diagnostics.
+    if ((permissions_value & 0x1) || (permissions_value & 0x2)) {
+        spdlog::warn("Permission field has reserved bits 1-2 set ({:#x}), which is not standards-compliant", permissions_value);
+    }
+
     auto revision_value = ValueConvertUtils::SafeConvert<int32_t>(revision->GetIntegerValue());
     auto key_length_value = ValueConvertUtils::SafeConvert<int32_t>(length_bits->GetIntegerValue());
 
@@ -465,31 +486,10 @@ uint32_t File::ConvertPermissionsValue(IntegerObjectPtr permissions) {
     // The value of the P entry shall be interpreted as an unsigned 32-bit quantity
     // containing a set of flags specifying which access permissions shall be granted
     // when the document is opened with user access.
+    // A value outside of the 32-bit range is truncated.
 
     int64_t permissions_int64_value = permissions->GetIntegerValue();
-
-    // By default it should be sufficient to check only for positive uint32_t limit,
-    // however anything lower than FFFFFFFF00000000 = -4294967296 on 64-bit integer
-    // would not fall under this condition.
-
-    constexpr uint32_t numeric_limit_max = std::numeric_limits<uint32_t>::max();
-    int64_t numeric_limit_min = -static_cast<int64_t>(numeric_limit_max);
-
-    if (permissions_int64_value < numeric_limit_min || permissions_int64_value > numeric_limit_max) {
-        spdlog::warn("Permission field is outside specified threshold ({}), truncating", permissions_int64_value);
-    }
-
-    // This seems very dirty, however it works, so just clean hands afterwards.
-    uint32_t permissions_uint32_value = static_cast<uint32_t>(permissions_int64_value);
-
-    // ISO 32000 Table 22: bit positions 1 and 2 are reserved and shall be 0.
-    // Some writers (including older versions of this library) leave them set;
-    // we still decrypt such files, but surface the nonconformance for diagnostics.
-    if ((permissions_uint32_value & 0x1) || (permissions_uint32_value & 0x2)) {
-        spdlog::warn("Permission field has reserved bits 1-2 set ({:#x}), which is not standards-compliant", permissions_uint32_value);
-    }
-
-    return permissions_uint32_value;
+    return static_cast<uint32_t>(permissions_int64_value);
 }
 
 EncryptionAccess File::GetEncryptionAccess(void) const {
@@ -508,15 +508,23 @@ uint32_t File::GetUserAccessPermissions(void) const {
     }
 
     auto dict = ObjectUtils::ConvertTo<DictionaryObjectPtr>(_encryption_dictionary);
-    auto filter = dict->FindAs<NameObjectPtr>(constant::Name::Filter);
+
+    OutputNameObjectPtr filter;
+    if (!dict->TryFindAs(constant::Name::Filter, filter)) {
+        LOG_ERROR_AND_THROW(ParseException, "Encryption dictionary is missing required /Filter entry, file {}", GetFilenameString());
+    }
 
     // The public-key security handler stores the permissions in the envelope of each recipient
-    if (filter != constant::Name::Standard) {
+    if (*filter != constant::Name::Standard) {
         LOG_ERROR_AND_THROW(NotSupportedException, "User access permissions are available only for the standard security handler, file {}", GetFilenameString());
     }
 
-    auto permissions = dict->FindAs<IntegerObjectPtr>(constant::Name::P);
-    return ConvertPermissionsValue(permissions);
+    OutputIntegerObjectPtr permissions;
+    if (!dict->TryFindAs(constant::Name::P, permissions)) {
+        LOG_ERROR_AND_THROW(ParseException, "Encryption dictionary is missing required /P entry, file {}", GetFilenameString());
+    }
+
+    return ConvertPermissionsValue(*permissions);
 }
 
 bool File::IsEncrypted(void) const {

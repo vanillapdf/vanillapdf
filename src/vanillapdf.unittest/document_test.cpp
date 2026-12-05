@@ -102,6 +102,11 @@ void EncryptDocument(
     // Save the file into destination memory stream
     ASSERT_EQ(Document_SaveFile(memory_document, destination_save_file), VANILLAPDF_ERROR_SUCCESS);
 
+    // The written file takes over the key and the access of the source
+    EncryptionAccessType saved_access = EncryptionAccess_None;
+    ASSERT_EQ(File_GetEncryptionAccess(destination_save_file, &saved_access), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(saved_access, EncryptionAccess_Owner);
+
     // Check the destination file for consistency
     ASSERT_EQ(File_OpenStream(destination_io_stream, "temp_destination", destination_load_file.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(destination_load_file.get(), nullptr);
@@ -205,6 +210,172 @@ TEST(Document, Encrypt_RC4_128_SamePasswords) {
 
 TEST(Document, Encrypt_AES_256_SamePasswords) {
     EncryptDocument("secret", "secret", EncryptionAlgorithmType_AES, 256, UserAccessPermissionFlag_None, EncryptionAccess_Owner);
+}
+
+const std::string ENCRYPTED_TEST_DATA = "Encrypted test data";
+
+// Encrypt a new document with one page, which holds ENCRYPTED_TEST_DATA under the /TestData key,
+// and save it into destination_io_stream
+void SaveEncryptedDocument(
+    std::string owner_password,
+    std::string user_password,
+    EncryptionAlgorithmType encryption_algorithm,
+    integer_type encryption_key_length,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& destination_io_stream) {
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_io_stream;
+    HandleGuard<FileHandle, File_Release> source_file;
+    HandleGuard<DocumentHandle, Document_Release> source_document;
+    HandleGuard<DocumentEncryptionSettingsHandle, DocumentEncryptionSettings_Release> encryption_settings;
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(source_io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(source_io_stream, "source", source_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(source_file, source_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<BufferHandle, Buffer_Release> owner_password_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> user_password_buffer;
+
+    ASSERT_EQ(Buffer_CreateFromData(owner_password.data(), owner_password.length(), owner_password_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(user_password.data(), user_password.length(), user_password_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(DocumentEncryptionSettings_Create(encryption_settings.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetAlgorithm(encryption_settings, encryption_algorithm), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetKeyLength(encryption_settings, encryption_key_length), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetOwnerPassword(encryption_settings, owner_password_buffer), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetUserPassword(encryption_settings, user_password_buffer), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_AddEncryption(source_document, encryption_settings), VANILLAPDF_ERROR_SUCCESS);
+
+    EncryptionAccessType source_access = EncryptionAccess_None;
+    ASSERT_EQ(File_GetEncryptionAccess(source_file, &source_access), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(source_access, EncryptionAccess_Owner);
+
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> pages;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+
+    ASSERT_EQ(Document_GetCatalog(source_document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(catalog, pages.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_CreateFromDocument(source_document, page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageTree_AppendPage(pages, page), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key_name;
+    HandleGuard<BufferHandle, Buffer_Release> data_buffer;
+    HandleGuard<LiteralStringObjectHandle, LiteralStringObject_Release> literal_string;
+    HandleGuard<StringObjectHandle, StringObject_Release> string_object;
+    HandleGuard<ObjectHandle, Object_Release> string_as_object;
+
+    ASSERT_EQ(NameObject_CreateFromEncodedString("TestData", key_name.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(ENCRYPTED_TEST_DATA.data(), ENCRYPTED_TEST_DATA.size(), data_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(LiteralStringObject_CreateFromEncodedBuffer(data_buffer, literal_string.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(LiteralStringObject_ToStringObject(literal_string, string_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_ToObject(string_object, string_as_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(page_dictionary, key_name, string_as_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> destination_file;
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(destination_io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(destination_io_stream, "destination", destination_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(source_document, destination_file), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Read ENCRYPTED_TEST_DATA from the last page of the document, which decrypts it
+void VerifyEncryptedTestData(DocumentHandle* document) {
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> pages;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+
+    ASSERT_EQ(Document_GetCatalog(document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(catalog, pages.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    size_type page_count = 0;
+    ASSERT_EQ(PageTree_GetPageCount(pages, &page_count), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_GE(page_count, 1u);
+
+    ASSERT_EQ(PageTree_GetPage(pages, page_count, page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key_name;
+    HandleGuard<ObjectHandle, Object_Release> found_object;
+    HandleGuard<StringObjectHandle, StringObject_Release> found_string;
+    HandleGuard<BufferHandle, Buffer_Release> found_buffer;
+
+    ASSERT_EQ(NameObject_CreateFromEncodedString("TestData", key_name.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Find(page_dictionary, key_name, found_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_FromObject(found_object, found_string.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_GetValue(found_string, found_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    string_type found_data = nullptr;
+    size_type found_length = 0;
+    ASSERT_EQ(Buffer_GetData(found_buffer, &found_data, &found_length), VANILLAPDF_ERROR_SUCCESS);
+
+    std::string found_value(found_data, found_length);
+    EXPECT_EQ(found_value, ENCRYPTED_TEST_DATA);
+}
+
+// ISO 32000 Algorithm 3, step (a): without an owner password the user password is the owner password.
+// An empty owner password must not unlock the document without the user password.
+void EncryptDocumentWithoutOwnerPassword(EncryptionAlgorithmType encryption_algorithm, integer_type encryption_key_length) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    SaveEncryptedDocument("", "user", encryption_algorithm, encryption_key_length, io_stream);
+
+    HandleGuard<FileHandle, File_Release> load_file;
+    HandleGuard<DocumentHandle, Document_Release> load_document;
+
+    ASSERT_EQ(File_OpenStream(io_stream, "destination", load_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(load_file), VANILLAPDF_ERROR_SUCCESS);
+
+    EncryptionAccessType access = EncryptionAccess_Owner;
+    ASSERT_EQ(File_SetEncryptionPassword(load_file, ""), VANILLAPDF_ERROR_INVALID_PASSWORD);
+    ASSERT_EQ(File_GetEncryptionAccess(load_file, &access), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(access, EncryptionAccess_None);
+
+    ASSERT_EQ(File_SetEncryptionPassword(load_file, "user"), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_GetEncryptionAccess(load_file, &access), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(access, EncryptionAccess_Owner);
+
+    ASSERT_EQ(Document_OpenFile(load_file, load_document.out()), VANILLAPDF_ERROR_SUCCESS);
+    VerifyEncryptedTestData(load_document);
+}
+
+TEST(Document, Encrypt_RC4_128_WithoutOwnerPassword) {
+    EncryptDocumentWithoutOwnerPassword(EncryptionAlgorithmType_RC4, 128);
+}
+
+TEST(Document, Encrypt_AES_256_WithoutOwnerPassword) {
+    EncryptDocumentWithoutOwnerPassword(EncryptionAlgorithmType_AES, 256);
+}
+
+// A file with an empty user password is unlocked when its first encrypted object is read
+void EncryptDocumentWithoutUserPassword(EncryptionAlgorithmType encryption_algorithm, integer_type encryption_key_length) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    SaveEncryptedDocument("owner", "", encryption_algorithm, encryption_key_length, io_stream);
+
+    HandleGuard<FileHandle, File_Release> load_file;
+    HandleGuard<DocumentHandle, Document_Release> load_document;
+
+    ASSERT_EQ(File_OpenStream(io_stream, "destination", load_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(load_file), VANILLAPDF_ERROR_SUCCESS);
+
+    EncryptionAccessType access = EncryptionAccess_Owner;
+    ASSERT_EQ(File_GetEncryptionAccess(load_file, &access), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(access, EncryptionAccess_None);
+
+    ASSERT_EQ(Document_OpenFile(load_file, load_document.out()), VANILLAPDF_ERROR_SUCCESS);
+    VerifyEncryptedTestData(load_document);
+
+    ASSERT_EQ(File_GetEncryptionAccess(load_file, &access), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(access, EncryptionAccess_User);
+}
+
+TEST(Document, Encrypt_RC4_128_WithoutUserPassword) {
+    EncryptDocumentWithoutUserPassword(EncryptionAlgorithmType_RC4, 128);
+}
+
+TEST(Document, Encrypt_AES_256_WithoutUserPassword) {
+    EncryptDocumentWithoutUserPassword(EncryptionAlgorithmType_AES, 256);
 }
 
 // PDF defines exactly two AES crypt filter methods: AESV2 (128-bit) and AESV3 (256-bit).

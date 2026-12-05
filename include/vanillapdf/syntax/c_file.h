@@ -169,22 +169,31 @@ extern "C"
     * A file with an empty user password is unlocked automatically
     * when its first encrypted object is read, until then it is not unlocked.
     *
+    * Each successful \ref File_SetEncryptionPassword or \ref File_SetEncryptionKey replaces the access,
+    * so unlocking again with the user password after the owner password returns \ref EncryptionAccess_User.
+    * A failed attempt keeps the previous access.
+    *
     * A document encrypted by \ref DocumentHandle::Document_AddEncryption is unlocked with \ref EncryptionAccess_Owner.
+    * A file written from an unlocked file keeps its access.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION File_GetEncryptionAccess(FileHandle* handle, EncryptionAccessType* result);
 
     /**
     * \brief Get the user access permissions of the encrypted file.
     *
-    * Returns the P entry of the encryption dictionary.
+    * Returns the P entry of the encryption dictionary as it is stored in the file.
     * It is a set of flags that grant actions to a user who unlocked the file with the user password,
     * see [Table 22 - User access permissions](PDF32000_2008.pdf#G6.2052463).
-    * The bit values are the same as in \ref UserAccessPermissionFlags.
+    * A set bit grants the action.
+    *
+    * The P entry is an unsigned 32-bit value. The result keeps its bit pattern,
+    * so it is usually negative when read as \ref integer_type.
     *
     * The value does not require the file to be unlocked.
     * The function fails with \ref VANILLAPDF_ERROR_INVALID_OPERATION for a file that is not encrypted,
-    * and with \ref VANILLAPDF_ERROR_NOT_SUPPORTED for the public-key security handler,
-    * which stores the permissions of each recipient in its encrypted envelope.
+    * with \ref VANILLAPDF_ERROR_NOT_SUPPORTED for the public-key security handler,
+    * which stores the permissions of each recipient in its encrypted envelope,
+    * and with \ref VANILLAPDF_ERROR_PARSE_EXCEPTION when the encryption dictionary has no Filter or P entry.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION File_GetUserAccessPermissions(FileHandle* handle, integer_type* result);
 

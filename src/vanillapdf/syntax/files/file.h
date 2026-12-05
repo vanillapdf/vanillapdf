@@ -149,7 +149,9 @@ private:
     BufferPtr _decryption_key;
     ObjectPtr _encryption_dictionary;
 
-    // Written together with _decryption_key
+    // Set right after _decryption_key, which is not synchronized on its own.
+    // The atomic lets GetEncryptionAccess race with the lazy unlock in DecryptData without undefined behavior,
+    // it does not make the pair of values change at once.
     std::atomic<EncryptionAccess> m_encryption_access_type = EncryptionAccess::None;
 
     types::stream_offset GetLastXrefOffset(types::stream_size file_size);

@@ -839,7 +839,8 @@ BufferPtr EncryptionUtils::GenerateOwnerEncryptionKey(
         algorithm == EncryptionAlgorithm::AES) {
 
         // Pad or truncate the owner password string as described in step (a) of "Algorithm 2: Computing an encryption key".
-        // If there is no owner password, use the user password instead.
+        // The step also says to use the user password if there is no owner password.
+        // The caller substitutes it (Document::AddEncryption), here an empty password is an actual password to check.
         BufferPtr pad_owner_password = EncryptionUtils::PadTruncatePassword(owner_password);
 
         // Initialize the MD5 hash function and pass the result of step (a) as input to this function.
