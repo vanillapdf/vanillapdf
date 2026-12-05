@@ -102,11 +102,12 @@ File::~File(void) {
 
 void File::ReadStructure() {
 
-    // Holds the input lock only for raw stream I/O.
+    // Holds the input lock only while reading the file structure.
     // Released when this function returns, before the Exempt* calls in Initialize().
-    // This avoids a lock-order-inversion (M0=input_lock, M1=m_object_stream_lock):
-    //   M0->M1: Initialize() held M0 across Exempt* -> InitializeObjectStream (acquires M1)
-    //   M1->M0: InitializeObjectStream (holds M1) -> XrefUsedEntry::Initialize (acquires M0)
+    //
+    // Lock order of the file: first the input stream lock, then the object stream lock,
+    // then the lock of an xref entry. The Exempt* calls take the input stream lock
+    // themselves whenever they load objects, see InitializeObjectStream.
     _input->ExclusiveInputLock();
 
     SCOPE_GUARD_CAPTURE_REFERENCES( _input->ExclusiveInputUnlock() );
@@ -169,6 +170,20 @@ void File::Initialize() {
 }
 
 void File::InitializeObjectStream(types::big_uint object_stream_number) {
+
+    // Lock order: first the input stream lock, then the object stream lock.
+    //
+    // Parsing already uses this order. Example, a stream with /Length 12 0 R, where object 12 is compressed:
+    //   Initialize(stream entry) -> input stream lock -> parse /Length -> InitializeObjectStream -> object stream lock
+    //
+    // Without the input stream lock here, two threads could deadlock:
+    //   Thread 1: holds the input stream lock, waits for the object stream lock
+    //   Thread 2: holds the object stream lock, loads the object stream, waits for the input stream lock
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/697
+    _input->ExclusiveInputLock();
+
+    SCOPE_GUARD_CAPTURE_REFERENCES( _input->ExclusiveInputUnlock() );
 
     ACCESS_LOCK_GUARD(m_object_stream_lock);
 
