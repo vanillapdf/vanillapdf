@@ -1,6 +1,8 @@
 #include "unittest.h"
 #include "handle_guard.h"
 
+#include <string>
+
 namespace actions {
 
 // Helper to create a name object
@@ -163,6 +165,46 @@ TEST(LinkAnnotation, GetActionNull) {
 TEST(OutlineItem, GetActionNull) {
     ActionHandle* action = nullptr;
     EXPECT_EQ(OutlineItem_GetAction(nullptr, &action), VANILLAPDF_ERROR_PARAMETER_VALUE);
+}
+
+// /URI is an ASCII string; a hexadecimal encoding is still valid (7.3.4)
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/667
+TEST(URIAction, GetURIHexadecimalString) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> dict(CreateActionDict("URI"));
+
+    HandleGuard<NameObjectHandle, NameObject_Release> uri_key(CreateName("URI"));
+
+    HandleGuard<HexadecimalStringObjectHandle, HexadecimalStringObject_Release> hexadecimal_uri;
+    ASSERT_EQ(HexadecimalStringObject_CreateFromDecodedString("https://vanillapdf.com/", hexadecimal_uri.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> uri_string;
+    ASSERT_EQ(HexadecimalStringObject_ToStringObject(hexadecimal_uri, uri_string.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> uri_object;
+    ASSERT_EQ(StringObject_ToObject(uri_string, uri_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(dict, uri_key, uri_object, VANILLAPDF_RV_FALSE), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ActionHandle, Action_Release> action;
+    ASSERT_EQ(Action_CreateFromDictionary(dict.get(), action.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<URIActionHandle, URIAction_Release> uri_action;
+    ASSERT_EQ(URIAction_FromAction(action, uri_action.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> read_uri;
+    ASSERT_EQ(URIAction_GetURIString(uri_action, read_uri.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    StringType stored_type = StringType_Undefined;
+    ASSERT_EQ(StringObject_GetStringType(read_uri, &stored_type), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(stored_type, StringType_Hexadecimal);
+
+    HandleGuard<BufferHandle, Buffer_Release> read_uri_value;
+    ASSERT_EQ(StringObject_GetValue(read_uri, read_uri_value.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    string_type data = nullptr;
+    size_type size = 0;
+    ASSERT_EQ(Buffer_GetData(read_uri_value, &data, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(std::string(data, size), "https://vanillapdf.com/");
 }
 
 } // namespace actions

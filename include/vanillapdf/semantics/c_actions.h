@@ -176,8 +176,17 @@ extern "C"
 
     /**
     * \brief The uniform resource identifier to resolve
+    * \returns \ref VANILLAPDF_ERROR_CONVERSION if the entry is stored as a hexadecimal string
+    * \deprecated Use \ref URIAction_GetURIString instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION URIAction_GetURI(URIActionHandle* handle, LiteralStringObjectHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION URIAction_GetURI(URIActionHandle* handle, LiteralStringObjectHandle** result);
+
+    /**
+    * \brief The uniform resource identifier to resolve
+    *
+    * The entry is a literal or a hexadecimal string; both are returned.
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION URIAction_GetURIString(URIActionHandle* handle, StringObjectHandle** result);
 
     /**
     * \brief Reinterpret current object as \ref ActionHandle
