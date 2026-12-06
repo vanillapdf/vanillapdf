@@ -22,6 +22,38 @@ ObjectPtr::ObjectPtr(Deferred<Object> value) : Deferred<Object>(value) {
 
 }
 
+Object::Object(const Object& other)
+    : Versionable(other),
+    m_file(other.m_file),
+    m_offset(other.m_offset),
+    m_entry(other.m_entry),
+    m_owner(other.m_owner),
+    m_encryption_exempted(other.m_encryption_exempted),
+    m_weak_reference_counter(other.m_weak_reference_counter) {
+    other.CloneAttributes(this);
+}
+
+Object& Object::operator=(const Object& other) {
+    if (this == &other) {
+        return *this;
+    }
+
+    Versionable::operator=(other);
+
+    m_file = other.m_file;
+    m_offset = other.m_offset;
+    m_entry = other.m_entry;
+    m_owner = other.m_owner;
+    m_encryption_exempted = other.m_encryption_exempted;
+    m_weak_reference_counter = other.m_weak_reference_counter;
+
+    // The attributes of this object are replaced by copies of the other attributes
+    m_attributes.reset();
+    other.CloneAttributes(this);
+
+    return *this;
+}
+
 bool Object::HasOverrideAttribute() const {
     return ContainsAttribute(BaseAttribute::Type::SerializationOverride);
 }
@@ -288,6 +320,18 @@ void Object::CloneBaseProperties(Object* other) const {
     other->SetDirty(IsDirty());
     other->SetEncryptionExempted(m_encryption_exempted);
 
+    CloneAttributes(other);
+}
+
+void Object::CloneAttributes(Object* other) const {
+
+    // Reading the attribute list creates it on first access, without a lock.
+    // Shared objects, such as the name constants, are cloned and copied
+    // concurrently from many threads. Do not touch the list, when it is empty.
+    if (m_attributes.empty() || m_attributes->Empty()) {
+        return;
+    }
+
     for (auto attribute : m_attributes) {
         auto new_attribute = attribute.second->Clone();
         other->AddAttribute(new_attribute);
@@ -307,10 +351,23 @@ bool Object::RemoveAttribute(BaseAttribute::Type type) {
 }
 
 bool Object::ContainsAttribute(BaseAttribute::Type type) const {
+
+    // Do not create the attribute list, see CloneAttributes
+    if (m_attributes.empty()) {
+        return false;
+    }
+
     return m_attributes->Contains(type);
 }
 
 BaseAttributePtr Object::GetAttribute(BaseAttribute::Type type) const {
+
+    // Do not create the attribute list, see CloneAttributes
+    // The exception is the same as for a missing key in AttributeList::Get
+    if (m_attributes.empty()) {
+        LOG_ERROR_AND_THROW(ObjectMissingException, "Attribute with key {} was not found in the list", static_cast<int>(type));
+    }
+
     return m_attributes->Get(type);
 }
 
