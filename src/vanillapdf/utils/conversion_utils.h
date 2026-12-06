@@ -3,7 +3,9 @@
 
 #include "utils/exceptions.h"
 
+#include <cmath>
 #include <limits>
+#include <type_traits>
 
 namespace vanillapdf {
 
@@ -11,7 +13,11 @@ class ValueConvertUtils {
 public:
     template <typename RangeType, typename ValueType>
     static bool IsInRange(ValueType value) {
-        return Specializator<RangeType, ValueType>::IsInRange(value);
+        if constexpr (std::is_floating_point_v<ValueType> && std::is_integral_v<RangeType>) {
+            return IsFloatingPointInRange<RangeType>(value);
+        } else {
+            return Specializator<RangeType, ValueType>::IsInRange(value);
+        }
     }
 
     template <typename RangeType, typename SourceType>
@@ -20,10 +26,38 @@ public:
             throw ConversionExceptionFactory<RangeType>::Construct(value);
         }
 
-        return static_cast<RangeType>(value);
+        auto converted_value = static_cast<RangeType>(value);
+
+        // Floating point to integer conversion has to be exact:
+        // a fractional part is lost in the conversion and the value does not survive the round trip
+        if constexpr (std::is_floating_point_v<SourceType> && std::is_integral_v<RangeType>) {
+            if (static_cast<SourceType>(converted_value) != value) {
+                throw ConversionExceptionFactory<RangeType>::Construct(value);
+            }
+        }
+
+        return converted_value;
     }
 
 private:
+    template <typename RangeType, typename ValueType>
+    static bool IsFloatingPointInRange(ValueType value) {
+
+        // Integer range is [-2^digits, 2^digits - 1] for signed and [0, 2^digits - 1] for unsigned types.
+        // Powers of two are exact in a floating point type, so the lowest value converts exactly.
+        RangeType range_lowest = std::numeric_limits<RangeType>::lowest();
+        ValueType lower_bound = static_cast<ValueType>(range_lowest);
+
+        // The maximum 2^digits - 1 is not exact when the integer type has more digits than the mantissa,
+        // for example a 64-bit integer in a double. Use 2^digits as an exclusive upper bound instead,
+        // ldexp(1, n) computes 2^n.
+        int range_digits = std::numeric_limits<RangeType>::digits;
+        ValueType upper_bound_exclusive = std::ldexp(ValueType(1), range_digits);
+
+        // NaN fails both comparisons
+        return (value >= lower_bound) && (value < upper_bound_exclusive);
+    }
+
     template <
         typename RangeType,
         typename ValueType,

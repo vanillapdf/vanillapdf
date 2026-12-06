@@ -22,6 +22,7 @@
 
 #include "utils/streams/stream_utils.h"
 
+#include <cmath>
 #include <fstream>
 #include <unordered_set>
 
@@ -1603,9 +1604,9 @@ void FileWriter::ApplyWatermarkPageNode(DictionaryObjectPtr obj, DictionaryObjec
         assert(equal && "Just take a look, the type should be page"); UNUSED(equal);
     }
 
-    ArrayObjectPtr<IntegerObjectPtr> media_box;
+    ArrayObjectPtr<RealObjectPtr> media_box;
     if (obj->Contains(constant::Name::MediaBox)) {
-        media_box = obj->FindAs<ArrayObjectPtr<IntegerObjectPtr>>(constant::Name::MediaBox);
+        media_box = obj->FindAs<ArrayObjectPtr<RealObjectPtr>>(constant::Name::MediaBox);
     }
 
     if (obj->Contains(constant::Name::Contents)) {
@@ -1670,7 +1671,7 @@ void FileWriter::ApplyWatermarkPrependSave(StreamObjectPtr obj) {
     body->insert(body.begin(), save_operation_text.begin(), save_operation_text.end());
 }
 
-void FileWriter::ApplyWatermarkContentStream(StreamObjectPtr obj, ArrayObjectPtr<IntegerObjectPtr> media_box, const std::string& watermark_font) {
+void FileWriter::ApplyWatermarkContentStream(StreamObjectPtr obj, ArrayObjectPtr<RealObjectPtr> media_box, const std::string& watermark_font) {
 
     const char WATERMARK_TEXT[] = "This file was created by trial version of software Vanilla.PDF and should ONLY be used for evaluation purpose.";
     const char COPYRIGHT_TEXT[] = "Copyright";
@@ -1731,8 +1732,18 @@ void FileWriter::ApplyWatermarkContentStream(StreamObjectPtr obj, ArrayObjectPtr
         auto watermark_width = WATERMARK_WIDTH_RAW / SCALE;
         auto watermark_height = WATERMARK_HEIGHT_RAW / SCALE;
 
-        auto watermark_x = urx->GetIntegerValue() - watermark_width - OFFSET;
-        auto watermark_y = ury->GetIntegerValue() - watermark_height - OFFSET;
+        // The media box is commonly fractional, such as [0 0 595.28 841.89] for A4,
+        // while the watermark position is written as integers.
+        // Rounding down moves the watermark by less than a point, which is not visible.
+        types::real upper_right_x = urx->GetValue();
+        types::real upper_right_y = ury->GetValue();
+        types::real upper_right_x_rounded = std::floor(upper_right_x);
+        types::real upper_right_y_rounded = std::floor(upper_right_y);
+        auto upper_right_x_converted = ValueConvertUtils::SafeConvert<types::big_int>(upper_right_x_rounded);
+        auto upper_right_y_converted = ValueConvertUtils::SafeConvert<types::big_int>(upper_right_y_rounded);
+
+        auto watermark_x = upper_right_x_converted - watermark_width - OFFSET;
+        auto watermark_y = upper_right_y_converted - watermark_height - OFFSET;
 
         auto transformation_matrix_operation = make_deferred<contents::OperationTransformationMatrix>();
         transformation_matrix_operation->SetA(make_deferred<IntegerObject>(watermark_width));

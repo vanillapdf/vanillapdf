@@ -113,7 +113,10 @@ public:
 
     virtual Object::Type GetObjectType(void) const noexcept override { return Object::Type::Integer; }
 
-    bool Equals(const IntegerObject& other) const { return GetIntegerValue() == other.GetIntegerValue(); }
+    bool Equals(const IntegerObject& other) const {
+        return m_value->Equals(other.m_value);
+    }
+
     virtual void ToPdfStreamInternal(IOutputStreamPtr output) const override;
 
     virtual IntegerObject* Clone(void) const override;
