@@ -100,9 +100,13 @@ endif(WIN32)
 # enables VANILLAPDF_ENABLE_TOOLS has to provide it through find_package.
 find_package(CLI11 CONFIG REQUIRED)
 
+# stress_load uses std::thread, which needs libpthread before glibc 2.34.
+find_package(Threads REQUIRED)
+
 set(VANILLAPDF_TOOLS_LIBS
     vanillapdf
     CLI11::CLI11
+    Threads::Threads
 )
 
 target_link_libraries(vanillapdf.tools PRIVATE ${VANILLAPDF_TOOLS_LIBS})
