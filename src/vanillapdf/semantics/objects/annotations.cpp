@@ -244,18 +244,17 @@ void AnnotationBase::SetRect(RectanglePtr rect) {
     _obj->Insert(constant::Name::Rect, rect->GetObject());
 }
 
-bool AnnotationBase::GetContents(syntax::OutputLiteralStringObjectPtr& result) const {
+bool AnnotationBase::GetContents(syntax::OutputStringObjectPtr& result) const {
     if (!_obj->Contains(constant::Name::Contents)) {
         return false;
     }
 
-    result = _obj->FindAs<syntax::LiteralStringObjectPtr>(constant::Name::Contents);
+    result = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::Contents);
     return true;
 }
 
-void AnnotationBase::SetContents(syntax::LiteralStringObjectPtr contents) {
-    _obj->Remove(constant::Name::Contents);
-    _obj->Insert(constant::Name::Contents, contents);
+void AnnotationBase::SetContents(syntax::StringObjectPtr contents) {
+    _obj->Insert(constant::Name::Contents, contents, true);
 }
 
 const syntax::NameObject& AnnotationBase::GetAppearanceEntryName(AppearanceType type) {
@@ -526,7 +525,7 @@ TextAnnotationPtr TextAnnotation::Create(RectanglePtr rect) {
     return make_deferred<TextAnnotation>(dict);
 }
 
-TextAnnotationPtr TextAnnotation::Create(RectanglePtr rect, syntax::LiteralStringObjectPtr contents) {
+TextAnnotationPtr TextAnnotation::Create(RectanglePtr rect, syntax::StringObjectPtr contents) {
     auto dict = CreateBaseDictionary(constant::Name::Text.Clone(), rect);
     dict->Insert(constant::Name::Contents, contents);
     return make_deferred<TextAnnotation>(dict);
@@ -563,26 +562,25 @@ void HighlightAnnotation::SetQuadPoints(syntax::MixedArrayObjectPtr quadPoints) 
 // FreeTextAnnotation methods
 
 FreeTextAnnotationPtr FreeTextAnnotation::Create(RectanglePtr rect,
-    syntax::LiteralStringObjectPtr contents,
-    syntax::LiteralStringObjectPtr defaultAppearance) {
+    syntax::StringObjectPtr contents,
+    syntax::StringObjectPtr defaultAppearance) {
     auto dict = CreateBaseDictionary(constant::Name::FreeText.Clone(), rect);
     dict->Insert(constant::Name::Contents, contents);
     dict->Insert(constant::Name::DA, defaultAppearance);
     return make_deferred<FreeTextAnnotation>(dict);
 }
 
-bool FreeTextAnnotation::GetDefaultAppearance(syntax::LiteralStringObjectPtr& result) const {
+bool FreeTextAnnotation::GetDefaultAppearance(syntax::OutputStringObjectPtr& result) const {
     if (!_obj->Contains(constant::Name::DA)) {
         return false;
     }
 
-    result = _obj->FindAs<syntax::LiteralStringObjectPtr>(constant::Name::DA);
+    result = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::DA);
     return true;
 }
 
-void FreeTextAnnotation::SetDefaultAppearance(syntax::LiteralStringObjectPtr da) {
-    _obj->Remove(constant::Name::DA);
-    _obj->Insert(constant::Name::DA, da);
+void FreeTextAnnotation::SetDefaultAppearance(syntax::StringObjectPtr da) {
+    _obj->Insert(constant::Name::DA, da, true);
 }
 
 // UnderlineAnnotation methods

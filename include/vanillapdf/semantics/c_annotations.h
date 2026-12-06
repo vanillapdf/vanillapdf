@@ -381,15 +381,35 @@ extern "C"
     * \brief Get the annotation contents (text)
     * \param handle a handle to the annotation class
     * \param result a pointer to variable that will contain the contents string upon success
+    * \returns \ref VANILLAPDF_ERROR_CONVERSION if the entry is stored as a hexadecimal string
+    * \deprecated Use \ref Annotation_GetContentsString instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION Annotation_GetContents(AnnotationHandle* handle, LiteralStringObjectHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION Annotation_GetContents(AnnotationHandle* handle, LiteralStringObjectHandle** result);
 
     /**
     * \brief Set the annotation contents (text)
     * \param handle a handle to the annotation class
     * \param value the contents string to set
+    * \deprecated Use \ref Annotation_SetContentsString instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION Annotation_SetContents(AnnotationHandle* handle, LiteralStringObjectHandle* value);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION Annotation_SetContents(AnnotationHandle* handle, LiteralStringObjectHandle* value);
+
+    /**
+    * \brief Get the annotation contents (text)
+    *
+    * The entry is a literal or a hexadecimal string; both are returned.
+    * \param handle a handle to the annotation class
+    * \param result a pointer to variable that will contain the contents string upon success
+    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the annotation has no contents
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION Annotation_GetContentsString(AnnotationHandle* handle, StringObjectHandle** result);
+
+    /**
+    * \brief Set the annotation contents (text)
+    * \param handle a handle to the annotation class
+    * \param value the contents string to set, literal or hexadecimal
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION Annotation_SetContentsString(AnnotationHandle* handle, StringObjectHandle* value);
 
     /**
     * \brief Get the annotation color
@@ -506,8 +526,17 @@ extern "C"
     * \param rect the bounding rectangle for the annotation
     * \param contents the text contents of the annotation
     * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref TextAnnotation_CreateWithContentsString instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_CreateWithContents(RectangleHandle* rect, LiteralStringObjectHandle* contents, TextAnnotationHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_CreateWithContents(RectangleHandle* rect, LiteralStringObjectHandle* contents, TextAnnotationHandle** result);
+
+    /**
+    * \brief Create a new text annotation with the specified rectangle and contents
+    * \param rect the bounding rectangle for the annotation
+    * \param contents the text contents of the annotation, literal or hexadecimal
+    * \param result a pointer to variable that will contain the new annotation upon success
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_CreateWithContentsString(RectangleHandle* rect, StringObjectHandle* contents, TextAnnotationHandle** result);
 
     /**
     * \brief Get the annotation author (T entry, markup annotations)
@@ -650,22 +679,52 @@ extern "C"
     * \param contents the text contents of the annotation
     * \param defaultAppearance the default appearance string (font and size)
     * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref FreeTextAnnotation_CreateString instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_Create(RectangleHandle* rect, LiteralStringObjectHandle* contents, LiteralStringObjectHandle* defaultAppearance, FreeTextAnnotationHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_Create(RectangleHandle* rect, LiteralStringObjectHandle* contents, LiteralStringObjectHandle* defaultAppearance, FreeTextAnnotationHandle** result);
+
+    /**
+    * \brief Create a new free text annotation
+    * \param rect the bounding rectangle for the annotation
+    * \param contents the text contents of the annotation, literal or hexadecimal
+    * \param defaultAppearance the default appearance string (font and size), literal or hexadecimal
+    * \param result a pointer to variable that will contain the new annotation upon success
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_CreateString(RectangleHandle* rect, StringObjectHandle* contents, StringObjectHandle* defaultAppearance, FreeTextAnnotationHandle** result);
 
     /**
     * \brief Get the default appearance string
     * \param handle a handle to the free text annotation
     * \param result a pointer to variable that will contain the default appearance string upon success
+    * \returns \ref VANILLAPDF_ERROR_CONVERSION if the entry is stored as a hexadecimal string
+    * \deprecated Use \ref FreeTextAnnotation_GetDefaultAppearanceString instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_GetDefaultAppearance(FreeTextAnnotationHandle* handle, LiteralStringObjectHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_GetDefaultAppearance(FreeTextAnnotationHandle* handle, LiteralStringObjectHandle** result);
 
     /**
     * \brief Set the default appearance string
     * \param handle a handle to the free text annotation
     * \param value the default appearance string to set
+    * \deprecated Use \ref FreeTextAnnotation_SetDefaultAppearanceString instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_SetDefaultAppearance(FreeTextAnnotationHandle* handle, LiteralStringObjectHandle* value);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_SetDefaultAppearance(FreeTextAnnotationHandle* handle, LiteralStringObjectHandle* value);
+
+    /**
+    * \brief Get the default appearance string
+    *
+    * The entry is a literal or a hexadecimal string; both are returned.
+    * \param handle a handle to the free text annotation
+    * \param result a pointer to variable that will contain the default appearance string upon success
+    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the annotation has no default appearance
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_GetDefaultAppearanceString(FreeTextAnnotationHandle* handle, StringObjectHandle** result);
+
+    /**
+    * \brief Set the default appearance string
+    * \param handle a handle to the free text annotation
+    * \param value the default appearance string to set, literal or hexadecimal
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_SetDefaultAppearanceString(FreeTextAnnotationHandle* handle, StringObjectHandle* value);
 
     /**
     * \brief Get the annotation author (T entry, markup annotations)

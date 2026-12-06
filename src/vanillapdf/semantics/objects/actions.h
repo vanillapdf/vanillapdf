@@ -41,7 +41,7 @@ public:
     explicit URIAction(syntax::DictionaryObjectPtr root);
     virtual ActionBase::Type GetActionType() const noexcept override;
 
-    syntax::LiteralStringObjectPtr GetURI() const;
+    syntax::StringObjectPtr GetURI() const;
 };
 
 class GoToRemoteAction : public ActionBase {

@@ -74,8 +74,8 @@ bool GoToAction::Destination(OutputDestinationPtr& result) const {
     }
 }
 
-syntax::LiteralStringObjectPtr URIAction::GetURI() const {
-    return _obj->FindAs<syntax::LiteralStringObjectPtr>(constant::Name::URI);
+syntax::StringObjectPtr URIAction::GetURI() const {
+    return _obj->FindAs<syntax::StringObjectPtr>(constant::Name::URI);
 }
 
 bool GoToRemoteAction::Destination(OutputDestinationPtr& result) const {

@@ -1,6 +1,23 @@
 #include "unittest.h"
+#include "handle_guard.h"
+
+#include <string>
 
 namespace annotations {
+
+// The annotation string entries accept a literal or a hexadecimal string;
+// these tests use a literal one
+static error_type CreateDecodedString(const char* value, StringObjectHandle** result) {
+    LiteralStringObjectHandle* literal = nullptr;
+    error_type create_result = LiteralStringObject_CreateFromDecodedString(value, &literal);
+    if (create_result != VANILLAPDF_ERROR_SUCCESS) {
+        return create_result;
+    }
+
+    error_type convert_result = LiteralStringObject_ToStringObject(literal, result);
+    LiteralStringObject_Release(literal);
+    return convert_result;
+}
 
 TEST(TextAnnotation, CreateBasic) {
     RectangleHandle* rect = nullptr;
@@ -36,10 +53,10 @@ TEST(TextAnnotation, CreateBasic) {
 
 TEST(TextAnnotation, CreateWithContents) {
     RectangleHandle* rect = nullptr;
-    LiteralStringObjectHandle* contents = nullptr;
+    StringObjectHandle* contents = nullptr;
     TextAnnotationHandle* annot = nullptr;
     AnnotationHandle* base_annot = nullptr;
-    LiteralStringObjectHandle* retrieved_contents = nullptr;
+    StringObjectHandle* retrieved_contents = nullptr;
 
     // Create rectangle
     ASSERT_EQ(Rectangle_Create(&rect), VANILLAPDF_ERROR_SUCCESS);
@@ -52,25 +69,25 @@ TEST(TextAnnotation, CreateWithContents) {
 
     // Create contents string
     const char* text = "This is a test comment";
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString(text, &contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString(text, &contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(contents, nullptr);
 
     // Create text annotation with contents
-    ASSERT_EQ(TextAnnotation_CreateWithContents(rect, contents, &annot), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(TextAnnotation_CreateWithContentsString(rect, contents, &annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(annot, nullptr);
 
     // Convert to base and retrieve contents
     ASSERT_EQ(TextAnnotation_ToBaseAnnotation(annot, &base_annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(base_annot, nullptr);
 
-    ASSERT_EQ(Annotation_GetContents(base_annot, &retrieved_contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Annotation_GetContentsString(base_annot, &retrieved_contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(retrieved_contents, nullptr);
 
     // Cleanup
-    ASSERT_EQ(LiteralStringObject_Release(retrieved_contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(retrieved_contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Annotation_Release(base_annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(TextAnnotation_Release(annot), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Rectangle_Release(rect), VANILLAPDF_ERROR_SUCCESS);
 }
 
@@ -127,12 +144,12 @@ TEST(HighlightAnnotation, CreateWithQuadPoints) {
 
 TEST(FreeTextAnnotation, CreateWithDefaultAppearance) {
     RectangleHandle* rect = nullptr;
-    LiteralStringObjectHandle* contents = nullptr;
-    LiteralStringObjectHandle* default_appearance = nullptr;
+    StringObjectHandle* contents = nullptr;
+    StringObjectHandle* default_appearance = nullptr;
     FreeTextAnnotationHandle* annot = nullptr;
     AnnotationHandle* base_annot = nullptr;
     AnnotationType annot_type = AnnotationType_Undefined;
-    LiteralStringObjectHandle* retrieved_da = nullptr;
+    StringObjectHandle* retrieved_da = nullptr;
 
     // Create rectangle
     ASSERT_EQ(Rectangle_Create(&rect), VANILLAPDF_ERROR_SUCCESS);
@@ -144,14 +161,14 @@ TEST(FreeTextAnnotation, CreateWithDefaultAppearance) {
     ASSERT_EQ(Rectangle_SetUpperRightYReal(rect, 750), VANILLAPDF_ERROR_SUCCESS);
 
     // Create contents and default appearance strings
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("Free text content", &contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("Free text content", &contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(contents, nullptr);
 
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("/Helv 12 Tf 0 g", &default_appearance), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("/Helv 12 Tf 0 g", &default_appearance), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(default_appearance, nullptr);
 
     // Create free text annotation
-    ASSERT_EQ(FreeTextAnnotation_Create(rect, contents, default_appearance, &annot), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FreeTextAnnotation_CreateString(rect, contents, default_appearance, &annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(annot, nullptr);
 
     // Convert to base and verify type
@@ -162,15 +179,15 @@ TEST(FreeTextAnnotation, CreateWithDefaultAppearance) {
     EXPECT_EQ(annot_type, AnnotationType_FreeText);
 
     // Get default appearance
-    ASSERT_EQ(FreeTextAnnotation_GetDefaultAppearance(annot, &retrieved_da), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FreeTextAnnotation_GetDefaultAppearanceString(annot, &retrieved_da), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(retrieved_da, nullptr);
 
     // Cleanup
-    ASSERT_EQ(LiteralStringObject_Release(retrieved_da), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(retrieved_da), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Annotation_Release(base_annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(FreeTextAnnotation_Release(annot), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(default_appearance), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(default_appearance), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Rectangle_Release(rect), VANILLAPDF_ERROR_SUCCESS);
 }
 
@@ -275,7 +292,7 @@ TEST(AnnotationIntegration, CreateAndSave) {
     PageObjectHandle* page = nullptr;
     PageAnnotationsHandle* annots = nullptr;
     RectangleHandle* rect = nullptr;
-    LiteralStringObjectHandle* contents = nullptr;
+    StringObjectHandle* contents = nullptr;
     TextAnnotationHandle* text_annot = nullptr;
     AnnotationHandle* base_annot = nullptr;
 
@@ -333,11 +350,11 @@ TEST(AnnotationIntegration, CreateAndSave) {
     ASSERT_EQ(Rectangle_SetUpperRightYReal(rect, 750), VANILLAPDF_ERROR_SUCCESS);
 
     // Create contents string
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("Test annotation", &contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("Test annotation", &contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(contents, nullptr);
 
     // Create text annotation with contents
-    ASSERT_EQ(TextAnnotation_CreateWithContents(rect, contents, &text_annot), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(TextAnnotation_CreateWithContentsString(rect, contents, &text_annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(text_annot, nullptr);
 
     // Convert to base annotation and append
@@ -384,7 +401,7 @@ TEST(AnnotationIntegration, CreateAndSave) {
     // Cleanup original
     ASSERT_EQ(Annotation_Release(base_annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(TextAnnotation_Release(text_annot), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Rectangle_Release(rect), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(PageAnnotations_Release(annots), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Rectangle_Release(media_box), VANILLAPDF_ERROR_SUCCESS);
@@ -406,7 +423,7 @@ TEST(AnnotationIntegration, CreateAndSaveToSeparateStream) {
     PageObjectHandle* page = nullptr;
     PageAnnotationsHandle* annots = nullptr;
     RectangleHandle* rect = nullptr;
-    LiteralStringObjectHandle* contents = nullptr;
+    StringObjectHandle* contents = nullptr;
     TextAnnotationHandle* text_annot = nullptr;
     AnnotationHandle* base_annot = nullptr;
 
@@ -468,11 +485,11 @@ TEST(AnnotationIntegration, CreateAndSaveToSeparateStream) {
     ASSERT_EQ(Rectangle_SetUpperRightYReal(rect, 750), VANILLAPDF_ERROR_SUCCESS);
 
     // Create contents string
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("Test annotation", &contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("Test annotation", &contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(contents, nullptr);
 
     // Create text annotation with contents
-    ASSERT_EQ(TextAnnotation_CreateWithContents(rect, contents, &text_annot), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(TextAnnotation_CreateWithContentsString(rect, contents, &text_annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(text_annot, nullptr);
 
     // Convert to base annotation and append
@@ -530,7 +547,7 @@ TEST(AnnotationIntegration, CreateAndSaveToSeparateStream) {
     // Cleanup original
     ASSERT_EQ(Annotation_Release(base_annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(TextAnnotation_Release(text_annot), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Rectangle_Release(rect), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(PageAnnotations_Release(annots), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Rectangle_Release(media_box), VANILLAPDF_ERROR_SUCCESS);
@@ -591,8 +608,8 @@ TEST(Annotation, SetContents) {
     RectangleHandle* rect = nullptr;
     TextAnnotationHandle* annot = nullptr;
     AnnotationHandle* base_annot = nullptr;
-    LiteralStringObjectHandle* contents = nullptr;
-    LiteralStringObjectHandle* retrieved_contents = nullptr;
+    StringObjectHandle* contents = nullptr;
+    StringObjectHandle* retrieved_contents = nullptr;
 
     // Create rectangle and annotation
     ASSERT_EQ(Rectangle_Create(&rect), VANILLAPDF_ERROR_SUCCESS);
@@ -605,16 +622,16 @@ TEST(Annotation, SetContents) {
     ASSERT_EQ(TextAnnotation_ToBaseAnnotation(annot, &base_annot), VANILLAPDF_ERROR_SUCCESS);
 
     // Set contents
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("New contents", &contents), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(Annotation_SetContents(base_annot, contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("New contents", &contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Annotation_SetContentsString(base_annot, contents), VANILLAPDF_ERROR_SUCCESS);
 
     // Get contents
-    ASSERT_EQ(Annotation_GetContents(base_annot, &retrieved_contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Annotation_GetContentsString(base_annot, &retrieved_contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(retrieved_contents, nullptr);
 
     // Cleanup
-    ASSERT_EQ(LiteralStringObject_Release(retrieved_contents), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(retrieved_contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Annotation_Release(base_annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(TextAnnotation_Release(annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Rectangle_Release(rect), VANILLAPDF_ERROR_SUCCESS);
@@ -967,10 +984,10 @@ TEST(HighlightAnnotation, FromBaseAnnotation) {
 
 TEST(FreeTextAnnotation, SetDefaultAppearance) {
     RectangleHandle* rect = nullptr;
-    LiteralStringObjectHandle* contents = nullptr;
-    LiteralStringObjectHandle* default_appearance = nullptr;
-    LiteralStringObjectHandle* new_da = nullptr;
-    LiteralStringObjectHandle* retrieved_da = nullptr;
+    StringObjectHandle* contents = nullptr;
+    StringObjectHandle* default_appearance = nullptr;
+    StringObjectHandle* new_da = nullptr;
+    StringObjectHandle* retrieved_da = nullptr;
     FreeTextAnnotationHandle* annot = nullptr;
 
     // Create rectangle
@@ -981,33 +998,33 @@ TEST(FreeTextAnnotation, SetDefaultAppearance) {
     ASSERT_EQ(Rectangle_SetUpperRightYReal(rect, 750), VANILLAPDF_ERROR_SUCCESS);
 
     // Create strings
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("Free text content", &contents), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("/Helv 12 Tf 0 g", &default_appearance), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("Free text content", &contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("/Helv 12 Tf 0 g", &default_appearance), VANILLAPDF_ERROR_SUCCESS);
 
     // Create annotation
-    ASSERT_EQ(FreeTextAnnotation_Create(rect, contents, default_appearance, &annot), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FreeTextAnnotation_CreateString(rect, contents, default_appearance, &annot), VANILLAPDF_ERROR_SUCCESS);
 
     // Set new default appearance
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("/Cour 14 Tf 1 0 0 rg", &new_da), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(FreeTextAnnotation_SetDefaultAppearance(annot, new_da), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("/Cour 14 Tf 1 0 0 rg", &new_da), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FreeTextAnnotation_SetDefaultAppearanceString(annot, new_da), VANILLAPDF_ERROR_SUCCESS);
 
     // Get and verify
-    ASSERT_EQ(FreeTextAnnotation_GetDefaultAppearance(annot, &retrieved_da), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FreeTextAnnotation_GetDefaultAppearanceString(annot, &retrieved_da), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(retrieved_da, nullptr);
 
     // Cleanup
-    ASSERT_EQ(LiteralStringObject_Release(retrieved_da), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(new_da), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(retrieved_da), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(new_da), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(FreeTextAnnotation_Release(annot), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(default_appearance), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(default_appearance), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Rectangle_Release(rect), VANILLAPDF_ERROR_SUCCESS);
 }
 
 TEST(FreeTextAnnotation, FromBaseAnnotation) {
     RectangleHandle* rect = nullptr;
-    LiteralStringObjectHandle* contents = nullptr;
-    LiteralStringObjectHandle* default_appearance = nullptr;
+    StringObjectHandle* contents = nullptr;
+    StringObjectHandle* default_appearance = nullptr;
     FreeTextAnnotationHandle* annot = nullptr;
     AnnotationHandle* base_annot = nullptr;
     FreeTextAnnotationHandle* converted_annot = nullptr;
@@ -1020,11 +1037,11 @@ TEST(FreeTextAnnotation, FromBaseAnnotation) {
     ASSERT_EQ(Rectangle_SetUpperRightYReal(rect, 750), VANILLAPDF_ERROR_SUCCESS);
 
     // Create strings
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("Free text content", &contents), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("/Helv 12 Tf 0 g", &default_appearance), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("Free text content", &contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("/Helv 12 Tf 0 g", &default_appearance), VANILLAPDF_ERROR_SUCCESS);
 
     // Create annotation
-    ASSERT_EQ(FreeTextAnnotation_Create(rect, contents, default_appearance, &annot), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FreeTextAnnotation_CreateString(rect, contents, default_appearance, &annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(FreeTextAnnotation_ToBaseAnnotation(annot, &base_annot), VANILLAPDF_ERROR_SUCCESS);
 
     // Convert from base
@@ -1035,8 +1052,8 @@ TEST(FreeTextAnnotation, FromBaseAnnotation) {
     ASSERT_EQ(FreeTextAnnotation_Release(converted_annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Annotation_Release(base_annot), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(FreeTextAnnotation_Release(annot), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(default_appearance), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(default_appearance), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Rectangle_Release(rect), VANILLAPDF_ERROR_SUCCESS);
 }
 
@@ -1552,8 +1569,8 @@ TEST(HighlightAnnotation, GetAndSetCreationDate) {
 
 TEST(FreeTextAnnotation, GetAndSetAuthor) {
     RectangleHandle* rect = nullptr;
-    LiteralStringObjectHandle* contents = nullptr;
-    LiteralStringObjectHandle* default_appearance = nullptr;
+    StringObjectHandle* contents = nullptr;
+    StringObjectHandle* default_appearance = nullptr;
     FreeTextAnnotationHandle* annot = nullptr;
     LiteralStringObjectHandle* author = nullptr;
     StringObjectHandle* author_str = nullptr;
@@ -1567,11 +1584,11 @@ TEST(FreeTextAnnotation, GetAndSetAuthor) {
     ASSERT_EQ(Rectangle_SetUpperRightYReal(rect, 750), VANILLAPDF_ERROR_SUCCESS);
 
     // Create strings
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("Free text content", &contents), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("/Helv 12 Tf 0 g", &default_appearance), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("Free text content", &contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("/Helv 12 Tf 0 g", &default_appearance), VANILLAPDF_ERROR_SUCCESS);
 
     // Create annotation
-    ASSERT_EQ(FreeTextAnnotation_Create(rect, contents, default_appearance, &annot), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FreeTextAnnotation_CreateString(rect, contents, default_appearance, &annot), VANILLAPDF_ERROR_SUCCESS);
 
     // Set author
     ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("FreeText Author", &author), VANILLAPDF_ERROR_SUCCESS);
@@ -1587,15 +1604,15 @@ TEST(FreeTextAnnotation, GetAndSetAuthor) {
     ASSERT_EQ(StringObject_Release(author_str), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(LiteralStringObject_Release(author), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(FreeTextAnnotation_Release(annot), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(default_appearance), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(default_appearance), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Rectangle_Release(rect), VANILLAPDF_ERROR_SUCCESS);
 }
 
 TEST(FreeTextAnnotation, GetAndSetModificationDate) {
     RectangleHandle* rect = nullptr;
-    LiteralStringObjectHandle* contents = nullptr;
-    LiteralStringObjectHandle* default_appearance = nullptr;
+    StringObjectHandle* contents = nullptr;
+    StringObjectHandle* default_appearance = nullptr;
     FreeTextAnnotationHandle* annot = nullptr;
     DateHandle* date = nullptr;
     DateHandle* retrieved_date = nullptr;
@@ -1609,11 +1626,11 @@ TEST(FreeTextAnnotation, GetAndSetModificationDate) {
     ASSERT_EQ(Rectangle_SetUpperRightYReal(rect, 750), VANILLAPDF_ERROR_SUCCESS);
 
     // Create strings
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("Free text content", &contents), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("/Helv 12 Tf 0 g", &default_appearance), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("Free text content", &contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("/Helv 12 Tf 0 g", &default_appearance), VANILLAPDF_ERROR_SUCCESS);
 
     // Create annotation
-    ASSERT_EQ(FreeTextAnnotation_Create(rect, contents, default_appearance, &annot), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FreeTextAnnotation_CreateString(rect, contents, default_appearance, &annot), VANILLAPDF_ERROR_SUCCESS);
 
     // Set modification date
     ASSERT_EQ(Date_CreateCurrent(&date), VANILLAPDF_ERROR_SUCCESS);
@@ -1631,15 +1648,15 @@ TEST(FreeTextAnnotation, GetAndSetModificationDate) {
     ASSERT_EQ(Date_Release(retrieved_date), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Date_Release(date), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(FreeTextAnnotation_Release(annot), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(default_appearance), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(default_appearance), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Rectangle_Release(rect), VANILLAPDF_ERROR_SUCCESS);
 }
 
 TEST(FreeTextAnnotation, GetAndSetCreationDate) {
     RectangleHandle* rect = nullptr;
-    LiteralStringObjectHandle* contents = nullptr;
-    LiteralStringObjectHandle* default_appearance = nullptr;
+    StringObjectHandle* contents = nullptr;
+    StringObjectHandle* default_appearance = nullptr;
     FreeTextAnnotationHandle* annot = nullptr;
     DateHandle* date = nullptr;
     DateHandle* retrieved_date = nullptr;
@@ -1653,11 +1670,11 @@ TEST(FreeTextAnnotation, GetAndSetCreationDate) {
     ASSERT_EQ(Rectangle_SetUpperRightYReal(rect, 750), VANILLAPDF_ERROR_SUCCESS);
 
     // Create strings
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("Free text content", &contents), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("/Helv 12 Tf 0 g", &default_appearance), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("Free text content", &contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(CreateDecodedString("/Helv 12 Tf 0 g", &default_appearance), VANILLAPDF_ERROR_SUCCESS);
 
     // Create annotation
-    ASSERT_EQ(FreeTextAnnotation_Create(rect, contents, default_appearance, &annot), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FreeTextAnnotation_CreateString(rect, contents, default_appearance, &annot), VANILLAPDF_ERROR_SUCCESS);
 
     // Set creation date
     ASSERT_EQ(Date_CreateCurrent(&date), VANILLAPDF_ERROR_SUCCESS);
@@ -1675,8 +1692,8 @@ TEST(FreeTextAnnotation, GetAndSetCreationDate) {
     ASSERT_EQ(Date_Release(retrieved_date), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Date_Release(date), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(FreeTextAnnotation_Release(annot), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(default_appearance), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(LiteralStringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(default_appearance), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_Release(contents), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Rectangle_Release(rect), VANILLAPDF_ERROR_SUCCESS);
 }
 
@@ -2966,6 +2983,153 @@ TEST(PageObject, MediaBoxRealCoordinates) {
     ASSERT_EQ(Document_Release(doc), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(File_Release(file), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(InputOutputStream_Release(io_stream), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// --- String entries stored as hexadecimal strings ---
+//
+// A literal (...) and a hexadecimal <...> string are equivalent encodings
+// of the same value (7.3.4); the getters accept either.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/667
+
+static void InsertHexadecimalStringEntry(
+    DictionaryObjectHandle* dictionary,
+    const char* key,
+    const std::string& value
+) {
+    HandleGuard<NameObjectHandle, NameObject_Release> key_name;
+    ASSERT_EQ(NameObject_CreateFromDecodedString(key, key_name.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<BufferHandle, Buffer_Release> value_buffer;
+    ASSERT_EQ(Buffer_CreateFromData(value.data(), value.size(), value_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<HexadecimalStringObjectHandle, HexadecimalStringObject_Release> hexadecimal_string;
+    ASSERT_EQ(HexadecimalStringObject_CreateFromDecodedBuffer(value_buffer, hexadecimal_string.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> string_object;
+    ASSERT_EQ(HexadecimalStringObject_ToStringObject(hexadecimal_string, string_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> value_object;
+    ASSERT_EQ(StringObject_ToObject(string_object, value_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(DictionaryObject_Insert(dictionary, key_name, value_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static void ExpectHexadecimalStringValue(StringObjectHandle* string_object, const std::string& expected) {
+    StringType stored_type = StringType_Undefined;
+    ASSERT_EQ(StringObject_GetStringType(string_object, &stored_type), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(stored_type, StringType_Hexadecimal);
+
+    HandleGuard<BufferHandle, Buffer_Release> value_buffer;
+    ASSERT_EQ(StringObject_GetValue(string_object, value_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    string_type data = nullptr;
+    size_type size = 0;
+    ASSERT_EQ(Buffer_GetData(value_buffer, &data, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(std::string(data, size), expected);
+}
+
+static void CreateTestRectangle(HandleGuard<RectangleHandle, Rectangle_Release>& rect) {
+    ASSERT_EQ(Rectangle_Create(rect.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Rectangle_SetLowerLeftXReal(rect, 100), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Rectangle_SetLowerLeftYReal(rect, 700), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Rectangle_SetUpperRightXReal(rect, 300), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Rectangle_SetUpperRightYReal(rect, 750), VANILLAPDF_ERROR_SUCCESS);
+}
+
+TEST(Annotation, GetContentsHexadecimalString) {
+    HandleGuard<RectangleHandle, Rectangle_Release> rect;
+    CreateTestRectangle(rect);
+
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> annot;
+    ASSERT_EQ(TextAnnotation_Create(rect, annot.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> base_annot;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(annot, base_annot.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> dictionary;
+    ASSERT_EQ(Annotation_GetBaseObject(base_annot, dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    InsertHexadecimalStringEntry(dictionary, "Contents", "Hello");
+
+    HandleGuard<StringObjectHandle, StringObject_Release> contents;
+    ASSERT_EQ(Annotation_GetContentsString(base_annot, contents.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectHexadecimalStringValue(contents, "Hello");
+}
+
+// /Contents is a text string: UTF-16BE with a byte order mark is a common
+// reason for a writer to choose the hexadecimal form (7.9.2.2)
+TEST(Annotation, GetContentsHexadecimalStringUtf16) {
+    HandleGuard<RectangleHandle, Rectangle_Release> rect;
+    CreateTestRectangle(rect);
+
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> annot;
+    ASSERT_EQ(TextAnnotation_Create(rect, annot.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> base_annot;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(annot, base_annot.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // UTF-16BE with BOM: "Hi", then U+0141 (LATIN CAPITAL LETTER L WITH STROKE)
+    const std::string utf16_contents("\xFE\xFF\x00H\x00i\x01\x41", 8);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> dictionary;
+    ASSERT_EQ(Annotation_GetBaseObject(base_annot, dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    InsertHexadecimalStringEntry(dictionary, "Contents", utf16_contents);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> contents;
+    ASSERT_EQ(Annotation_GetContentsString(base_annot, contents.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectHexadecimalStringValue(contents, utf16_contents);
+}
+
+TEST(Annotation, SetContentsHexadecimalString) {
+    HandleGuard<RectangleHandle, Rectangle_Release> rect;
+    CreateTestRectangle(rect);
+
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> annot;
+    ASSERT_EQ(TextAnnotation_Create(rect, annot.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> base_annot;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(annot, base_annot.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<HexadecimalStringObjectHandle, HexadecimalStringObject_Release> hexadecimal_contents;
+    ASSERT_EQ(HexadecimalStringObject_CreateFromDecodedString("Hello", hexadecimal_contents.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> contents;
+    ASSERT_EQ(HexadecimalStringObject_ToStringObject(hexadecimal_contents, contents.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // Replaces the literal string set first
+    HandleGuard<StringObjectHandle, StringObject_Release> literal_contents;
+    ASSERT_EQ(CreateDecodedString("Old contents", literal_contents.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Annotation_SetContentsString(base_annot, literal_contents), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Annotation_SetContentsString(base_annot, contents), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> read_contents;
+    ASSERT_EQ(Annotation_GetContentsString(base_annot, read_contents.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectHexadecimalStringValue(read_contents, "Hello");
+}
+
+TEST(FreeTextAnnotation, GetDefaultAppearanceHexadecimalString) {
+    HandleGuard<RectangleHandle, Rectangle_Release> rect;
+    CreateTestRectangle(rect);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> contents;
+    ASSERT_EQ(CreateDecodedString("Free text content", contents.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> default_appearance;
+    ASSERT_EQ(CreateDecodedString("/Helv 12 Tf 0 g", default_appearance.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FreeTextAnnotationHandle, FreeTextAnnotation_Release> annot;
+    ASSERT_EQ(FreeTextAnnotation_CreateString(rect, contents, default_appearance, annot.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> base_annot;
+    ASSERT_EQ(FreeTextAnnotation_ToBaseAnnotation(annot, base_annot.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> dictionary;
+    ASSERT_EQ(Annotation_GetBaseObject(base_annot, dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    InsertHexadecimalStringEntry(dictionary, "DA", "/Cour 14 Tf 1 0 0 rg");
+
+    HandleGuard<StringObjectHandle, StringObject_Release> read_appearance;
+    ASSERT_EQ(FreeTextAnnotation_GetDefaultAppearanceString(annot, read_appearance.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectHexadecimalStringValue(read_appearance, "/Cour 14 Tf 1 0 0 rg");
 }
 
 } // namespace annotations

@@ -72,8 +72,8 @@ public:
     // Common property accessors (Table 164 - Annotation dictionary)
     bool GetRect(OutputRectanglePtr& result) const;
     void SetRect(RectanglePtr rect);
-    bool GetContents(syntax::OutputLiteralStringObjectPtr& result) const;
-    void SetContents(syntax::LiteralStringObjectPtr contents);
+    bool GetContents(syntax::OutputStringObjectPtr& result) const;
+    void SetContents(syntax::StringObjectPtr contents);
     bool GetColor(OutputColorPtr& result) const;
     void SetColor(ColorPtr color);
     Flags GetFlags() const;
@@ -111,7 +111,7 @@ public:
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 
     static TextAnnotationPtr Create(RectanglePtr rect);
-    static TextAnnotationPtr Create(RectanglePtr rect, syntax::LiteralStringObjectPtr contents);
+    static TextAnnotationPtr Create(RectanglePtr rect, syntax::StringObjectPtr contents);
 
     // Markup annotation properties (Table 170)
     bool GetAuthor(syntax::OutputStringObjectPtr& result) const;
@@ -137,11 +137,11 @@ public:
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 
     static FreeTextAnnotationPtr Create(RectanglePtr rect,
-        syntax::LiteralStringObjectPtr contents,
-        syntax::LiteralStringObjectPtr defaultAppearance);
+        syntax::StringObjectPtr contents,
+        syntax::StringObjectPtr defaultAppearance);
 
-    bool GetDefaultAppearance(syntax::LiteralStringObjectPtr& result) const;
-    void SetDefaultAppearance(syntax::LiteralStringObjectPtr da);
+    bool GetDefaultAppearance(syntax::OutputStringObjectPtr& result) const;
+    void SetDefaultAppearance(syntax::StringObjectPtr da);
 
     // Markup annotation properties (Table 170)
     bool GetAuthor(syntax::OutputStringObjectPtr& result) const;
