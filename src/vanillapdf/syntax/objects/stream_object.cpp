@@ -89,6 +89,18 @@ StreamObject* StreamObject::Clone(void) const {
     // See also: https://github.com/vanillapdf/vanillapdf/issues/662
     if (_raw_data_offset != constant::BAD_OFFSET) {
         GetBodyRaw();
+
+        // An encrypted body can be decrypted only with the key of the object number
+        // it was written with, and the clone may get a different object number.
+        // Decrypt it now; the writer encrypts it again for the object number of the clone.
+        //
+        // See also: https://github.com/vanillapdf/vanillapdf/issues/714
+        auto locked_file = m_file.GetReference();
+        bool is_file_encrypted = locked_file->IsInitialized() && locked_file->IsEncrypted();
+
+        if (is_file_encrypted) {
+            GetBodyDecrypted();
+        }
     }
 
     ACCESS_LOCK_GUARD(_access_lock);
