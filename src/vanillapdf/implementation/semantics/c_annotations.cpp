@@ -492,6 +492,21 @@ VANILLAPDF_API error_type CALLING_CONVENTION Annotation_GetBaseObject(Annotation
 
 // TextAnnotation
 
+VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_CreateFromDocument(DocumentHandle* handle, TextAnnotationHandle** result)
+{
+    Document* document = reinterpret_cast<Document*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(document);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        auto annot = TextAnnotation::Create(document);
+        auto ptr = annot.AddRefGet();
+        *result = reinterpret_cast<TextAnnotationHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_Create(RectangleHandle* rect, TextAnnotationHandle** result)
 {
     Rectangle* rect_obj = reinterpret_cast<Rectangle*>(rect);
@@ -656,6 +671,21 @@ VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_Release(TextAnnotati
 }
 
 // HighlightAnnotation
+
+VANILLAPDF_API error_type CALLING_CONVENTION HighlightAnnotation_CreateFromDocument(DocumentHandle* handle, HighlightAnnotationHandle** result)
+{
+    Document* document = reinterpret_cast<Document*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(document);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        auto annot = HighlightAnnotation::Create(document);
+        auto ptr = annot.AddRefGet();
+        *result = reinterpret_cast<HighlightAnnotationHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
 
 VANILLAPDF_API error_type CALLING_CONVENTION HighlightAnnotation_Create(HighlightAnnotationHandle** result)
 {
@@ -834,6 +864,21 @@ VANILLAPDF_API error_type CALLING_CONVENTION HighlightAnnotation_Release(Highlig
 }
 
 // FreeTextAnnotation
+
+VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_CreateFromDocument(DocumentHandle* handle, FreeTextAnnotationHandle** result)
+{
+    Document* document = reinterpret_cast<Document*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(document);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        auto annot = FreeTextAnnotation::Create(document);
+        auto ptr = annot.AddRefGet();
+        *result = reinterpret_cast<FreeTextAnnotationHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
 
 VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_Create(RectangleHandle* rect, LiteralStringObjectHandle* contents, LiteralStringObjectHandle* defaultAppearance, FreeTextAnnotationHandle** result)
 {
@@ -1061,6 +1106,21 @@ VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_Release(FreeText
 
 // UnderlineAnnotation
 
+VANILLAPDF_API error_type CALLING_CONVENTION UnderlineAnnotation_CreateFromDocument(DocumentHandle* handle, UnderlineAnnotationHandle** result)
+{
+    Document* document = reinterpret_cast<Document*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(document);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        auto annot = UnderlineAnnotation::Create(document);
+        auto ptr = annot.AddRefGet();
+        *result = reinterpret_cast<UnderlineAnnotationHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION UnderlineAnnotation_Create(UnderlineAnnotationHandle** result)
 {
     RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
@@ -1238,6 +1298,21 @@ VANILLAPDF_API error_type CALLING_CONVENTION UnderlineAnnotation_Release(Underli
 }
 
 // StrikeOutAnnotation
+
+VANILLAPDF_API error_type CALLING_CONVENTION StrikeOutAnnotation_CreateFromDocument(DocumentHandle* handle, StrikeOutAnnotationHandle** result)
+{
+    Document* document = reinterpret_cast<Document*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(document);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        auto annot = StrikeOutAnnotation::Create(document);
+        auto ptr = annot.AddRefGet();
+        *result = reinterpret_cast<StrikeOutAnnotationHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
 
 VANILLAPDF_API error_type CALLING_CONVENTION StrikeOutAnnotation_Create(StrikeOutAnnotationHandle** result)
 {
@@ -1417,6 +1492,21 @@ VANILLAPDF_API error_type CALLING_CONVENTION StrikeOutAnnotation_Release(StrikeO
 
 // SquigglyAnnotation
 
+VANILLAPDF_API error_type CALLING_CONVENTION SquigglyAnnotation_CreateFromDocument(DocumentHandle* handle, SquigglyAnnotationHandle** result)
+{
+    Document* document = reinterpret_cast<Document*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(document);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        auto annot = SquigglyAnnotation::Create(document);
+        auto ptr = annot.AddRefGet();
+        *result = reinterpret_cast<SquigglyAnnotationHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION SquigglyAnnotation_Create(SquigglyAnnotationHandle** result)
 {
     RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
@@ -1594,6 +1684,21 @@ VANILLAPDF_API error_type CALLING_CONVENTION SquigglyAnnotation_Release(Squiggly
 }
 
 // InkAnnotation
+
+VANILLAPDF_API error_type CALLING_CONVENTION InkAnnotation_CreateFromDocument(DocumentHandle* handle, InkAnnotationHandle** result)
+{
+    Document* document = reinterpret_cast<Document*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(document);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        auto annot = InkAnnotation::Create(document);
+        auto ptr = annot.AddRefGet();
+        *result = reinterpret_cast<InkAnnotationHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
 
 VANILLAPDF_API error_type CALLING_CONVENTION InkAnnotation_Create(InkAnnotationHandle** result)
 {

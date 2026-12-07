@@ -409,9 +409,9 @@ TEST(WidgetAnnotation, MergedFieldWidgetIsAppendedByReference) {
     EXPECT_EQ(retrieved_type, AnnotationType_Widget);
 }
 
-// A detached annotation has no cross-reference entry, so it keeps being stored
-// inline - the behaviour every markup annotation constructor relies on
-TEST(Annotation, DetachedAnnotationIsAppendedInline) {
+// A markup annotation is created as an indirect object of the document, so the
+// page stores a reference to it, the same as for a widget
+TEST(Annotation, CreatedAnnotationIsAppendedByReference) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
     HandleGuard<FileHandle, File_Release> file;
     HandleGuard<DocumentHandle, Document_Release> document;
@@ -431,11 +431,8 @@ TEST(Annotation, DetachedAnnotationIsAppendedInline) {
     ASSERT_EQ(PageAnnotations_Create(annotations.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(PageObject_SetAnnotations(page, annotations), VANILLAPDF_ERROR_SUCCESS);
 
-    HandleGuard<RectangleHandle, Rectangle_Release> rect;
-    ASSERT_EQ(Rectangle_Create(rect.out()), VANILLAPDF_ERROR_SUCCESS);
-
     HandleGuard<TextAnnotationHandle, TextAnnotation_Release> text_annotation;
-    ASSERT_EQ(TextAnnotation_Create(rect, text_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(TextAnnotation_CreateFromDocument(document, text_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
 
     HandleGuard<AnnotationHandle, Annotation_Release> base_annotation;
     ASSERT_EQ(TextAnnotation_ToBaseAnnotation(text_annotation, base_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
@@ -458,7 +455,7 @@ TEST(Annotation, DetachedAnnotationIsAppendedInline) {
 
     ObjectType stored_type = ObjectType_Undefined;
     ASSERT_EQ(Object_GetObjectType(stored_entry, &stored_type), VANILLAPDF_ERROR_SUCCESS);
-    EXPECT_EQ(stored_type, ObjectType_Dictionary);
+    EXPECT_EQ(stored_type, ObjectType_IndirectReference);
 }
 
 TEST(Annotation, AppearanceRoundtrip) {
