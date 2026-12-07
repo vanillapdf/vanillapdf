@@ -15,7 +15,8 @@
 - `examples-integration.yml` - Integration testing of usage examples
 - `validate-workflows.yml` - Lints/validates the workflow YAML files
 - `build-nuget.yml` / `nightly-nuget.yml` - NuGet package building (release / nightly)
-- `build-deb-package.yml` / `build-rpm-package.yml` / `build-brew-package.yml` - Distro package building
+- `build-deb-package.yml` / `build-rpm-package.yml` - Distro package building
+- `verify-homebrew-build.yml` - Builds with the Homebrew formula's dependencies and options and runs all tests (release gate, PRs touching `homebrew/**` or `cmake/**`, weekly)
 - `github-pages.yml` - Documentation deployment
 - `update-vcpkg.yml` / `create-vcpkg-pr.yml` - vcpkg updates (vanillapdf-bot)
 - `update-homebrew.yml` - Homebrew formula PRs (vanillapdf-bot)

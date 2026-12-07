@@ -163,8 +163,8 @@ target:
      -DVANILLAPDF_ENABLE_PACKAGING=ON
    cmake --build --preset linux-x64-gcc --target package
 
-The ``package`` target creates a ZIP archive on Windows, a DMG disk image and a
-TGZ archive on macOS, and a TGZ archive on Linux. For Debian and RPM packages,
+The ``package`` target creates a ZIP archive on Windows and a TGZ archive on
+macOS and Linux. For Debian and RPM packages,
 run CPack with the generator from the build directory:
 
 .. code-block:: bash
