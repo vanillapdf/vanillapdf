@@ -8,13 +8,27 @@ namespace file_writer {
 // Name of the page dictionary entry that references the test stream
 static const char* TEST_STREAM_KEY = "TestStream";
 
+// Name of the page dictionary entry that references the placeholder object
+static const char* PLACEHOLDER_KEY = "Placeholder";
+
+// User password of the encrypted test documents
+static const std::string USER_PASSWORD = "user";
+
 // Creates a one page document with a FlateDecode stream referenced
 // from the page dictionary, and saves it into the given memory stream.
 // The stream body is written compressed, so that the saved file holds
 // raw data that differs from the decoded contents.
+//
+// The page also references a placeholder object, created before the stream.
+// Removing the placeholder lets a later save give the stream a lower object number.
+//
+// With an encryption algorithm other than EncryptionAlgorithmType_None,
+// the document is encrypted with USER_PASSWORD.
 static void SaveDocumentWithStream(
     const std::string& contents,
-    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& saved_io_stream
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& saved_io_stream,
+    EncryptionAlgorithmType encryption_algorithm = EncryptionAlgorithmType_None,
+    integer_type encryption_key_length = 0
 ) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
     HandleGuard<FileHandle, File_Release> file;
@@ -34,6 +48,25 @@ static void SaveDocumentWithStream(
     ASSERT_EQ(PageObject_CreateFromDocument(document, page.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(PageTree_AppendPage(pages, page), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // Create the placeholder object before the stream, so that it gets a lower object number
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> placeholder;
+    HandleGuard<ObjectHandle, Object_Release> placeholder_object;
+    HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release> placeholder_entry;
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> placeholder_reference;
+    HandleGuard<ObjectHandle, Object_Release> placeholder_reference_object;
+    HandleGuard<NameObjectHandle, NameObject_Release> placeholder_key;
+
+    ASSERT_EQ(DictionaryObject_Create(placeholder.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_ToObject(placeholder, placeholder_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_AllocateNewEntry(file, placeholder_entry.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefUsedEntry_SetReference(placeholder_entry, placeholder_object), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(IndirectReferenceObject_Create(placeholder_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(placeholder_reference, placeholder_object), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_ToObject(placeholder_reference, placeholder_reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_CreateFromEncodedString(PLACEHOLDER_KEY, placeholder_key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(page_dictionary, placeholder_key, placeholder_reference_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
 
     // Create the stream with a compression filter
     HandleGuard<StreamObjectHandle, StreamObject_Release> stream;
@@ -72,6 +105,19 @@ static void SaveDocumentWithStream(
     ASSERT_EQ(NameObject_CreateFromEncodedString(TEST_STREAM_KEY, stream_key.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(DictionaryObject_Insert(page_dictionary, stream_key, stream_reference_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
 
+    if (encryption_algorithm != EncryptionAlgorithmType_None) {
+        HandleGuard<DocumentEncryptionSettingsHandle, DocumentEncryptionSettings_Release> encryption_settings;
+        HandleGuard<BufferHandle, Buffer_Release> password;
+
+        ASSERT_EQ(DocumentEncryptionSettings_Create(encryption_settings.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(DocumentEncryptionSettings_SetAlgorithm(encryption_settings, encryption_algorithm), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(DocumentEncryptionSettings_SetKeyLength(encryption_settings, encryption_key_length), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(Buffer_CreateFromData(USER_PASSWORD.data(), USER_PASSWORD.size(), password.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(DocumentEncryptionSettings_SetUserPassword(encryption_settings, password), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(DocumentEncryptionSettings_SetOwnerPassword(encryption_settings, password), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(Document_AddEncryption(document, encryption_settings), VANILLAPDF_ERROR_SUCCESS);
+    }
+
     // Save the document
     HandleGuard<FileHandle, File_Release> saved_file;
 
@@ -80,23 +126,34 @@ static void SaveDocumentWithStream(
     ASSERT_EQ(Document_SaveFile(document, saved_file), VANILLAPDF_ERROR_SUCCESS);
 }
 
-// Opens the document in the memory stream and verifies that the stream
-// referenced from its last page decodes to the expected contents.
-static void ExpectLastPageStream(
+// Opens the document in the memory stream. An encrypted document is opened with USER_PASSWORD.
+static void OpenDocument(
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& io_stream,
-    const std::string& expected
+    const char* name,
+    HandleGuard<FileHandle, File_Release>& file,
+    HandleGuard<DocumentHandle, Document_Release>& document
 ) {
-    HandleGuard<FileHandle, File_Release> file;
-    HandleGuard<DocumentHandle, Document_Release> document;
-
-    ASSERT_EQ(File_OpenStream(io_stream, "verify", file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_OpenStream(io_stream, name, file.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(File_Initialize(file), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(Document_OpenFile(file, document.out()), VANILLAPDF_ERROR_SUCCESS);
 
+    boolean_type is_encrypted = VANILLAPDF_RV_FALSE;
+    ASSERT_EQ(File_IsEncrypted(file, &is_encrypted), VANILLAPDF_ERROR_SUCCESS);
+
+    if (is_encrypted == VANILLAPDF_RV_TRUE) {
+        ASSERT_EQ(File_SetEncryptionPassword(file, USER_PASSWORD.c_str()), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    ASSERT_EQ(Document_OpenFile(file, document.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Gets the dictionary of the last page of the document
+static void GetLastPageDictionary(
+    DocumentHandle* document,
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release>& page_dictionary
+) {
     HandleGuard<CatalogHandle, Catalog_Release> catalog;
     HandleGuard<PageTreeHandle, PageTree_Release> pages;
     HandleGuard<PageObjectHandle, PageObject_Release> page;
-    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
 
     ASSERT_EQ(Document_GetCatalog(document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Catalog_GetPages(catalog, pages.out()), VANILLAPDF_ERROR_SUCCESS);
@@ -107,6 +164,20 @@ static void ExpectLastPageStream(
 
     ASSERT_EQ(PageTree_GetPage(pages, page_count, page.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Opens the document in the memory stream and verifies that the stream
+// referenced from its last page decodes to the expected contents.
+static void ExpectLastPageStream(
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& io_stream,
+    const std::string& expected
+) {
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+
+    OpenDocument(io_stream, "verify", file, document);
+    GetLastPageDictionary(document, page_dictionary);
 
     HandleGuard<NameObjectHandle, NameObject_Release> stream_key;
     HandleGuard<ObjectHandle, Object_Release> stream_reference_object;
@@ -193,6 +264,48 @@ TEST(FileWriter, AppendDocumentCopiesStreamsThatWereNotRead) {
     ASSERT_EQ(Document_SaveFile(target_document, destination_file), VANILLAPDF_ERROR_SUCCESS);
 
     ExpectLastPageStream(destination_io_stream, appended_contents);
+}
+
+// Issue #714: an encrypted stream can be decrypted only with the key of its own
+// object number. A stream that was not read before the save kept its original
+// encrypted bytes under a new object number, so it could not be decrypted.
+static void ExpectRenumberedEncryptedStream(EncryptionAlgorithmType encryption_algorithm, integer_type encryption_key_length) {
+    const std::string contents = "BT /F1 12 Tf 72 712 Td (Encrypted stream that was never read) Tj ET";
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_io_stream;
+    SaveDocumentWithStream(contents, source_io_stream, encryption_algorithm, encryption_key_length);
+
+    // Reopen the encrypted document and do not touch the stream
+    HandleGuard<FileHandle, File_Release> source_file;
+    HandleGuard<DocumentHandle, Document_Release> source_document;
+    OpenDocument(source_io_stream, "source", source_file, source_document);
+
+    // The save removes the unreferenced placeholder and gives the stream its object number
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    HandleGuard<NameObjectHandle, NameObject_Release> placeholder_key;
+    boolean_type removed = VANILLAPDF_RV_FALSE;
+
+    GetLastPageDictionary(source_document, page_dictionary);
+    ASSERT_EQ(NameObject_CreateFromEncodedString(PLACEHOLDER_KEY, placeholder_key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Remove(page_dictionary, placeholder_key, &removed), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(removed, VANILLAPDF_RV_TRUE);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_io_stream;
+    HandleGuard<FileHandle, File_Release> destination_file;
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(destination_io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(destination_io_stream, "destination", destination_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(source_document, destination_file), VANILLAPDF_ERROR_SUCCESS);
+
+    ExpectLastPageStream(destination_io_stream, contents);
+}
+
+TEST(FileWriter, WritesRenumberedEncryptedStreamsThatWereNotRead_RC4) {
+    ExpectRenumberedEncryptedStream(EncryptionAlgorithmType_RC4, 128);
+}
+
+TEST(FileWriter, WritesRenumberedEncryptedStreamsThatWereNotRead_AES) {
+    ExpectRenumberedEncryptedStream(EncryptionAlgorithmType_AES, 128);
 }
 
 } // namespace file_writer
