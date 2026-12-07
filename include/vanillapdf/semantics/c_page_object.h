@@ -74,6 +74,11 @@ extern "C"
     * the value of this entry shall be an empty dictionary.
     * Omitting the entry entirely indicates that the resources
     * shall be inherited from an ancestor node in the page tree.
+    *
+    * When the page has no entry of its own, the getter returns the one
+    * inherited from the nearest ancestor node. An inherited dictionary
+    * is shared: a change made through it applies to every page that
+    * inherits it. The setter always writes the entry on the page itself.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION PageObject_GetResources(PageObjectHandle* handle, ResourceDictionaryHandle** result);
 
@@ -105,8 +110,10 @@ extern "C"
     * physical medium on which the page shall
     * be displayed or printed (see 14.11.2, "Page Boundaries").
     *
-    * Only the page's own entry is read. The entry is inheritable,
-    * but a value inherited from the page tree is not resolved.
+    * The entry is inheritable. When the page has no entry of its own,
+    * the getter returns the one inherited from the nearest ancestor node,
+    * as a copy: changing the returned rectangle does not change the page
+    * or its ancestors. Pass it to the setter to store it on this page.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION PageObject_GetMediaBox(PageObjectHandle* handle, RectangleHandle** result);
 
@@ -124,9 +131,12 @@ extern "C"
     * When the page is displayed or printed, its contents shall be clipped
     * to this rectangle (see 14.11.2, "Page Boundaries").
     *
-    * Only the page's own entry is read. The entry is inheritable,
-    * but a value inherited from the page tree is not resolved.
-    * When absent from the page and its ancestors, the media box applies.
+    * The entry is inheritable. When the page has no entry of its own,
+    * the getter returns the one inherited from the nearest ancestor node.
+    * When absent from the page and its ancestors, the getter returns
+    * the media box, which is the default. An inherited value and the default
+    * are returned as a copy: changing the returned rectangle does not change
+    * the page or its ancestors. Pass it to the setter to store it on this page.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION PageObject_GetCropBox(PageObjectHandle* handle, RectangleHandle** result);
 
@@ -192,14 +202,10 @@ extern "C"
     * a multiple of 90, but a file may contain a negative value, a value
     * of 360 or more, or a malformed one - interpreting it is left to the caller.
     *
-    * Only the page's own entry is read. The entry is inheritable,
-    * but a value inherited from the page tree is not resolved.
-    * When absent from the page and its ancestors, the page is not rotated.
-    *
-    * The default is not substituted. Because inheritance is not resolved,
-    * a missing entry does not mean that the page is not rotated.
-    *
-    * \return VANILLAPDF_ERROR_OBJECT_MISSING if the page has no /Rotate entry of its own, VANILLAPDF_ERROR_SUCCESS otherwise
+    * The entry is inheritable. When the page has no entry of its own,
+    * the getter returns the one inherited from the nearest ancestor node.
+    * When absent from the page and its ancestors, the getter returns 0,
+    * the default: the page is not rotated.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION PageObject_GetRotate(PageObjectHandle* handle, bigint_type* result);
 

@@ -5,6 +5,10 @@
 #include "semantics/objects/document.h"
 
 #include "syntax/objects/name_object.h"
+#include "syntax/objects/dictionary_object.h"
+#include "syntax/objects/indirect_reference_object.h"
+
+#include <map>
 
 namespace vanillapdf {
 namespace semantics {
@@ -12,6 +16,35 @@ namespace semantics {
 class SemanticUtils {
 public:
     static Version GetVersionFromName(const syntax::NameObjectPtr& name);
+
+    /**
+     * @brief Find the parent dictionary of a field or a page tree node.
+     *
+     * Each /Parent shall be an indirect reference (Table 30, Table 220).
+     * A direct dictionary in its place is a copy of the parent, not the parent
+     * itself, so it is not followed. The parents found so far are recorded in
+     * visited by their object number, so a /Parent chain that loops ends
+     * instead of running forever.
+     *
+     * Returns false when /Parent is absent, is not an indirect reference,
+     * or refers to a parent already in visited.
+     */
+    static bool TryGetParentDictionary(
+        const syntax::DictionaryObjectPtr& current,
+        std::map<syntax::IndirectReferenceId, bool>& visited,
+        syntax::DictionaryObjectPtr& result);
+
+    /**
+     * @brief Resolve an inheritable attribute.
+     *
+     * Searches the dictionary itself, then walks its /Parent chain with
+     * TryGetParentDictionary. Returns false when the key is present in none
+     * of them.
+     */
+    static bool FindInheritedEntry(
+        const syntax::DictionaryObjectPtr& dictionary,
+        const syntax::NameObject& key,
+        syntax::OutputObjectPtr& result);
     static bool HasMappedDocument(WeakReference<syntax::File> file);
 
     /**

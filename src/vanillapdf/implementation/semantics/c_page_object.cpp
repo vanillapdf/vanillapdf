@@ -333,13 +333,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION PageObject_GetRotate(PageObjectHand
 
     try
     {
-        types::big_int rotate = 0;
-        bool contains = obj->GetRotate(rotate);
-        if (!contains) {
-            return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
-        }
-
-        *result = rotate;
+        *result = obj->GetRotate();
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS
 }

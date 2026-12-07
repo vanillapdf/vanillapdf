@@ -24,6 +24,10 @@ public:
     void SetUpperRightX(types::real value) { m_urx->SetValue(value); }
     void SetUpperRightY(types::real value) { m_ury->SetValue(value); }
 
+    // Creates a new rectangle with the same coordinates.
+    // The copy shares no objects with this rectangle.
+    RectanglePtr Copy() const;
+
 private:
     syntax::RealObjectPtr m_llx;
     syntax::RealObjectPtr m_lly;
