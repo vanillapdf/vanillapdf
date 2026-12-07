@@ -19,7 +19,20 @@ namespace semantics {
         // flag that the caller passes. The reserved bits 7-8 and 13-32 stay 1.
         int32_t permission_value = -1;
 
-        permission_value &= ~UserAccessPermissionFlags::All;
+        // Every permission bit of ISO 32000 Table 22.
+        // It is not a public flag: a caller grants each action explicitly,
+        // and a later revision of the standard can define more bits.
+        const int32_t all_permissions =
+            UserAccessPermissionFlags::PrintDegraded |
+            UserAccessPermissionFlags::ModifyContents |
+            UserAccessPermissionFlags::CopyAndExtract |
+            UserAccessPermissionFlags::AddAnnotations |
+            UserAccessPermissionFlags::FillForms |
+            UserAccessPermissionFlags::ExtractText |
+            UserAccessPermissionFlags::AssembleDocument |
+            UserAccessPermissionFlags::PrintFaithful;
+
+        permission_value &= ~all_permissions;
 
         // ISO 32000 Table 22: bit positions 1 and 2 are reserved and shall be 0.
         // Leaving them set yields a /P value (e.g. -1) that we can still decrypt

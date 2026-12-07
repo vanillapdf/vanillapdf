@@ -92,14 +92,7 @@ extern "C"
         * When this bit is clear (and bit 3 is set), printing is limited to a low-level representation of the appearance,
         * possibly of degraded quality.
         */
-        UserAccessPermissionFlag_PrintFaithful = 2048,
-
-        /**
-        * rief All actions are allowed for the user.
-        *
-        * Combination of every flag above. Opposite of ef UserAccessPermissionFlag_None.
-        */
-        UserAccessPermissionFlag_All = 3900
+        UserAccessPermissionFlag_PrintFaithful = 2048
     } UserAccessPermissionFlags;
 
     /**

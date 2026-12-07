@@ -23,8 +23,7 @@ public:
         FillForms = 256,
         ExtractText = 512,
         AssembleDocument = 1024,
-        PrintFaithful = 2048,
-        All = 3900
+        PrintFaithful = 2048
     };
 
 public:

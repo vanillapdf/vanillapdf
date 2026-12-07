@@ -443,7 +443,12 @@ INSTANTIATE_TEST_SUITE_P(
         PermissionValueParam{"rc4_128_none", EncryptionAlgorithmType_RC4, 128, UserAccessPermissionFlag_None, -3904},
         PermissionValueParam{"rc4_128_print", EncryptionAlgorithmType_RC4, 128,
             static_cast<UserAccessPermissionFlags>(UserAccessPermissionFlag_PrintDegraded | UserAccessPermissionFlag_PrintFaithful), -1852},
-        PermissionValueParam{"rc4_128_all", EncryptionAlgorithmType_RC4, 128, UserAccessPermissionFlag_All, -4},
+        PermissionValueParam{"rc4_128_all", EncryptionAlgorithmType_RC4, 128,
+            static_cast<UserAccessPermissionFlags>(
+                UserAccessPermissionFlag_PrintDegraded | UserAccessPermissionFlag_ModifyContents |
+                UserAccessPermissionFlag_CopyAndExtract | UserAccessPermissionFlag_AddAnnotations |
+                UserAccessPermissionFlag_FillForms | UserAccessPermissionFlag_ExtractText |
+                UserAccessPermissionFlag_AssembleDocument | UserAccessPermissionFlag_PrintFaithful), -4},
         PermissionValueParam{"aes_128_none", EncryptionAlgorithmType_AES, 128, UserAccessPermissionFlag_None, -3904},
         PermissionValueParam{"aes_256_none", EncryptionAlgorithmType_AES, 256, UserAccessPermissionFlag_None, -3904},
         PermissionValueParam{"aes_256_copy", EncryptionAlgorithmType_AES, 256, UserAccessPermissionFlag_CopyAndExtract, -3888}
