@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>netstandard2.0</TargetFramework>
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
     <PackageId>vanillapdf</PackageId>
     <Version>@VANILLAPDF_VERSION@</Version>
     <Title>vanillapdf</Title>
@@ -27,9 +27,10 @@
     <PackageReference Include="vanillapdf.runtime.osx-arm64" Version="@VANILLAPDF_VERSION@" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Reference for writing interop code against this exact version; not a C/C++ build integration -->
     <None Include="../include/**/*.h" Pack="true" PackagePath="build/native/include" />
     <None Include="include/**/*.h" Pack="true" PackagePath="build/native/include" />
-    <None Include="_._" Pack="true" PackagePath="lib/netstandard2.0" />
+    <None Include="_._" Pack="true" PackagePath="lib/netstandard2.0;lib/net10.0" />
     <None Include="../LICENSE.txt" Pack="true" PackagePath="" />
     <None Include="../NOTICE.md" Pack="true" PackagePath="" />
     <None Include="vanillapdf.readme.md" Pack="true" PackagePath="README.md" />
