@@ -228,6 +228,24 @@ syntax::DictionaryObjectPtr AnnotationBase::CreateBaseDictionary(
     return dict;
 }
 
+syntax::DictionaryObjectPtr AnnotationBase::CreateDocumentDictionary(
+    DocumentPtr document, const syntax::NameObjectPtr& subtype) {
+    auto file = document->GetFile();
+
+    RectanglePtr rect;
+    auto dict = CreateBaseDictionary(subtype, rect);
+
+    syntax::XrefUsedEntryBasePtr new_entry = file->AllocateNewEntry();
+    new_entry->SetReference(dict);
+    new_entry->SetFile(file);
+    new_entry->SetInitialized();
+
+    dict->SetFile(file);
+    dict->SetInitialized();
+
+    return dict;
+}
+
 bool AnnotationBase::GetRect(OutputRectanglePtr& result) const {
     if (!_obj->Contains(constant::Name::Rect)) {
         return false;
@@ -520,6 +538,11 @@ void AnnotationBase::SetFlags(Flags flags) {
 
 // TextAnnotation Create methods
 
+TextAnnotationPtr TextAnnotation::Create(DocumentPtr document) {
+    auto dict = CreateDocumentDictionary(document, constant::Name::Text.Clone());
+    return make_deferred<TextAnnotation>(dict);
+}
+
 TextAnnotationPtr TextAnnotation::Create(RectanglePtr rect) {
     auto dict = CreateBaseDictionary(constant::Name::Text.Clone(), rect);
     return make_deferred<TextAnnotation>(dict);
@@ -532,6 +555,11 @@ TextAnnotationPtr TextAnnotation::Create(RectanglePtr rect, syntax::StringObject
 }
 
 // HighlightAnnotation methods
+
+HighlightAnnotationPtr HighlightAnnotation::Create(DocumentPtr document) {
+    auto dict = CreateDocumentDictionary(document, constant::Name::Highlight.Clone());
+    return make_deferred<HighlightAnnotation>(dict);
+}
 
 HighlightAnnotationPtr HighlightAnnotation::Create() {
     syntax::DictionaryObjectPtr dict;
@@ -561,6 +589,11 @@ void HighlightAnnotation::SetQuadPoints(syntax::MixedArrayObjectPtr quadPoints) 
 
 // FreeTextAnnotation methods
 
+FreeTextAnnotationPtr FreeTextAnnotation::Create(DocumentPtr document) {
+    auto dict = CreateDocumentDictionary(document, constant::Name::FreeText.Clone());
+    return make_deferred<FreeTextAnnotation>(dict);
+}
+
 FreeTextAnnotationPtr FreeTextAnnotation::Create(RectanglePtr rect,
     syntax::StringObjectPtr contents,
     syntax::StringObjectPtr defaultAppearance) {
@@ -584,6 +617,11 @@ void FreeTextAnnotation::SetDefaultAppearance(syntax::StringObjectPtr da) {
 }
 
 // UnderlineAnnotation methods
+
+UnderlineAnnotationPtr UnderlineAnnotation::Create(DocumentPtr document) {
+    auto dict = CreateDocumentDictionary(document, constant::Name::Underline.Clone());
+    return make_deferred<UnderlineAnnotation>(dict);
+}
 
 UnderlineAnnotationPtr UnderlineAnnotation::Create() {
     syntax::DictionaryObjectPtr dict;
@@ -659,6 +697,11 @@ void UnderlineAnnotation::SetCreationDate(DatePtr date) {
 
 // SquigglyAnnotation methods
 
+SquigglyAnnotationPtr SquigglyAnnotation::Create(DocumentPtr document) {
+    auto dict = CreateDocumentDictionary(document, constant::Name::Squiggly.Clone());
+    return make_deferred<SquigglyAnnotation>(dict);
+}
+
 SquigglyAnnotationPtr SquigglyAnnotation::Create() {
     syntax::DictionaryObjectPtr dict;
     dict->Insert(constant::Name::Type, constant::Name::Annot.Clone());
@@ -733,6 +776,11 @@ void SquigglyAnnotation::SetCreationDate(DatePtr date) {
 
 // StrikeOutAnnotation methods
 
+StrikeOutAnnotationPtr StrikeOutAnnotation::Create(DocumentPtr document) {
+    auto dict = CreateDocumentDictionary(document, constant::Name::StrikeOut.Clone());
+    return make_deferred<StrikeOutAnnotation>(dict);
+}
+
 StrikeOutAnnotationPtr StrikeOutAnnotation::Create() {
     syntax::DictionaryObjectPtr dict;
     dict->Insert(constant::Name::Type, constant::Name::Annot.Clone());
@@ -806,6 +854,11 @@ void StrikeOutAnnotation::SetCreationDate(DatePtr date) {
 }
 
 // InkAnnotation methods
+
+InkAnnotationPtr InkAnnotation::Create(DocumentPtr document) {
+    auto dict = CreateDocumentDictionary(document, constant::Name::Ink.Clone());
+    return make_deferred<InkAnnotation>(dict);
+}
 
 InkAnnotationPtr InkAnnotation::Create() {
     syntax::DictionaryObjectPtr dict;
@@ -882,19 +935,7 @@ void InkAnnotation::SetCreationDate(DatePtr date) {
 // WidgetAnnotation methods
 
 WidgetAnnotationPtr WidgetAnnotation::Create(DocumentPtr document) {
-    auto file = document->GetFile();
-
-    RectanglePtr rect;
-    auto dict = CreateBaseDictionary(constant::Name::Widget.Clone(), rect);
-
-    syntax::XrefUsedEntryBasePtr new_entry = file->AllocateNewEntry();
-    new_entry->SetReference(dict);
-    new_entry->SetFile(file);
-    new_entry->SetInitialized();
-
-    dict->SetFile(file);
-    dict->SetInitialized();
-
+    auto dict = CreateDocumentDictionary(document, constant::Name::Widget.Clone());
     return make_deferred<WidgetAnnotation>(dict);
 }
 

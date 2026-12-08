@@ -515,18 +515,33 @@ extern "C"
     */
 
     /**
+    * \brief Create a new text annotation registered within the document
+    *
+    * The annotation dictionary is allocated as an indirect object of the
+    * document, so that the page \c Annots array, a popup annotation and the
+    * replies to the annotation can refer to it.
+    *
+    * The new annotation carries an empty rectangle; set it with \ref Annotation_SetRect.
+    * The contents are set with \ref Annotation_SetContentsString.
+    * \param handle the document that owns the new annotation
+    * \param result a pointer to variable that will contain the new annotation upon success
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_CreateFromDocument(DocumentHandle* handle, TextAnnotationHandle** result);
+
+    /**
     * \brief Create a new text annotation with the specified rectangle
     * \param rect the bounding rectangle for the annotation
     * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref TextAnnotation_CreateFromDocument instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_Create(RectangleHandle* rect, TextAnnotationHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_Create(RectangleHandle* rect, TextAnnotationHandle** result);
 
     /**
     * \brief Create a new text annotation with the specified rectangle and contents
     * \param rect the bounding rectangle for the annotation
     * \param contents the text contents of the annotation
     * \param result a pointer to variable that will contain the new annotation upon success
-    * \deprecated Use \ref TextAnnotation_CreateWithContentsString instead
+    * \deprecated Use \ref TextAnnotation_CreateFromDocument instead
     */
     VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_CreateWithContents(RectangleHandle* rect, LiteralStringObjectHandle* contents, TextAnnotationHandle** result);
 
@@ -535,8 +550,9 @@ extern "C"
     * \param rect the bounding rectangle for the annotation
     * \param contents the text contents of the annotation, literal or hexadecimal
     * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref TextAnnotation_CreateFromDocument instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_CreateWithContentsString(RectangleHandle* rect, StringObjectHandle* contents, TextAnnotationHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_CreateWithContentsString(RectangleHandle* rect, StringObjectHandle* contents, TextAnnotationHandle** result);
 
     /**
     * \brief Get the annotation author (T entry, markup annotations)
@@ -593,17 +609,32 @@ extern "C"
     */
 
     /**
-    * \brief Create a new empty highlight annotation
+    * \brief Create a new highlight annotation registered within the document
+    *
+    * The annotation dictionary is allocated as an indirect object of the
+    * document, so that the page \c Annots array, a popup annotation and the
+    * replies to the annotation can refer to it.
+    *
+    * The new annotation carries an empty rectangle; set it with \ref Annotation_SetRect.
+    * \param handle the document that owns the new annotation
     * \param result a pointer to variable that will contain the new annotation upon success
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION HighlightAnnotation_Create(HighlightAnnotationHandle** result);
+    VANILLAPDF_API error_type CALLING_CONVENTION HighlightAnnotation_CreateFromDocument(DocumentHandle* handle, HighlightAnnotationHandle** result);
+
+    /**
+    * \brief Create a new empty highlight annotation
+    * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref HighlightAnnotation_CreateFromDocument instead
+    */
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION HighlightAnnotation_Create(HighlightAnnotationHandle** result);
 
     /**
     * \brief Create a new highlight annotation with the specified rectangle
     * \param rect the bounding rectangle for the annotation
     * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref HighlightAnnotation_CreateFromDocument instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION HighlightAnnotation_CreateFromRect(RectangleHandle* rect, HighlightAnnotationHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION HighlightAnnotation_CreateFromRect(RectangleHandle* rect, HighlightAnnotationHandle** result);
 
     /**
     * \brief Get the quad points array for text markup
@@ -674,12 +705,28 @@ extern "C"
     */
 
     /**
+    * \brief Create a new free text annotation registered within the document
+    *
+    * The annotation dictionary is allocated as an indirect object of the
+    * document, so that the page \c Annots array, a popup annotation and the
+    * replies to the annotation can refer to it.
+    *
+    * The new annotation carries an empty rectangle; set it with \ref Annotation_SetRect.
+    * A free text annotation requires a default appearance string (DA entry);
+    * set it with \ref FreeTextAnnotation_SetDefaultAppearanceString, and the
+    * contents with \ref Annotation_SetContentsString.
+    * \param handle the document that owns the new annotation
+    * \param result a pointer to variable that will contain the new annotation upon success
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_CreateFromDocument(DocumentHandle* handle, FreeTextAnnotationHandle** result);
+
+    /**
     * \brief Create a new free text annotation
     * \param rect the bounding rectangle for the annotation
     * \param contents the text contents of the annotation
     * \param defaultAppearance the default appearance string (font and size)
     * \param result a pointer to variable that will contain the new annotation upon success
-    * \deprecated Use \ref FreeTextAnnotation_CreateString instead
+    * \deprecated Use \ref FreeTextAnnotation_CreateFromDocument instead
     */
     VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_Create(RectangleHandle* rect, LiteralStringObjectHandle* contents, LiteralStringObjectHandle* defaultAppearance, FreeTextAnnotationHandle** result);
 
@@ -689,8 +736,9 @@ extern "C"
     * \param contents the text contents of the annotation, literal or hexadecimal
     * \param defaultAppearance the default appearance string (font and size), literal or hexadecimal
     * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref FreeTextAnnotation_CreateFromDocument instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_CreateString(RectangleHandle* rect, StringObjectHandle* contents, StringObjectHandle* defaultAppearance, FreeTextAnnotationHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION FreeTextAnnotation_CreateString(RectangleHandle* rect, StringObjectHandle* contents, StringObjectHandle* defaultAppearance, FreeTextAnnotationHandle** result);
 
     /**
     * \brief Get the default appearance string
@@ -790,17 +838,32 @@ extern "C"
     */
 
     /**
-    * \brief Create a new empty underline annotation
+    * \brief Create a new underline annotation registered within the document
+    *
+    * The annotation dictionary is allocated as an indirect object of the
+    * document, so that the page \c Annots array, a popup annotation and the
+    * replies to the annotation can refer to it.
+    *
+    * The new annotation carries an empty rectangle; set it with \ref Annotation_SetRect.
+    * \param handle the document that owns the new annotation
     * \param result a pointer to variable that will contain the new annotation upon success
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION UnderlineAnnotation_Create(UnderlineAnnotationHandle** result);
+    VANILLAPDF_API error_type CALLING_CONVENTION UnderlineAnnotation_CreateFromDocument(DocumentHandle* handle, UnderlineAnnotationHandle** result);
+
+    /**
+    * \brief Create a new empty underline annotation
+    * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref UnderlineAnnotation_CreateFromDocument instead
+    */
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION UnderlineAnnotation_Create(UnderlineAnnotationHandle** result);
 
     /**
     * \brief Create a new underline annotation with the specified rectangle
     * \param rect the bounding rectangle for the annotation
     * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref UnderlineAnnotation_CreateFromDocument instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION UnderlineAnnotation_CreateFromRect(RectangleHandle* rect, UnderlineAnnotationHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION UnderlineAnnotation_CreateFromRect(RectangleHandle* rect, UnderlineAnnotationHandle** result);
 
     /**
     * \brief Get the quad points array for text markup
@@ -880,17 +943,32 @@ extern "C"
     */
 
     /**
-    * \brief Create a new empty strikeout annotation
+    * \brief Create a new strikeout annotation registered within the document
+    *
+    * The annotation dictionary is allocated as an indirect object of the
+    * document, so that the page \c Annots array, a popup annotation and the
+    * replies to the annotation can refer to it.
+    *
+    * The new annotation carries an empty rectangle; set it with \ref Annotation_SetRect.
+    * \param handle the document that owns the new annotation
     * \param result a pointer to variable that will contain the new annotation upon success
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION StrikeOutAnnotation_Create(StrikeOutAnnotationHandle** result);
+    VANILLAPDF_API error_type CALLING_CONVENTION StrikeOutAnnotation_CreateFromDocument(DocumentHandle* handle, StrikeOutAnnotationHandle** result);
+
+    /**
+    * \brief Create a new empty strikeout annotation
+    * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref StrikeOutAnnotation_CreateFromDocument instead
+    */
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION StrikeOutAnnotation_Create(StrikeOutAnnotationHandle** result);
 
     /**
     * \brief Create a new strikeout annotation with the specified rectangle
     * \param rect the bounding rectangle for the annotation
     * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref StrikeOutAnnotation_CreateFromDocument instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION StrikeOutAnnotation_CreateFromRect(RectangleHandle* rect, StrikeOutAnnotationHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION StrikeOutAnnotation_CreateFromRect(RectangleHandle* rect, StrikeOutAnnotationHandle** result);
 
     /**
     * \brief Get the quad points array for text markup
@@ -970,17 +1048,32 @@ extern "C"
     */
 
     /**
-    * \brief Create a new empty squiggly annotation
+    * \brief Create a new squiggly annotation registered within the document
+    *
+    * The annotation dictionary is allocated as an indirect object of the
+    * document, so that the page \c Annots array, a popup annotation and the
+    * replies to the annotation can refer to it.
+    *
+    * The new annotation carries an empty rectangle; set it with \ref Annotation_SetRect.
+    * \param handle the document that owns the new annotation
     * \param result a pointer to variable that will contain the new annotation upon success
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION SquigglyAnnotation_Create(SquigglyAnnotationHandle** result);
+    VANILLAPDF_API error_type CALLING_CONVENTION SquigglyAnnotation_CreateFromDocument(DocumentHandle* handle, SquigglyAnnotationHandle** result);
+
+    /**
+    * \brief Create a new empty squiggly annotation
+    * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref SquigglyAnnotation_CreateFromDocument instead
+    */
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION SquigglyAnnotation_Create(SquigglyAnnotationHandle** result);
 
     /**
     * \brief Create a new squiggly annotation with the specified rectangle
     * \param rect the bounding rectangle for the annotation
     * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref SquigglyAnnotation_CreateFromDocument instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION SquigglyAnnotation_CreateFromRect(RectangleHandle* rect, SquigglyAnnotationHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION SquigglyAnnotation_CreateFromRect(RectangleHandle* rect, SquigglyAnnotationHandle** result);
 
     /**
     * \brief Get the quad points array for text markup
@@ -1061,17 +1154,32 @@ extern "C"
     */
 
     /**
-    * \brief Create a new empty ink annotation
+    * \brief Create a new ink annotation registered within the document
+    *
+    * The annotation dictionary is allocated as an indirect object of the
+    * document, so that the page \c Annots array, a popup annotation and the
+    * replies to the annotation can refer to it.
+    *
+    * The new annotation carries an empty rectangle; set it with \ref Annotation_SetRect.
+    * \param handle the document that owns the new annotation
     * \param result a pointer to variable that will contain the new annotation upon success
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION InkAnnotation_Create(InkAnnotationHandle** result);
+    VANILLAPDF_API error_type CALLING_CONVENTION InkAnnotation_CreateFromDocument(DocumentHandle* handle, InkAnnotationHandle** result);
+
+    /**
+    * \brief Create a new empty ink annotation
+    * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref InkAnnotation_CreateFromDocument instead
+    */
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION InkAnnotation_Create(InkAnnotationHandle** result);
 
     /**
     * \brief Create a new ink annotation with the specified rectangle
     * \param rect the bounding rectangle for the annotation
     * \param result a pointer to variable that will contain the new annotation upon success
+    * \deprecated Use \ref InkAnnotation_CreateFromDocument instead
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION InkAnnotation_CreateFromRect(RectangleHandle* rect, InkAnnotationHandle** result);
+    VANILLAPDF_DEPRECATED VANILLAPDF_API error_type CALLING_CONVENTION InkAnnotation_CreateFromRect(RectangleHandle* rect, InkAnnotationHandle** result);
 
     /**
     * \brief Get the ink list (array of stroked paths)

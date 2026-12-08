@@ -205,13 +205,17 @@ class DocumentDateTest : public ::testing::TestWithParam<DocumentDateCase> {};
 TEST_P(DocumentDateTest, RejectsInvalidDate) {
     const auto& param = GetParam();
 
-    HandleGuard<RectangleHandle, Rectangle_Release> rectangle;
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
     HandleGuard<TextAnnotationHandle, TextAnnotation_Release> text_annotation;
     HandleGuard<AnnotationHandle, Annotation_Release> annotation;
     HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> annotation_dictionary;
 
-    ASSERT_EQ(Rectangle_Create(rectangle.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(TextAnnotation_Create(rectangle, text_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(io_stream, "temp", file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(file, document.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(TextAnnotation_CreateFromDocument(document, text_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(TextAnnotation_ToBaseAnnotation(text_annotation, annotation.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Annotation_GetBaseObject(annotation, annotation_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
 
