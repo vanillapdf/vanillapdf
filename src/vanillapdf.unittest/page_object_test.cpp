@@ -343,7 +343,8 @@ static void SetAndExpectRectangle(PageObjectHandle* page, RectangleSetter setter
     EXPECT_EQ(getter(page, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
 }
 
-// Document_CreateFile produces a page with a media box only
+// Document_CreateFile produces a page without any geometry entries,
+// neither on the page nor on the root /Pages node
 TEST(PageObject, GeometryEntriesMissing) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
     HandleGuard<FileHandle, File_Release> file;
@@ -352,14 +353,19 @@ TEST(PageObject, GeometryEntriesMissing) {
     CreateMemoryDocumentWithPage(io_stream, file, document, page);
 
     RectangleHandle* rectangle = nullptr;
-    EXPECT_EQ(PageObject_GetCropBox(page, &rectangle), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(PageObject_GetMediaBox(page, &rectangle), VANILLAPDF_ERROR_OBJECT_MISSING);
     EXPECT_EQ(PageObject_GetBleedBox(page, &rectangle), VANILLAPDF_ERROR_OBJECT_MISSING);
     EXPECT_EQ(PageObject_GetTrimBox(page, &rectangle), VANILLAPDF_ERROR_OBJECT_MISSING);
     EXPECT_EQ(PageObject_GetArtBox(page, &rectangle), VANILLAPDF_ERROR_OBJECT_MISSING);
+
+    // The default crop box is the media box, which is missing as well
+    EXPECT_EQ(PageObject_GetCropBox(page, &rectangle), VANILLAPDF_ERROR_OBJECT_MISSING);
     EXPECT_EQ(rectangle, nullptr);
 
-    bigint_type rotate = 0;
-    EXPECT_EQ(PageObject_GetRotate(page, &rotate), VANILLAPDF_ERROR_OBJECT_MISSING);
+    // The rotation has a default (Table 30)
+    bigint_type rotate = 90;
+    EXPECT_EQ(PageObject_GetRotate(page, &rotate), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(rotate, 0);
 
     real_type user_unit = 0;
     EXPECT_EQ(PageObject_GetUserUnit(page, &user_unit), VANILLAPDF_ERROR_OBJECT_MISSING);
@@ -613,6 +619,312 @@ TEST(PageObject, GeometryPersistsAcrossSave) {
     real_type user_unit = 0;
     ASSERT_EQ(PageObject_GetUserUnit(reloaded_page, &user_unit), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_DOUBLE_EQ(user_unit, 3.0);
+}
+
+
+// Inheritable page attributes (Table 30)
+
+// Finds the /Pages node that is the parent of the page
+static void GetParentDictionary(PageObjectHandle* page, HandleGuard<DictionaryObjectHandle, DictionaryObject_Release>& parent) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    HandleGuard<ObjectHandle, Object_Release> parent_entry;
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> parent_reference;
+    HandleGuard<ObjectHandle, Object_Release> parent_object;
+
+    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Find(page_dictionary, NameConstant_Parent, parent_entry.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_FromObject(parent_entry, parent_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_GetReferencedObject(parent_reference, parent_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_FromObject(parent_object, parent.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Moves the page's own entry to its parent /Pages node, so that the page inherits it
+static void MoveEntryToParent(PageObjectHandle* page, string_type key_name) {
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> parent_dictionary;
+    HandleGuard<ObjectHandle, Object_Release> value;
+
+    ASSERT_EQ(NameObject_CreateFromDecodedString(key_name, key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    GetParentDictionary(page, parent_dictionary);
+
+    ASSERT_EQ(DictionaryObject_Find(page_dictionary, key, value.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(parent_dictionary, key, value, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    boolean_type removed = VANILLAPDF_RV_FALSE;
+    ASSERT_EQ(DictionaryObject_Remove(page_dictionary, key, &removed), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(removed, VANILLAPDF_RV_TRUE);
+}
+
+TEST(PageObject, InheritsMediaBox) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    CreateMemoryDocumentWithPage(io_stream, file, document, page);
+
+    auto media_box = CreateRectangle(10.5, 20.5, 300.0, 400.0);
+    ASSERT_EQ(PageObject_SetMediaBox(page, media_box), VANILLAPDF_ERROR_SUCCESS);
+    MoveEntryToParent(page, "MediaBox");
+
+    HandleGuard<RectangleHandle, Rectangle_Release> inherited;
+    ASSERT_EQ(PageObject_GetMediaBox(page, inherited.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectRectangle(inherited, 10.5, 20.5, 300.0, 400.0);
+
+    // The inherited box is a copy: changing it does not change the parent node
+    ASSERT_EQ(Rectangle_SetUpperRightXReal(inherited, 500.0), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<RectangleHandle, Rectangle_Release> inherited_again;
+    ASSERT_EQ(PageObject_GetMediaBox(page, inherited_again.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectRectangle(inherited_again, 10.5, 20.5, 300.0, 400.0);
+
+    // Passing the changed copy to the setter stores it on the page only
+    ASSERT_EQ(PageObject_SetMediaBox(page, inherited), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<RectangleHandle, Rectangle_Release> own;
+    ASSERT_EQ(PageObject_GetMediaBox(page, own.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectRectangle(own, 10.5, 20.5, 500.0, 400.0);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    boolean_type removed = VANILLAPDF_RV_FALSE;
+    ASSERT_EQ(DictionaryObject_Remove(page_dictionary, NameConstant_MediaBox, &removed), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(removed, VANILLAPDF_RV_TRUE);
+
+    HandleGuard<RectangleHandle, Rectangle_Release> parent_box;
+    ASSERT_EQ(PageObject_GetMediaBox(page, parent_box.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectRectangle(parent_box, 10.5, 20.5, 300.0, 400.0);
+}
+
+// A coordinate can be an indirect object. The copy of an inherited box
+// must not share it, or changing the copy changes the parent node.
+TEST(PageObject, InheritedMediaBoxCopiesIndirectCoordinates) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    CreateMemoryDocumentWithPage(io_stream, file, document, page);
+
+    // The upper right x coordinate is an indirect object
+    HandleGuard<RealObjectHandle, RealObject_Release> upper_right_x;
+    HandleGuard<ObjectHandle, Object_Release> upper_right_x_object;
+    ASSERT_EQ(RealObject_CreateFromData(595.0, 0, upper_right_x.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(RealObject_ToObject(upper_right_x, upper_right_x_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    RegisterIndirectObject(file, upper_right_x_object);
+
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> upper_right_x_reference;
+    HandleGuard<ObjectHandle, Object_Release> upper_right_x_reference_object;
+    ASSERT_EQ(IndirectReferenceObject_Create(upper_right_x_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(upper_right_x_reference, upper_right_x_object), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_ToObject(upper_right_x_reference, upper_right_x_reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> media_box;
+    ASSERT_EQ(ArrayObject_Create(media_box.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    for (double coordinate : { 0.0, 0.0 }) {
+        HandleGuard<RealObjectHandle, RealObject_Release> value;
+        HandleGuard<ObjectHandle, Object_Release> value_object;
+        ASSERT_EQ(RealObject_CreateFromData(coordinate, 0, value.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(RealObject_ToObject(value, value_object.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(ArrayObject_Append(media_box, value_object), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    ASSERT_EQ(ArrayObject_Append(media_box, upper_right_x_reference_object), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<RealObjectHandle, RealObject_Release> upper_right_y;
+    HandleGuard<ObjectHandle, Object_Release> upper_right_y_object;
+    ASSERT_EQ(RealObject_CreateFromData(842.0, 0, upper_right_y.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(RealObject_ToObject(upper_right_y, upper_right_y_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_Append(media_box, upper_right_y_object), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> media_box_object;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> parent_dictionary;
+    ASSERT_EQ(ArrayObject_ToObject(media_box, media_box_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    GetParentDictionary(page, parent_dictionary);
+    ASSERT_EQ(DictionaryObject_InsertConst(parent_dictionary, NameConstant_MediaBox, media_box_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<RectangleHandle, Rectangle_Release> inherited;
+    ASSERT_EQ(PageObject_GetMediaBox(page, inherited.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectRectangle(inherited, 0.0, 0.0, 595.0, 842.0);
+
+    ASSERT_EQ(Rectangle_SetUpperRightXReal(inherited, 100.0), VANILLAPDF_ERROR_SUCCESS);
+
+    real_type shared_value = 0;
+    ASSERT_EQ(RealObject_GetValue(upper_right_x, &shared_value), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_DOUBLE_EQ(shared_value, 595.0);
+}
+
+TEST(PageObject, InheritsCropBox) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    CreateMemoryDocumentWithPage(io_stream, file, document, page);
+
+    auto crop_box = CreateRectangle(1.0, 2.0, 3.0, 4.0);
+    ASSERT_EQ(PageObject_SetCropBox(page, crop_box), VANILLAPDF_ERROR_SUCCESS);
+    MoveEntryToParent(page, "CropBox");
+
+    HandleGuard<RectangleHandle, Rectangle_Release> inherited;
+    ASSERT_EQ(PageObject_GetCropBox(page, inherited.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectRectangle(inherited, 1.0, 2.0, 3.0, 4.0);
+
+    // The page's own entry takes precedence over the inherited one
+    auto own_crop_box = CreateRectangle(5.0, 6.0, 7.0, 8.0);
+    ASSERT_EQ(PageObject_SetCropBox(page, own_crop_box), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<RectangleHandle, Rectangle_Release> own;
+    ASSERT_EQ(PageObject_GetCropBox(page, own.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectRectangle(own, 5.0, 6.0, 7.0, 8.0);
+}
+
+// Without any /CropBox the crop box is the media box, returned as a copy
+TEST(PageObject, CropBoxDefaultsToMediaBox) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    CreateMemoryDocumentWithPage(io_stream, file, document, page);
+
+    auto media_box = CreateRectangle(10.5, 20.5, 300.0, 400.0);
+    ASSERT_EQ(PageObject_SetMediaBox(page, media_box), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<RectangleHandle, Rectangle_Release> crop_box;
+    ASSERT_EQ(PageObject_GetCropBox(page, crop_box.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectRectangle(crop_box, 10.5, 20.5, 300.0, 400.0);
+
+    ASSERT_EQ(Rectangle_SetUpperRightXReal(crop_box, 100.0), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<RectangleHandle, Rectangle_Release> found_media_box;
+    ASSERT_EQ(PageObject_GetMediaBox(page, found_media_box.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectRectangle(found_media_box, 10.5, 20.5, 300.0, 400.0);
+
+    // The default follows an inherited media box as well
+    MoveEntryToParent(page, "MediaBox");
+
+    HandleGuard<RectangleHandle, Rectangle_Release> inherited_crop_box;
+    ASSERT_EQ(PageObject_GetCropBox(page, inherited_crop_box.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectRectangle(inherited_crop_box, 10.5, 20.5, 300.0, 400.0);
+}
+
+TEST(PageObject, InheritsRotate) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    CreateMemoryDocumentWithPage(io_stream, file, document, page);
+
+    ASSERT_EQ(PageObject_SetRotate(page, 90), VANILLAPDF_ERROR_SUCCESS);
+    MoveEntryToParent(page, "Rotate");
+
+    bigint_type rotate = 0;
+    ASSERT_EQ(PageObject_GetRotate(page, &rotate), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(rotate, 90);
+
+    // The page's own entry takes precedence, even when it is the default
+    ASSERT_EQ(PageObject_SetRotate(page, 0), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_GetRotate(page, &rotate), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(rotate, 0);
+}
+
+// An inherited resource dictionary is shared with the parent node
+TEST(PageObject, InheritsResources) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    CreateMemoryDocumentWithPage(io_stream, file, document, page);
+
+    HandleGuard<ResourceDictionaryHandle, ResourceDictionary_Release> resources;
+    ASSERT_EQ(ResourceDictionary_Create(resources.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_SetResources(page, resources), VANILLAPDF_ERROR_SUCCESS);
+    MoveEntryToParent(page, "Resources");
+
+    HandleGuard<ResourceDictionaryHandle, ResourceDictionary_Release> inherited;
+    ASSERT_EQ(PageObject_GetResources(page, inherited.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> inherited_object;
+    ASSERT_EQ(ResourceDictionary_GetBaseObject(inherited, inherited_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> parent_dictionary;
+    HandleGuard<ObjectHandle, Object_Release> parent_resources;
+    GetParentDictionary(page, parent_dictionary);
+    ASSERT_EQ(DictionaryObject_Find(parent_dictionary, NameConstant_Resources, parent_resources.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(inherited_object.get(), parent_resources.get());
+}
+
+// A cyclic /Parent chain ends the search instead of looping
+TEST(PageObject, InheritanceStopsOnCyclicParent) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    CreateMemoryDocumentWithPage(io_stream, file, document, page);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> parent_dictionary;
+    GetParentDictionary(page, parent_dictionary);
+
+    // The root /Pages node gets a /Parent pointing to itself
+    HandleGuard<ObjectHandle, Object_Release> parent_object;
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> self_reference;
+    HandleGuard<ObjectHandle, Object_Release> self_reference_object;
+    ASSERT_EQ(DictionaryObject_ToObject(parent_dictionary, parent_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_Create(self_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(self_reference, parent_object), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_ToObject(self_reference, self_reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_InsertConst(parent_dictionary, NameConstant_Parent, self_reference_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    bigint_type rotate = 90;
+    ASSERT_EQ(PageObject_GetRotate(page, &rotate), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(rotate, 0);
+
+    ResourceDictionaryHandle* resources = nullptr;
+    EXPECT_EQ(PageObject_GetResources(page, &resources), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(resources, nullptr);
+}
+
+// Inheritance is resolved in a document read from a file as well
+TEST(PageObject, InheritancePersistsAcrossSave) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    CreateMemoryDocumentWithPage(io_stream, file, document, page);
+
+    auto media_box = CreateRectangle(0.0, 0.0, 595.276, 841.89);
+    ASSERT_EQ(PageObject_SetMediaBox(page, media_box), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_SetRotate(page, 180), VANILLAPDF_ERROR_SUCCESS);
+    MoveEntryToParent(page, "MediaBox");
+    MoveEntryToParent(page, "Rotate");
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_stream;
+    HandleGuard<FileHandle, File_Release> destination_file;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(destination_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(destination_stream, "temp_destination", destination_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(document, destination_file), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> reloaded_file;
+    HandleGuard<DocumentHandle, Document_Release> reloaded_document;
+    HandleGuard<CatalogHandle, Catalog_Release> reloaded_catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> reloaded_page_tree;
+    HandleGuard<PageObjectHandle, PageObject_Release> reloaded_page;
+    ASSERT_EQ(File_OpenStream(destination_stream, "temp_destination", reloaded_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(reloaded_file), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_OpenFile(reloaded_file, reloaded_document.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_GetCatalog(reloaded_document, reloaded_catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(reloaded_catalog, reloaded_page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageTree_GetPage(reloaded_page_tree, 1, reloaded_page.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<RectangleHandle, Rectangle_Release> reloaded_media_box;
+    ASSERT_EQ(PageObject_GetMediaBox(reloaded_page, reloaded_media_box.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectRectangle(reloaded_media_box, 0.0, 0.0, 595.276, 841.89);
+
+    bigint_type rotate = 0;
+    ASSERT_EQ(PageObject_GetRotate(reloaded_page, &rotate), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(rotate, 180);
 }
 
 } // namespace page_object

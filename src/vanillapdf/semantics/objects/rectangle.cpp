@@ -22,5 +22,19 @@ Rectangle::Rectangle(syntax::ArrayObjectPtr<syntax::RealObjectPtr> list) : HighL
     m_ury = list->GetValue(3);
 }
 
+RectanglePtr Rectangle::Copy() const {
+    auto lower_left_x = GetLowerLeftX();
+    auto lower_left_y = GetLowerLeftY();
+    auto upper_right_x = GetUpperRightX();
+    auto upper_right_y = GetUpperRightY();
+
+    RectanglePtr result;
+    result->SetLowerLeftX(lower_left_x);
+    result->SetLowerLeftY(lower_left_y);
+    result->SetUpperRightX(upper_right_x);
+    result->SetUpperRightY(upper_right_y);
+    return result;
+}
+
 } // semantics
 } // vanillapdf

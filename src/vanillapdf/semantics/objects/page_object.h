@@ -18,12 +18,18 @@ public:
     static PageObjectPtr Create(DocumentPtr document);
     static PageObjectPtr Create(syntax::DictionaryObjectPtr obj);
 
+    // Resolves the inheritable /Resources (Table 30). An inherited dictionary
+    // is shared with the ancestor /Pages node and the other pages that inherit it.
     bool GetResources(OutputResourceDictionaryPtr& result) const;
     void SetResources(ResourceDictionaryPtr resources);
 
-    // Page boundaries (14.11.2). The getters read only the page's own entry:
-    // /MediaBox, /CropBox and /Rotate are inheritable (Table 30), but a value
-    // inherited from the page tree is not resolved (#511).
+    // Page boundaries (14.11.2). /MediaBox and /CropBox are inheritable
+    // (Table 30): the getters walk the /Parent chain when the page has no
+    // entry of its own. An inherited box is returned as a detached copy, so
+    // changing it does not change the other pages. Pass it to the setter to
+    // store it on this page. Without any /CropBox, the crop box is a copy of
+    // the media box. The other boxes are not inheritable and are read only
+    // from the page's own entry.
     bool GetMediaBox(OutputRectanglePtr& result) const;
     void SetMediaBox(RectanglePtr);
 
@@ -40,10 +46,12 @@ public:
     void SetArtBox(RectanglePtr value);
 
     // Clockwise rotation in degrees applied when the page is displayed
-    // or printed. The getter returns the stored value unmodified, which in
-    // a file may be negative, 360 or more, or malformed. The setter stores
-    // the value as given and rejects one that is not a multiple of 90.
-    bool GetRotate(types::big_int& result) const;
+    // or printed. /Rotate is inheritable (Table 30): the getter walks the
+    // /Parent chain and returns 0, the default, when no entry is found.
+    // It returns the stored value unmodified, which in a file may be
+    // negative, 360 or more, or malformed. The setter stores the value
+    // as given and rejects one that is not a multiple of 90.
+    types::big_int GetRotate() const;
     void SetRotate(types::big_int value);
 
     // Size of a default user space unit in multiples of 1/72 inch;
@@ -65,14 +73,11 @@ public:
 
 private:
     bool GetRectangle(const syntax::NameObject& name, OutputRectanglePtr& result) const;
+    bool GetInheritableRectangle(const syntax::NameObject& name, OutputRectanglePtr& result) const;
+    static RectanglePtr CreateDetachedRectangle(const syntax::ObjectPtr& entry);
     void SetRectangle(const syntax::NameObject& name, RectanglePtr value);
 
     mutable OutputPageContentsPtr m_contents;
-};
-
-class PageObjectExtensions {
-public:
-    static bool GetInheritableResources(const PageObject& obj, OutputResourceDictionaryPtr& result);
 };
 
 } // semantics

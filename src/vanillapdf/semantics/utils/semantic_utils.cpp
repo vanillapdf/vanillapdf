@@ -1,6 +1,7 @@
 #include "precompiled.h"
 
 #include "syntax/exceptions/syntax_exceptions.h"
+#include "syntax/utils/name_constants.h"
 
 #include "semantics/utils/semantic_utils.h"
 
@@ -10,6 +11,60 @@
 
 namespace vanillapdf {
 namespace semantics {
+
+bool SemanticUtils::TryGetParentDictionary(
+    const syntax::DictionaryObjectPtr& current,
+    std::map<syntax::IndirectReferenceId, bool>& visited,
+    syntax::DictionaryObjectPtr& result) {
+
+    if (!current->Contains(constant::Name::Parent)) {
+        return false;
+    }
+
+    auto parent_obj = current->Find(constant::Name::Parent);
+    if (!syntax::ObjectUtils::IsType<syntax::IndirectReferenceObjectPtr>(parent_obj)) {
+        spdlog::warn("/Parent is not an indirect reference while walking the /Parent chain");
+        return false;
+    }
+
+    auto parent_reference = syntax::ObjectUtils::ConvertTo<syntax::IndirectReferenceObjectPtr>(parent_obj);
+
+    auto object_number = parent_reference->GetReferencedObjectNumber();
+    auto generation_number = parent_reference->GetReferencedGenerationNumber();
+    syntax::IndirectReferenceId parent_id(object_number, generation_number);
+
+    auto found = visited.find(parent_id);
+    if (found != visited.end() && found->second) {
+        spdlog::warn("Cyclic /Parent chain, stopping the walk");
+        return false;
+    }
+
+    visited[parent_id] = true;
+
+    result = parent_reference->GetReferencedObjectAs<syntax::DictionaryObjectPtr>();
+    return true;
+}
+
+bool SemanticUtils::FindInheritedEntry(
+    const syntax::DictionaryObjectPtr& dictionary,
+    const syntax::NameObject& key,
+    syntax::OutputObjectPtr& result) {
+
+    std::map<syntax::IndirectReferenceId, bool> visited;
+
+    syntax::DictionaryObjectPtr current = dictionary;
+
+    for (;;) {
+        if (current->Contains(key)) {
+            result = current->Find(key);
+            return true;
+        }
+
+        if (!TryGetParentDictionary(current, visited, current)) {
+            return false;
+        }
+    }
+}
 
 Version SemanticUtils::GetVersionFromName(const syntax::NameObjectPtr& name) {
     auto ver_str = name->GetValue()->ToString();
