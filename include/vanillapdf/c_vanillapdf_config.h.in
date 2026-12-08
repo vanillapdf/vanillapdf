@@ -23,7 +23,7 @@
 *
 * The version is known at compile time, so a consumer can guard an API
 * added in a later release with
-* <tt>\#if VANILLAPDF_VERSION_NUMBER >= 0x020400</tt>.
+* <tt>\#if VANILLAPDF_VERSION_NUMBER >= VANILLAPDF_VERSION_ENCODE(2, 4, 0)</tt>.
 * Compare it with \ref LibraryInfo_GetVersionMajor and the other runtime
 * getters to detect headers that do not match the loaded library.
 * The build number is not part of the header,
@@ -44,12 +44,26 @@
 #define VANILLAPDF_VERSION_PATCH @VANILLAPDF_VERSION_PATCH@
 
 /**
-* \def VANILLAPDF_VERSION_NUMBER
-* \brief The version as a single number, <tt>0xMMmmpp</tt>, for comparisons in the preprocessor.
+* \def VANILLAPDF_VERSION_ENCODE
+* \brief Combines a version into a single number that compares in the same order as the versions.
 *
-* For example, version 2.4.0 is <tt>0x020400</tt>.
+* The number is <tt>major * 1000000 + minor * 1000 + patch</tt>,
+* so the minor and patch versions can be up to 999.
+* For example, version 2.4.0 is <tt>2004000</tt>.
+* Compare \ref VANILLAPDF_VERSION_NUMBER with this macro
+* instead of writing the number by hand.
 */
-#define VANILLAPDF_VERSION_NUMBER ((VANILLAPDF_VERSION_MAJOR << 16) | (VANILLAPDF_VERSION_MINOR << 8) | VANILLAPDF_VERSION_PATCH)
+#define VANILLAPDF_VERSION_ENCODE(major, minor, patch) ((major) * 1000000 + (minor) * 1000 + (patch))
+
+/**
+* \def VANILLAPDF_VERSION_NUMBER
+* \brief The version of these headers as a single number, for comparisons in the preprocessor.
+*
+* It is encoded by \ref VANILLAPDF_VERSION_ENCODE.
+* A pre-release suffix such as <tt>alpha.1</tt> or <tt>rc.1</tt> is not part of the number,
+* so a pre-release has the same number as the final release.
+*/
+#define VANILLAPDF_VERSION_NUMBER VANILLAPDF_VERSION_ENCODE(VANILLAPDF_VERSION_MAJOR, VANILLAPDF_VERSION_MINOR, VANILLAPDF_VERSION_PATCH)
 
 /**
 * \def VANILLAPDF_FEATURE_ENCRYPTION

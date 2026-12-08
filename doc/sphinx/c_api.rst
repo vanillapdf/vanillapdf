@@ -407,13 +407,15 @@ The version of the headers is also known at compile time. The generated
 ``vanillapdf/c_vanillapdf_config.h``, included by every public header, defines
 ``VANILLAPDF_VERSION_MAJOR``, ``VANILLAPDF_VERSION_MINOR``,
 ``VANILLAPDF_VERSION_PATCH`` and ``VANILLAPDF_VERSION_NUMBER``, which combines
-them as ``0xMMmmpp``. Use it to support several releases from one codebase, and
-compare it with the runtime getters above to detect headers that do not match
-the loaded library:
+them as ``major * 1000000 + minor * 1000 + patch``. Compare the number with
+``VANILLAPDF_VERSION_ENCODE(major, minor, patch)`` instead of writing it by
+hand. Use it to support several releases from one codebase, and compare the
+separate versions with the runtime getters above to detect headers that do not
+match the loaded library:
 
 .. code-block:: c
 
-   #if VANILLAPDF_VERSION_NUMBER >= 0x020400
+   #if VANILLAPDF_VERSION_NUMBER >= VANILLAPDF_VERSION_ENCODE(2, 4, 0)
        /* Code that uses an API added in 2.4.0 */
    #endif
 
@@ -423,7 +425,9 @@ the loaded library:
        /* The headers do not belong to the loaded library */
    }
 
-The build number is available only at runtime.
+The build number is available only at runtime. A pre-release suffix such as
+``alpha.1`` or ``rc.1`` is not part of the number, so a pre-release has the
+same number as the final release.
 
 Debugging
 ---------
