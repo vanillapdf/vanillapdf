@@ -8,6 +8,7 @@
 #include "syntax/exceptions/syntax_exceptions.h"
 
 #include "utils/streams/stream_utils.h"
+#include "utils/streams/input_position_guard.h"
 
 namespace vanillapdf {
 namespace syntax {
@@ -165,25 +166,24 @@ BufferPtr StreamObject::LoadBody(types::stream_offset offset) const {
 
     input->ExclusiveInputLock();
 
+    SCOPE_GUARD_CAPTURE_REFERENCES(input->ExclusiveInputUnlock());
+
     // Remember the position before moving to the stream data, and restore it afterwards.
     // LoadBody can run inside another parse operation on the same thread:
     //   parse stream A -> resolve /Length of A -> load object stream -> LoadBody(object stream)
     // The parser of stream A continues from the restored position.
     //
     // See also: https://github.com/vanillapdf/vanillapdf/issues/698
-    auto pos = input->GetInputPosition();
-
-    auto cleanup_lambda = [&input, pos]() {
-        input->SetInputPosition(pos);
-        input->ExclusiveInputUnlock();
-    };
-
-    SCOPE_GUARD(cleanup_lambda);
+    InputPositionGuard position_guard(input);
 
     input->SetInputPosition(offset);
 
     auto size = _header->FindAs<IntegerObjectPtr>(constant::Name::Length);
-    return input->Read(size->SafeConvert<types::size_type>());
+    auto size_converted = size->SafeConvert<types::size_type>();
+    auto body = input->Read(size_converted);
+
+    position_guard.Restore();
+    return body;
 }
 
 BufferPtr StreamObject::GetBodyRaw() const {

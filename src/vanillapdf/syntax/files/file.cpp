@@ -18,6 +18,7 @@
 #include "utils/streams/output_stream.h"
 #include "utils/streams/input_output_stream.h"
 #include "utils/streams/stream_utils.h"
+#include "utils/streams/input_position_guard.h"
 
 #include "utils/misc_utils.h"
 
@@ -1282,17 +1283,15 @@ BufferPtr File::GetByteRange(types::stream_size begin, types::size_type length) 
     // the digest comparison; for object parsing it produces "Could not parse object at offset".
     _input->ExclusiveInputLock();
 
-    auto rewind_pos = _input->GetInputPosition();
+    SCOPE_GUARD_CAPTURE_REFERENCES(_input->ExclusiveInputUnlock());
 
-    auto cleanup_lambda = [this, rewind_pos]() {
-        _input->SetInputPosition(rewind_pos);
-        _input->ExclusiveInputUnlock();
-    };
-
-    SCOPE_GUARD(cleanup_lambda);
+    InputPositionGuard position_guard(_input);
 
     _input->SetInputPosition(begin);
-    return _input->Read(length);
+    auto result = _input->Read(length);
+
+    position_guard.Restore();
+    return result;
 }
 
 IInputStreamPtr File::GetByteRangeStream(types::stream_size begin, types::size_type length) {
@@ -1304,18 +1303,15 @@ IInputStreamPtr File::GetByteRangeStream(types::stream_size begin, types::size_t
     // See GetByteRange - the shared cursor seek and read must be atomic under the lock.
     _input->ExclusiveInputLock();
 
-    auto rewind_pos = _input->GetInputPosition();
+    SCOPE_GUARD_CAPTURE_REFERENCES(_input->ExclusiveInputUnlock());
 
-    auto cleanup_lambda = [this, rewind_pos]() {
-        _input->SetInputPosition(rewind_pos);
-        _input->ExclusiveInputUnlock();
-    };
-
-    SCOPE_GUARD(cleanup_lambda);
+    InputPositionGuard position_guard(_input);
 
     // Avoid huge allocation and use filtering stream buffer
     _input->SetInputPosition(begin);
     auto buffer = _input->Read(length);
+
+    position_guard.Restore();
     return buffer->ToInputStream();
 }
 
