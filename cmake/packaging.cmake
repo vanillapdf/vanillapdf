@@ -19,7 +19,7 @@ set(CPACK_PACKAGE_DESCRIPTION			"Cross-platform toolkit for creating and modifyi
 # CPack computes CPACK_PACKAGE_VERSION internally as MAJOR.MINOR.PATCH,
 # which excludes the build suffix. Override it so pre-release package
 # versions match the dependency declarations.
-# Separator per format: '-' for semver (ZIP, WiX, DMG), '~' for DEB/RPM.
+# Separator per format: '-' for semver (ZIP, TGZ), '~' for DEB/RPM.
 set(PACKAGE_VERSION_NAME "${CPACK_PACKAGE_VERSION_MAJOR}.${CPACK_PACKAGE_VERSION_MINOR}.${CPACK_PACKAGE_VERSION_PATCH}")
 if(VANILLAPDF_VERSION_BUILD_SUFFIX)
     set(PACKAGE_VERSION_NAME "${PACKAGE_VERSION_NAME}-${VANILLAPDF_VERSION_BUILD_SUFFIX}")
@@ -170,15 +170,8 @@ if(WIN32)
     set(CPACK_GENERATOR		"ZIP")
 
 elseif(APPLE)
-    # The DMG is requested explicitly where it is wanted
-    # (cpack -G DragNDrop, build-brew-package.yml): building it mounts a
-    # disk image, which fails intermittently on CI runners
     set(CPACK_GENERATOR		"TGZ")
     set(CPACK_SYSTEM_NAME	"OSX")
-
-    # Use retry script for hdiutil to work around XProtect race conditions
-    # See: https://github.com/HEXRD/hexrdgui/pull/1768
-    set(CPACK_COMMAND_HDIUTIL "${CMAKE_CURRENT_SOURCE_DIR}/scripts/hdiutil_retry.sh")
 
 elseif(UNIX)
     set(CPACK_GENERATOR		"TGZ")

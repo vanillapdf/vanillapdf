@@ -1,0 +1,72 @@
+name: Verify Homebrew build
+
+# Builds the library with the dependencies and options of the Homebrew formula
+# (homebrew/vanillapdf.rb.in) and runs the full test suite against them.
+# The formula itself runs only a smoke test, so this is the check that
+# the Homebrew build works.
+
+on:
+  workflow_call:
+
+  workflow_dispatch:
+
+  push:
+    branches: [ "main", "release/*" ]
+    paths:
+      - '.github/workflows/verify-homebrew-build.yml'
+      - 'homebrew/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+
+  pull_request:
+    branches: [ "main", "release/*" ]
+    paths:
+      - '.github/workflows/verify-homebrew-build.yml'
+      - 'homebrew/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+
+  schedule:
+    - cron: '0 2 * * 1'  # Every Monday at 2 AM UTC, together with the nightly full scan
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and test with Homebrew dependencies
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      # The runtime dependencies of the formula, plus the build and test tools
+      - name: Install dependencies
+        run: |
+          brew update
+          brew install ninja fmt jpeg-turbo mimalloc openjpeg openssl@4 spdlog googletest
+
+      # The options of the formula, plus the tests. The formula does not ship
+      # vanillapdf.tools (the command line tool is a separate project), but the
+      # presets enable it, so it is switched off.
+      - name: Configure
+        run: |
+          cmake --preset macos-arm64 -DCMAKE_BUILD_TYPE=Release \
+            -DVANILLAPDF_INTERNAL_VCPKG=OFF \
+            -DVANILLAPDF_EXTERNAL_OPENSSL=ON \
+            -DVANILLAPDF_EXTERNAL_JPEG=ON \
+            -DVANILLAPDF_EXTERNAL_OPENJPEG=ON \
+            -DVANILLAPDF_EXTERNAL_ZLIB=ON \
+            -DVANILLAPDF_EXTERNAL_SPDLOG=ON \
+            -DVANILLAPDF_EXTERNAL_FMT=ON \
+            -DVANILLAPDF_ENABLE_MIMALLOC=ON \
+            -DVANILLAPDF_EXTERNAL_MIMALLOC=ON \
+            -DVANILLAPDF_ENABLE_TESTS=ON \
+            -DVANILLAPDF_EXTERNAL_GTEST=ON \
+            -DVANILLAPDF_ENABLE_TOOLS=OFF
+
+      - name: Build
+        run: cmake --build --preset macos-arm64
+
+      - name: Test
+        run: ctest --preset macos-arm64

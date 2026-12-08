@@ -132,12 +132,6 @@ jobs:
           name: vanillapdf-rpm
           path: ./packages/rpm
 
-      - name: Download DMG package
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: vanillapdf-dmg
-          path: ./packages/dmg
-
       # One ZIP or .tar.gz per platform, built by the NuGet jobs
       - name: Download binary archives
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -150,7 +144,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for file in ./packages/deb/*.deb ./packages/rpm/*.rpm ./packages/dmg/*.dmg ./packages/archive/*.zip ./packages/archive/*.tar.gz; do
+          for file in ./packages/deb/*.deb ./packages/rpm/*.rpm ./packages/archive/*.zip ./packages/archive/*.tar.gz; do
             if [ -f "$file" ]; then
               echo "Uploading: $file"
               gh release upload ${{ inputs.tag }} "$file"
@@ -164,7 +158,6 @@ jobs:
           subject-path: |
             ./packages/deb/*.deb
             ./packages/rpm/*.rpm
-            ./packages/dmg/*.dmg
             ./packages/archive/*.zip
             ./packages/archive/*.tar.gz
 

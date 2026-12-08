@@ -435,7 +435,7 @@ The build uses CMake with platform-specific presets defined in
 ``cmake/presets/``. CPack generates the installable packages:
 
 - Debian ``.deb`` and RPM ``.rpm`` packages on Linux
-- ``.tar.gz`` archives on Linux and macOS, and a ``.dmg`` disk image on macOS
+- ``.tar.gz`` archives on Linux and macOS
 - ``.zip`` archives on Windows
 
 NuGet packages are built with ``dotnet pack`` from ``nuget/``, and the
