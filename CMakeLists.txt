@@ -51,7 +51,7 @@ option(VANILLAPDF_ENABLE_CRTDBG "Track allocations through the debug heap of the
 
 # Testing only, never for a release. Compiles in fault points in the allocation of
 # reference counted objects and in the stream operations, and the FaultInjection_*
-# C interface in src/vanillapdf/testing, which a test uses to make them fail or
+# C interface in src/vanillapdf/testing/include, which a test uses to make them fail or
 # delay. Without the option, neither the points nor the interface exist. A build
 # with the option cannot be installed or packaged.
 option(VANILLAPDF_ENABLE_FAULT_INJECTION "Compile in the fault points of the FaultInjection API, for testing only" OFF)

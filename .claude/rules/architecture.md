@@ -2,7 +2,7 @@
 
 ## Core Structure
 
-- **src/vanillapdf/** - Main library (C++17): `syntax/`, `semantics/`, `contents/`, `utils/`, `implementation/` (C bridge), `testing/` (fault injection, testing only: compiled only with `VANILLAPDF_ENABLE_FAULT_INJECTION`, never installed, packaged or documented; its C interface `testing/c_fault_injection.h` is tagged TESTING ONLY, UNSTABLE and stays out of `include/`, because the NuGet package globs `include/**/*.h`)
+- **src/vanillapdf/** - Main library (C++17): `syntax/`, `semantics/`, `contents/`, `utils/`, `implementation/` (C bridge), `testing/` (fault injection, testing only: compiled only with `VANILLAPDF_ENABLE_FAULT_INJECTION`, never installed, packaged or documented; its C interface `testing/include/vanillapdf/testing/c_fault_injection.h` is tagged TESTING ONLY, UNSTABLE and stays out of the root `include/`, because the NuGet package and the docs take everything under `include/`. The test project adds only `testing/include` to its include path, never `src/` or `src/vanillapdf`, so it cannot reach the internal headers; `src/vanillapdf` also holds an empty `unistd.h` placeholder that would shadow the system header)
 - **src/vanillapdf.tools/** - CLI validation utility (C++, CLI11; handles wrapped in `HandleGuard` RAII)
 - **src/vanillapdf.test/** - Integration tests (C, one test per PDF)
 - **src/vanillapdf.unittest/** - Unit tests (GoogleTest, C++)

@@ -2,8 +2,8 @@
 #include "handle_guard.h"
 
 // TESTING ONLY. This file is built only with VANILLAPDF_ENABLE_FAULT_INJECTION,
-// the interface lives in src/vanillapdf/testing and is never installed
-#include "c_fault_injection.h"
+// the interface lives in src/vanillapdf/testing/include and is never installed
+#include "vanillapdf/testing/c_fault_injection.h"
 
 #include <algorithm>
 #include <cstdlib>

@@ -1,11 +1,12 @@
 #include "precompiled.h"
 
 // TESTING ONLY, compiled only in builds with VANILLAPDF_ENABLE_FAULT_INJECTION.
-// The C interface of the fault injection, see testing/c_fault_injection.h
+// The C interface of the fault injection, see
+// testing/include/vanillapdf/testing/c_fault_injection.h
 
 #include "testing/fault_injection.h"
 
-#include "testing/c_fault_injection.h"
+#include "vanillapdf/testing/c_fault_injection.h"
 #include "implementation/c_helper.h"
 
 using namespace vanillapdf;

@@ -379,7 +379,7 @@ set(VANILLAPDF_TESTING_HEADERS
 )
 
 set(VANILLAPDF_TESTING_SOURCES
-    testing/c_fault_injection.h
+    testing/include/vanillapdf/testing/c_fault_injection.h
     testing/c_fault_injection.cpp
     testing/fault_injection.cpp
 )
@@ -863,6 +863,9 @@ if (VANILLAPDF_ENABLE_FAULT_INJECTION)
     target_sources(vanillapdf PRIVATE ${VANILLAPDF_TESTING_SOURCES})
     source_group("Source Files\\testing" FILES ${VANILLAPDF_TESTING_SOURCES})
 
+    # The C interface has its own include folder, so that a test can include it
+    # without reaching any other header of the library
+    target_include_directories(vanillapdf PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/testing/include")
     target_compile_definitions(vanillapdf PRIVATE VANILLAPDF_HAVE_FAULT_INJECTION)
 
     install(CODE "message(FATAL_ERROR \"A build with VANILLAPDF_ENABLE_FAULT_INJECTION is for testing only and cannot be installed or packaged\")")

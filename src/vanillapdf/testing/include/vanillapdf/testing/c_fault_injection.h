@@ -10,7 +10,8 @@
 *     which define VANILLAPDF_HAVE_FAULT_INJECTION. Other builds do not contain
 *     these functions at all.
 *   - It is never installed, packaged or documented. It lives in the source tree
-*     next to the library, in the testing folder, on purpose.
+*     next to the library, in the testing folder, on purpose, and not in the
+*     include folder of the public API.
 *   - It can change or disappear in any release, without notice.
 *
 * The configuration is global for the process. Never use this in production.

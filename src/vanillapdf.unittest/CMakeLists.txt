@@ -152,7 +152,9 @@ endif()
 target_link_libraries(vanillapdf.unittest PRIVATE ${VANILLAPDF_UNITTEST_LIBS})
 
 # Testing only. The fault injection tests use the C interface in
-# src/vanillapdf/testing, which exists only in builds with the option
+# src/vanillapdf/testing/include, which exists only in builds with the option.
+# That folder holds the C interface only, so the tests cannot reach any other
+# header of the library
 if(VANILLAPDF_ENABLE_FAULT_INJECTION)
     set(VANILLAPDF_UNITTEST_TESTING_SOURCES
         testing/fault_injection_test.cpp
@@ -161,7 +163,7 @@ if(VANILLAPDF_ENABLE_FAULT_INJECTION)
     target_sources(vanillapdf.unittest PRIVATE ${VANILLAPDF_UNITTEST_TESTING_SOURCES})
     source_group("Source Files\\testing" FILES ${VANILLAPDF_UNITTEST_TESTING_SOURCES})
 
-    target_include_directories(vanillapdf.unittest PRIVATE "${VANILLAPDF_SOLUTION_SOURCE_DIR}/src/vanillapdf/testing")
+    target_include_directories(vanillapdf.unittest PRIVATE "${VANILLAPDF_SOLUTION_SOURCE_DIR}/src/vanillapdf/testing/include")
     target_compile_definitions(vanillapdf.unittest PRIVATE VANILLAPDF_HAVE_FAULT_INJECTION)
 endif()
 
