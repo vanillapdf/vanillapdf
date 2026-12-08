@@ -193,7 +193,9 @@ ObjectPtr ParserBase::ReadDictionaryStream() {
             }
 
             auto end_obj_token = PeekTokenTypeSkip();
-            assert(end_obj_token == Token::Type::INDIRECT_OBJECT_END); UNUSED(end_obj_token);
+            if (end_obj_token != Token::Type::INDIRECT_OBJECT_END) {
+                spdlog::warn("The endstream at offset {} is not followed by endobj", offset);
+            }
 
             // If and only if the endstream is at the start of the line
             // try to search for the EOL on the previous line
@@ -204,7 +206,6 @@ ObjectPtr ParserBase::ReadDictionaryStream() {
                 if (new_line1 == '\r') {
                     offset -= 1;
 
-                    assert(new_line2 == '\n');
                     if (new_line2 == '\n') {
                         offset -= 1;
                     }
@@ -570,7 +571,9 @@ XrefStreamPtr Parser::ParseXrefStream(
     }
 
     auto index_size = index->GetSize();
-    assert(index_size % 2 == 0);
+    if (index_size % 2 != 0) {
+        LOG_ERROR_AND_THROW(ParseException, "Xref stream /Index shall contain pairs of integers, but contains {} integers", index_size);
+    }
 
     auto body = stream->GetBody();
 
