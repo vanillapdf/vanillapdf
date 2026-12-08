@@ -62,7 +62,12 @@ set(CPACK_PACKAGE_CHECKSUM				SHA256)
 
 # Component-based packaging (used by DEB and RPM generators)
 # Licenses and Documentation were part of Runtime; they are packaged with it
-# through the component groups below. Symbols is omitted, it is MSVC-only.
+# through the component groups below. Symbols (the PDB) exists only in MSVC
+# builds, so the DEB and RPM packages never have it. The ZIP and .tar.gz
+# archives are not component-based: they install every component, so the
+# Windows ZIP has the PDB next to the DLL.
+#
+# See also: https://github.com/vanillapdf/vanillapdf/issues/703
 set(CPACK_COMPONENTS_ALL Runtime Development Licenses Documentation)
 set(CPACK_COMPONENT_RUNTIME_DISPLAY_NAME "Vanilla.PDF Runtime")
 set(CPACK_COMPONENT_RUNTIME_DESCRIPTION "Shared library")
