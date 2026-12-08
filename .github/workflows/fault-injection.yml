@@ -2,7 +2,8 @@ name: Fault injection
 
 # Builds the library with VANILLAPDF_ENABLE_FAULT_INJECTION and runs the fault
 # injection tests: the sweeps fail every allocation, read, write and seek of a
-# document round trip in turn, each in its own process, and check that the
+# round trip of a generated document and of some corpus documents in turn,
+# each in its own process, and check that the
 # library reports an error or recovers, without crashing or leaking objects.
 #
 # Not a required check. The sweeps keep failing until the bugs they found are
@@ -21,13 +22,13 @@ on:
     branches: [main]
     paths:
       - 'src/vanillapdf/testing/**'
-      - 'src/vanillapdf.unittest/testing/**'
+      - 'src/vanillapdf.faulttest/**'
       - '.github/workflows/fault-injection.yml'
   pull_request:
     branches: [main]
     paths:
       - 'src/vanillapdf/testing/**'
-      - 'src/vanillapdf.unittest/testing/**'
+      - 'src/vanillapdf.faulttest/**'
       - '.github/workflows/fault-injection.yml'
 
 permissions:
@@ -63,14 +64,25 @@ jobs:
       - name: Configure
         run: cmake --preset ${{ env.BUILD_PRESET }} -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} -DVANILLAPDF_ENABLE_TESTS=ON -DVANILLAPDF_ENABLE_FAULT_INJECTION=ON
 
-      # The fault injection tests are part of the unit tests, nothing else is needed
+      # The fault injection tests have their own program, nothing else is needed
       - name: Build
-        run: cmake --build --preset ${{ env.BUILD_PRESET }} --config ${{ env.BUILD_TYPE }} --target vanillapdf.unittest
+        run: cmake --build --preset ${{ env.BUILD_PRESET }} --config ${{ env.BUILD_TYPE }} --target vanillapdf.faulttest
 
-      # Each failing hit prints the call stack of the injected fault and a
-      # summary of the failing hits per point
+      # A large sweep runs only a sample of its hits. The weekly run moves the
+      # sample by the week number, so that over the weeks every hit gets its
+      # turn. The other runs keep offset 0, so that their result can be compared
+      - name: Set the sweep offset
+        if: github.event_name == 'schedule'
+        shell: pwsh
+        run: |
+          $week = [System.Globalization.ISOWeek]::GetWeekOfYear((Get-Date))
+          "VANILLAPDF_FAULTTEST_OFFSET=$week" >> $env:GITHUB_ENV
+
+      # The sweeps of the generated document and of the corpus documents. Each
+      # failing hit prints the call stack of the injected fault, and each sweep
+      # a summary of the failing hits per point
       - name: Test
-        run: ctest --preset ${{ env.BUILD_PRESET }} -C ${{ env.BUILD_TYPE }} -R "FaultInjection" --output-on-failure
+        run: ctest --preset ${{ env.BUILD_PRESET }} -C ${{ env.BUILD_TYPE }} -L fault_injection --parallel 4 --output-on-failure
 
       - name: Upload test log
         if: failure()

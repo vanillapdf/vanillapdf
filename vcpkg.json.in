@@ -52,7 +52,7 @@
       ]
     },
     "tools": {
-      "description": "Command line parsing for the vanillapdf.tools validation utility",
+      "description": "Command line parsing for the vanillapdf.tools validation utility and the fault injection test program",
       "dependencies": [
         "cli11"
       ]
