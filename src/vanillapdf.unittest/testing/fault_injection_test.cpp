@@ -182,6 +182,14 @@ static error_type ReadSavedDocument(InputOutputStreamHandle* saved_stream, size_
 class FaultInjectionTest : public ::testing::Test {
 protected:
     void SetUp() override {
+
+        // Logging off, like the other tests. Each run opens and releases several
+        // files, and every sweep runs about a thousand times, so the information
+        // lines would bury the result. A sweep run turns the warnings back on in
+        // its own process, see RunSweepHit
+        ASSERT_EQ(Logging_GetSeverity(&m_logging_severity), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(Logging_SetSeverity(LoggingSeverity_Off), VANILLAPDF_ERROR_SUCCESS);
+
         ASSERT_NO_FATAL_FAILURE(CreateDocumentData(m_data.out()));
 
         // Warm up, so that the objects the library creates once and keeps
@@ -195,10 +203,12 @@ protected:
 
     void TearDown() override {
         EXPECT_EQ(FaultInjection_Reset(), VANILLAPDF_ERROR_SUCCESS);
+        EXPECT_EQ(Logging_SetSeverity(m_logging_severity), VANILLAPDF_ERROR_SUCCESS);
     }
 
     BufferGuard m_data;
     size_type m_page_count = 0;
+    LoggingSeverity m_logging_severity = LoggingSeverity_Undefined;
 };
 
 TEST_F(FaultInjectionTest, InvalidParameters) {
@@ -405,6 +415,11 @@ static void CALLING_CONVENTION FlushNothing(void*) {
 [[noreturn]] static void RunSweepHit(BufferHandle* data, FaultInjectionPointType point, bigint_type hit, size_type expected_page_count) {
     std::set_terminate(TerminateWithException);
     Logging_SetCallbackLogger(LogInjectedFault, FlushNothing, nullptr);
+
+    // The fixture turned logging off. The callback needs the line of the
+    // injected fault, which an allocation logs as a warning, and prints only
+    // that line, so the other warnings and errors stay quiet
+    Logging_SetSeverity(LoggingSeverity_Warning);
 
     auto objects_before = GetActiveObjectCount();
 
