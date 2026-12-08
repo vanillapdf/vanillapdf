@@ -25,11 +25,18 @@ extern "C"
     /**
     * \ingroup group_documents
     * \brief Available user access permission flags for the encrypted document
+    *
+    * Each flag grants one action to a user who opens the document with the user password.
+    * An action without its flag is denied. Combine the flags with bitwise OR.
+    * There is no single value that grants every action:
+    * to grant every action, pass all eight flags.
     */
     typedef enum {
 
         /**
         * \brief No actions are allowed for the user.
+        *
+        * The default of \ref DocumentEncryptionSettingsHandle.
         */
         UserAccessPermissionFlag_None = 0,
 
@@ -168,6 +175,10 @@ extern "C"
 
     /**
     * \brief Permissions for user, when opening the document with user password
+    *
+    * Each flag that is set grants its action, see \ref UserAccessPermissionFlags.
+    * The default is \ref UserAccessPermissionFlag_None:
+    * the user cannot print, modify, copy or extract, annotate, fill in forms or assemble the document.
     * \trivial
     */
     VANILLAPDF_API error_type CALLING_CONVENTION DocumentEncryptionSettings_GetUserAccessPermissions(DocumentEncryptionSettingsHandle* handle, UserAccessPermissionFlags* result);

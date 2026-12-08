@@ -440,6 +440,7 @@ INSTANTIATE_TEST_SUITE_P(
     UserAccessPermissions,
     EncryptionPermissionValue,
     ::testing::Values(
+        PermissionValueParam{"rc4_40_none", EncryptionAlgorithmType_RC4, 40, UserAccessPermissionFlag_None, -3904},
         PermissionValueParam{"rc4_128_none", EncryptionAlgorithmType_RC4, 128, UserAccessPermissionFlag_None, -3904},
         PermissionValueParam{"rc4_128_print", EncryptionAlgorithmType_RC4, 128,
             static_cast<UserAccessPermissionFlags>(UserAccessPermissionFlag_PrintDegraded | UserAccessPermissionFlag_PrintFaithful), -1852},
