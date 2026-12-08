@@ -17,7 +17,7 @@ DictionaryObject::DictionaryObject() {
 }
 
 DictionaryObject* DictionaryObject::Clone(void) const {
-    DictionaryObjectPtr result(pdf_new DictionaryObject(), false);
+    std::unique_ptr<DictionaryObject> result(pdf_new DictionaryObject());
 
     ACCESS_LOCK_GUARD(m_access_lock);
 
@@ -27,8 +27,8 @@ DictionaryObject* DictionaryObject::Clone(void) const {
         result->Insert(name, value);
     }
 
-    CloneBaseProperties(result);
-    return result.detach();
+    CloneBaseProperties(result.get());
+    return result.release();
 }
 
 void DictionaryObject::SetFile(WeakReference<File> file) {

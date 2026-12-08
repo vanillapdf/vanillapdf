@@ -308,4 +308,60 @@ TEST(FileWriter, WritesRenumberedEncryptedStreamsThatWereNotRead_AES) {
     ExpectRenumberedEncryptedStream(EncryptionAlgorithmType_AES, 128);
 }
 
+// Issue #724: an object that failed to clone during a save stayed in memory,
+// together with every object it held. The save clones a stream that was not read
+// and loads its body. A negative length makes the load fail inside the clone.
+TEST(FileWriter, FailedSaveReleasesAllObjects) {
+    const std::string contents = "BT /F1 12 Tf 72 712 Td (Stream that fails to load) Tj ET";
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_io_stream;
+    SaveDocumentWithStream(contents, saved_io_stream);
+
+    bigint_type baseline = 0;
+    ASSERT_EQ(ObjectDiagnostics_GetActiveObjectCount(&baseline), VANILLAPDF_ERROR_SUCCESS);
+
+    {
+        HandleGuard<FileHandle, File_Release> source_file;
+        HandleGuard<DocumentHandle, Document_Release> source_document;
+        HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+
+        OpenDocument(saved_io_stream, "source", source_file, source_document);
+        GetLastPageDictionary(source_document, page_dictionary);
+
+        // Get the stream, but do not read its body
+        HandleGuard<NameObjectHandle, NameObject_Release> stream_key;
+        HandleGuard<ObjectHandle, Object_Release> stream_reference_object;
+        HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> stream_reference;
+        HandleGuard<ObjectHandle, Object_Release> stream_object;
+        HandleGuard<StreamObjectHandle, StreamObject_Release> stream;
+        HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> stream_header;
+
+        ASSERT_EQ(NameObject_CreateFromEncodedString(TEST_STREAM_KEY, stream_key.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(DictionaryObject_Find(page_dictionary, stream_key, stream_reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(IndirectReferenceObject_FromObject(stream_reference_object, stream_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(IndirectReferenceObject_GetReferencedObject(stream_reference, stream_object.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(StreamObject_FromObject(stream_object, stream.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(StreamObject_GetHeader(stream, stream_header.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        // A negative length cannot be converted to a size, so loading the body throws
+        HandleGuard<IntegerObjectHandle, IntegerObject_Release> invalid_length;
+        HandleGuard<ObjectHandle, Object_Release> invalid_length_object;
+
+        ASSERT_EQ(IntegerObject_CreateFromIntegerValue(-1, invalid_length.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(IntegerObject_ToObject(invalid_length, invalid_length_object.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(DictionaryObject_InsertConst(stream_header, NameConstant_Length, invalid_length_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+        HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_io_stream;
+        HandleGuard<FileHandle, File_Release> destination_file;
+
+        ASSERT_EQ(InputOutputStream_CreateFromMemory(destination_io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(File_CreateStream(destination_io_stream, "destination", destination_file.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_NE(Document_SaveFile(source_document, destination_file), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    bigint_type after_release = 0;
+    ASSERT_EQ(ObjectDiagnostics_GetActiveObjectCount(&after_release), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(after_release, baseline);
+}
+
 } // namespace file_writer

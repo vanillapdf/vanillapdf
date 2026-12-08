@@ -116,7 +116,7 @@ size_t StringObjectBase::Hash() const {
 }
 
 HexadecimalStringObject* HexadecimalStringObject::Clone(void) const {
-    HexadecimalStringObjectPtr result(pdf_new HexadecimalStringObject(), false);
+    std::unique_ptr<HexadecimalStringObject> result(pdf_new HexadecimalStringObject());
 
     auto original_value = GetValue();
     auto original_raw_value = GetRawValue();
@@ -124,12 +124,12 @@ HexadecimalStringObject* HexadecimalStringObject::Clone(void) const {
     result->SetValue(original_value);
     result->SetRawValue(original_raw_value);
 
-    CloneBaseProperties(result);
-    return result.detach();
+    CloneBaseProperties(result.get());
+    return result.release();
 }
 
 LiteralStringObject* LiteralStringObject::Clone(void) const {
-    LiteralStringObjectPtr result(pdf_new LiteralStringObject(), false);
+    std::unique_ptr<LiteralStringObject> result(pdf_new LiteralStringObject());
 
     auto original_value = GetValue();
     auto original_raw_value = GetRawValue();
@@ -137,8 +137,8 @@ LiteralStringObject* LiteralStringObject::Clone(void) const {
     result->SetValue(original_value);
     result->SetRawValue(original_raw_value);
 
-    CloneBaseProperties(result);
-    return result.detach();
+    CloneBaseProperties(result.get());
+    return result.release();
 }
 
 bool StringObjectBase::Equals(ObjectPtr other) const {

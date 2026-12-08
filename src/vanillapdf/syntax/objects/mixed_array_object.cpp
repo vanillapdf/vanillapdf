@@ -95,7 +95,7 @@ bool MixedArrayObject::IsDirty() const {
 }
 
 MixedArrayObject* MixedArrayObject::Clone(void) const {
-    MixedArrayObjectPtr result(pdf_new MixedArrayObject(), false);
+    std::unique_ptr<MixedArrayObject> result(pdf_new MixedArrayObject());
 
     ACCESS_LOCK_GUARD(m_access_lock);
 
@@ -104,8 +104,8 @@ MixedArrayObject* MixedArrayObject::Clone(void) const {
         result->Append(cloned);
     }
 
-    CloneBaseProperties(result);
-    return result.detach();
+    CloneBaseProperties(result.get());
+    return result.release();
 }
 
 void MixedArrayObject::Append(ContainableObjectPtr value) {

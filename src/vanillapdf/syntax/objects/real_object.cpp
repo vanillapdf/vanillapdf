@@ -24,10 +24,10 @@ RealObject::RealObject(NumericObjectBackendPtr value) {
 
 RealObject* RealObject::Clone(void) const {
     NumericObjectBackendPtr new_value(m_value->Clone());
-    RealObjectPtr result(pdf_new RealObject(new_value), false);
+    std::unique_ptr<RealObject> result(pdf_new RealObject(new_value));
 
-    CloneBaseProperties(result);
-    return result.detach();
+    CloneBaseProperties(result.get());
+    return result.release();
 }
 
 bool RealObject::Equals(const ObjectPtr other) const {
