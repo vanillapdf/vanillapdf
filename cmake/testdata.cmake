@@ -16,17 +16,17 @@
 include(FetchContent)
 
 FetchContent_Declare(vanillapdf_testdata
-    URL      https://github.com/vanillapdf/vanillapdf-testdata/releases/download/v1.5/corpus.tar.gz
-    URL_HASH SHA256=a7859b8484f4662f7ab5e3e8c90a372622209d98945b930a0e7d1b389ba125b1
+    URL      https://github.com/vanillapdf/vanillapdf-testdata/releases/download/v1.6/corpus.tar.gz
+    URL_HASH SHA256=afdf5f6a2d5c4a6c3c359fa61cd78fbfb2d1e773e6c0d793ff1c5ac9abaa03ff
 )
 FetchContent_MakeAvailable(vanillapdf_testdata)
 
 # The manifest is downloaded next to the extracted corpus/ so it is co-located
 # with the fixtures (consumers can find it relative to the testdata root).
 file(DOWNLOAD
-    https://github.com/vanillapdf/vanillapdf-testdata/releases/download/v1.5/manifest.json
+    https://github.com/vanillapdf/vanillapdf-testdata/releases/download/v1.6/manifest.json
     "${vanillapdf_testdata_SOURCE_DIR}/manifest.json"
-    EXPECTED_HASH SHA256=a407be90bcdc3c8ca0f924ff6beeb6fd02048e737e33d10e5631b0b105b8a4ee
+    EXPECTED_HASH SHA256=aec85cd755e21b9328e0376bf461363c4a26be4756fc16456dd0bde097bcd3a7
 )
 
 set(VANILLAPDF_TESTDATA_ROOT "${vanillapdf_testdata_SOURCE_DIR}"

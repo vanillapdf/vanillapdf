@@ -982,8 +982,14 @@ XrefChainPtr Parser::FindAllObjects(void) {
             }
         }
 
-        auto end_token = ReadTokenSkip();
-        assert(end_token->GetType() == Token::Type::INDIRECT_OBJECT_END);
+        // Without endobj the next token can already start the next object,
+        // so it is read only when it is endobj
+        auto end_token_type = PeekTokenTypeSkip();
+        if (end_token_type == Token::Type::INDIRECT_OBJECT_END) {
+            ReadTokenWithTypeSkip(Token::Type::INDIRECT_OBJECT_END);
+        } else {
+            spdlog::warn("Object {} {} at offset {} is not followed by endobj", obj_number, gen_number, offset_before);
+        }
     }
 
     xref->SetFile(_file);
