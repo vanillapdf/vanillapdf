@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
-  <!-- Include native library and place it in the correct runtime folder (not root) -->
-  <ItemGroup>
-    <ContentWithTargetPath Include="$(MSBuildThisFileDirectory)..\runtimes\@PLATFORM_IDENTIFIER@\native\*.*">
+  <!--
+    .NET resolves runtimes/<rid>/native on its own, so nothing is added for it:
+    - A build or publish without a runtime identifier copies every runtimes/<rid>/native folder.
+    - A build or publish for a runtime identifier (including Native AOT) copies only the
+      matching binary, into the output root.
+
+    .NET Framework does neither, so the binary is copied to runtimes/@PLATFORM_IDENTIFIER@/native here.
+  -->
+  <ItemGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">
+    <ContentWithTargetPath Include="$(MSBuildThisFileDirectory)..\..\runtimes\@PLATFORM_IDENTIFIER@\native\*.*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <TargetPath>runtimes/@PLATFORM_IDENTIFIER@/native/%(Filename)%(Extension)</TargetPath>
