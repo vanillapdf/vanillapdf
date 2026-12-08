@@ -14,7 +14,10 @@
 *     include folder of the public API.
 *   - It can change or disappear in any release, without notice.
 *
-* The configuration is global for the process. Never use this in production.
+* The configuration is global for the process. Configure the points before
+* the operation under test starts, not while other threads hit them: each
+* function updates the state of a point in several steps, which a concurrent
+* hit can observe half done. Never use this in production.
 */
 
 #if !defined(VANILLAPDF_HAVE_FAULT_INJECTION)
@@ -68,7 +71,9 @@ extern "C"
     /**
     * \brief TESTING ONLY, UNSTABLE: fail exactly the hit-th hit of the point from now on
     *
-    * Restarts the hit counter of the point. Value 0 disarms the point.
+    * Restarts the hit counter of the point. Value 0 turns off only this exact
+    * hit failure, the probabilities of \ref FaultInjection_SetProbabilities
+    * stay active. \ref FaultInjection_Reset disarms the point completely.
     * Failing every hit of an operation in turn is deterministic, see
     * \ref FaultInjection_GetHitCount.
     */

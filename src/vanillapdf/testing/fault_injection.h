@@ -44,6 +44,11 @@ enum class FaultPoint {
  *
  * A failure throws the exception that the real fault would: std::bad_alloc
  * for an allocation, IOErrorException for a stream operation.
+ *
+ * The configuration is global for the process. Configure the points before
+ * the operation under test starts, not while other threads hit them: each
+ * setter updates the state of a point in several steps, which a concurrent
+ * hit can observe half done.
  */
 class FaultInjection {
 public:
@@ -54,9 +59,11 @@ public:
     static void Hit(FaultPoint point);
 
     /**
-     * @brief Fail the hit-th hit of the point from now on, 0 disarms.
+     * @brief Fail the hit-th hit of the point from now on.
      *
-     * Restarts the hit counter of the point.
+     * Restarts the hit counter of the point. Value 0 turns off only this
+     * exact hit failure, the probabilities of SetProbabilities stay active.
+     * Reset disarms the point completely.
      */
     static void SetFailHit(FaultPoint point, uint64_t hit);
 

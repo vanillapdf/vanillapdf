@@ -56,7 +56,7 @@ std::atomic<uint64_t> s_random_state = 0;
 
 FaultPointState& GetState(FaultPoint point) {
     auto index = static_cast<size_t>(point);
-    if (point == FaultPoint::Undefined || index >= POINT_COUNT) {
+    if (point == FaultPoint::Undefined || POINT_COUNT <= index) {
         LOG_ERROR_AND_THROW(InvalidParameterException, "Unknown fault point: {}", index);
     }
 
