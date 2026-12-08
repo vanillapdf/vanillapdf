@@ -10,8 +10,6 @@ name: Fault injection
 # fixed, and are expected to find new ones as the code changes, so a red run
 # here is a finding to look into, not a broken build.
 #
-# See also: https://github.com/vanillapdf/vanillapdf/issues/723
-# See also: https://github.com/vanillapdf/vanillapdf/issues/724
 # See also: https://github.com/vanillapdf/vanillapdf/issues/725
 
 on:
