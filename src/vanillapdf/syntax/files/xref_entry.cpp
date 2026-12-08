@@ -8,6 +8,8 @@
 #include "syntax/utils/output_pointer.h"
 #include "syntax/exceptions/syntax_exceptions.h"
 
+#include "utils/streams/input_position_guard.h"
+
 namespace vanillapdf {
 namespace syntax {
 
@@ -252,21 +254,19 @@ void XrefUsedEntry::Initialize(void) {
 
     // The object was not yet loaded, read indirect object from disk
 
-    auto rewind_pos = input->GetInputPosition();
-
-    // I am not sure about this entire rewind functionality,
-    // but it was done a long time ago by someone who was really clever
-    auto rewind_lambda = [&input, rewind_pos]() {
-        input->SetInputPosition(rewind_pos);
-    };
-
-    SCOPE_GUARD(rewind_lambda);
+    // Remember the position before moving to the object, and restore it afterwards.
+    // Initialize can run inside another parse operation on the same thread:
+    //   parse stream A -> resolve /Length 12 0 R of A -> Initialize(entry 12)
+    // The parser of stream A continues from the restored position.
+    InputPositionGuard position_guard(input);
 
     Parser parser(_file, input);
 
     types::big_uint obj_number = 0;
     types::ushort gen_number = 0;
     auto object = parser.ReadIndirectObject(_offset, obj_number, gen_number);
+
+    position_guard.Restore();
 
     if (_obj_number != obj_number) {
         spdlog::warn("Object number in the XREF {} does not match the actual object {} at offset {}. Taking preference on the object", _obj_number, obj_number, _offset);

@@ -238,6 +238,7 @@ set(VANILLAPDF_UTILS_SOURCES
 
     utils/streams/input_reverse_stream.cpp
     utils/streams/input_stream.cpp
+    utils/streams/input_position_guard.cpp
     utils/streams/output_stream.cpp
     utils/streams/stream_utils.cpp
     utils/streams/memory_buffer_input_stream.cpp
@@ -432,6 +433,7 @@ set(VANILLAPDF_UTILS_HEADERS
     utils/streams/input_stream_interface.h
     utils/streams/input_reverse_stream.h
     utils/streams/input_stream.h
+    utils/streams/input_position_guard.h
 
     utils/streams/output_stream_interface.h
     utils/streams/output_stream.h
