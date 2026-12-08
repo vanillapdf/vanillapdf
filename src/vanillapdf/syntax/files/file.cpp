@@ -283,7 +283,9 @@ bool File::SetEncryptionKey(IEncryptionKey& key) {
     IntegerObjectPtr length_bits = make_deferred<IntegerObject>(40);
     if (dict->Contains(constant::Name::Length)) {
         length_bits = dict->FindAs<IntegerObjectPtr>(constant::Name::Length);
-        assert(length_bits->GetIntegerValue() % 8 == 0 && "Key length is not multiplier of 8");
+        if (length_bits->GetIntegerValue() % 8 != 0) {
+            spdlog::warn("The encryption key length {} is not a multiple of 8 bits", length_bits->GetIntegerValue());
+        }
     }
 
     ArrayObjectPtr<StringObjectPtr> recipients;
@@ -322,7 +324,9 @@ bool File::SetEncryptionKey(IEncryptionKey& key) {
 
                 if (crypt_filter->Contains(constant::Name::Length)) {
                     length_bits = crypt_filter->FindAs<IntegerObjectPtr>(constant::Name::Length);
-                    assert(length_bits->GetIntegerValue() == 256 && "AESV3 length is not 256 bits");
+                    if (length_bits->GetIntegerValue() != 256) {
+                        spdlog::warn("The AESV3 key length is {} bits instead of 256", length_bits->GetIntegerValue());
+                    }
                 }
             }
 
@@ -405,7 +409,9 @@ bool File::SetEncryptionPassword(const Buffer& password) {
     IntegerObjectPtr length_bits = make_deferred<IntegerObject>(40);
     if (dict->Contains(constant::Name::Length)) {
         length_bits = dict->FindAs<IntegerObjectPtr>(constant::Name::Length);
-        assert(length_bits->GetIntegerValue() % 8 == 0 && "Key length is not multiplier of 8");
+        if (length_bits->GetIntegerValue() % 8 != 0) {
+            spdlog::warn("The encryption key length {} is not a multiple of 8 bits", length_bits->GetIntegerValue());
+        }
     }
 
     // The value of the P entry shall be interpreted as an unsigned 32-bit quantity
@@ -562,12 +568,6 @@ BufferPtr File::DecryptData(const Buffer& data,
     types::big_uint objNumber,
     types::ushort genNumber,
     EncryptionAlgorithm alg) {
-    // Object number zero is most probably invalid
-    // I'd like to see the document where object number zero
-    // is encrypted, because it most probably violates many
-    // rules and assertions I already have
-    assert(objNumber != 0);
-
     if (!IsEncrypted()) {
         return make_deferred_container<Buffer>(data);
     }
@@ -585,32 +585,23 @@ BufferPtr File::DecryptData(const Buffer& data,
         auto dictionary_object_number = encryption_dictionary->GetObjectNumber();
         auto dictionary_generation_number = encryption_dictionary->GetGenerationNumber();
 
-        // The idea behind this was originally check whether we are dealing with
-        // encryption dictionary based on object and generation number.
-        // However, encryption dictionary does not have to be indirect object
-        // therefore I have created SetEncryptionExempted property, which shall
-        // prohibit any decryption on such objects. If this triggers
-        // error in encryption exemption most probably occurred
-        assert(!(dictionary_object_number == objNumber
-            && dictionary_generation_number == genNumber)
-            && "Encryption dictionary shall be exempted from encryption");
-
-        // data inside encryption dictionary are not encrypted
+        // The encryption dictionary is exempted by SetEncryptionExempted. Another
+        // object with the same number, such as a second copy that the xref
+        // recovery found in the file, is not, and its data is not encrypted either
         if ((dictionary_object_number == objNumber && dictionary_generation_number == genNumber)) {
+            spdlog::warn("Object {} {} has the number of the encryption dictionary, its data is not decrypted", objNumber, genNumber);
             return make_deferred_container<Buffer>(data);
         }
     }
 
-    // Same idea as above. SetEncryptionExempted shall be used for every
-    // compressed object and there should not by any call trying to decrypt
-    // compressed objects. They are contained in streams which themselves are compressed
+    // Objects read from an object stream are exempted by SetEncryptionExempted,
+    // because the object stream itself is encrypted. The xref chain can still
+    // list a compressed entry for an object that was read elsewhere: the xref
+    // recovery scans the whole file, and a document can hold a plain copy of an
+    // object that its cross-reference stream places into an object stream
     auto object_entry = _xref->GetXrefEntry(objNumber, genNumber);
-    assert(object_entry->GetUsage() != XrefEntryBase::Usage::Compressed
-        && "Compressed objects shall be exempted from encryption");
-
-    // Any strings that are inside streams such as content streams and compressed object streams,
-    // which themselves are encrypted
     if (object_entry->GetUsage() == XrefEntryBase::Usage::Compressed) {
+        spdlog::warn("Object {} {} has a compressed xref entry, its data is not decrypted", objNumber, genNumber);
         return make_deferred_container<Buffer>(data);
     }
 
@@ -962,8 +953,9 @@ ObjectPtr File::GetIndirectObjectInternal(
                 result = used->GetReference();
 
                 // The object numbers could have changed according to parsing
-                assert(item->GetObjectNumber() == obj_number && "Could not find correct xref entry");
-                assert(item->GetGenerationNumber() == gen_number && "Could not find correct xref entry");
+                if (item->GetObjectNumber() != obj_number || item->GetGenerationNumber() != gen_number) {
+                    spdlog::warn("Object {} {} was found as {} {} after the xref recovery", obj_number, gen_number, item->GetObjectNumber(), item->GetGenerationNumber());
+                }
             }
 
             return result;
@@ -1367,7 +1359,9 @@ void File::ExemptDocumentId() {
 
         if (trailer_dictionary->Contains(constant::Name::ID)) {
             auto ids = trailer_dictionary->Find(constant::Name::ID);
-            assert(!ObjectUtils::IsType<IndirectReferenceObjectPtr>(ids) && "Document ID is indirect reference");
+            if (ObjectUtils::IsType<IndirectReferenceObjectPtr>(ids)) {
+                spdlog::warn("The document ID is an indirect reference, it shall be a direct object");
+            }
 
             // I have found document, that have document ID as a single integer "77777777777777777" issue5599.pdf.
             // Adobe acrobat can open this document without any notifications,
