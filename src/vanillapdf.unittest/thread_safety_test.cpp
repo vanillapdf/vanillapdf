@@ -1432,4 +1432,346 @@ TEST(DocumentCreateThreadSafety, CreateOnAlreadyOpenFileFails) {
     EXPECT_EQ(second_doc.get(), nullptr);
 }
 
+// Creates a document with streams whose /Length is an indirect reference
+// to a separate integer object, and saves it into the given memory stream.
+// The stream lengths match the bodies, so the writer keeps them indirect.
+static void SaveDocumentWithIndirectStreamLengths(
+    int stream_count,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& saved_io_stream
+) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(io_stream, "indirect_length_source", file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(file, document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // The writer saves only reachable objects, so the streams are listed in the page dictionary
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> pages;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+
+    ASSERT_EQ(Document_GetCatalog(document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(catalog, pages.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_CreateFromDocument(document, page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageTree_AppendPage(pages, page), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> stream_array;
+    HandleGuard<ObjectHandle, Object_Release> stream_array_object;
+    HandleGuard<NameObjectHandle, NameObject_Release> stream_array_key;
+
+    ASSERT_EQ(ArrayObject_Create(stream_array.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_ToObject(stream_array, stream_array_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_CreateFromEncodedString("TestStreams", stream_array_key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(page_dictionary, stream_array_key, stream_array_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> length_key;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("Length", length_key.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    for (int i = 0; i < stream_count; ++i) {
+        std::string contents = "BT /F1 12 Tf 72 712 Td (Stream number " + std::to_string(i) + ") Tj ET";
+
+        // The length is a separate indirect object
+        HandleGuard<IntegerObjectHandle, IntegerObject_Release> length;
+        HandleGuard<ObjectHandle, Object_Release> length_object;
+        HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release> length_entry;
+
+        ASSERT_EQ(IntegerObject_Create(length.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(IntegerObject_SetIntegerValue(length, contents.size()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(IntegerObject_ToObject(length, length_object.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(File_AllocateNewEntry(file, length_entry.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(XrefUsedEntry_SetReference(length_entry, length_object), VANILLAPDF_ERROR_SUCCESS);
+
+        HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> length_reference;
+        HandleGuard<ObjectHandle, Object_Release> length_reference_object;
+
+        ASSERT_EQ(IndirectReferenceObject_Create(length_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(length_reference, length_object), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(IndirectReferenceObject_ToObject(length_reference, length_reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        // The stream refers to its length indirectly
+        HandleGuard<StreamObjectHandle, StreamObject_Release> stream;
+        HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> stream_header;
+        HandleGuard<BufferHandle, Buffer_Release> body;
+        HandleGuard<ObjectHandle, Object_Release> stream_object;
+        HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release> stream_entry;
+
+        ASSERT_EQ(StreamObject_Create(stream.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(Buffer_CreateFromData(contents.data(), contents.size(), body.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(StreamObject_SetBody(stream, body), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(StreamObject_GetHeader(stream, stream_header.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(DictionaryObject_Insert(stream_header, length_key, length_reference_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(StreamObject_ToObject(stream, stream_object.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(File_AllocateNewEntry(file, stream_entry.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(XrefUsedEntry_SetReference(stream_entry, stream_object), VANILLAPDF_ERROR_SUCCESS);
+
+        HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> stream_reference;
+        HandleGuard<ObjectHandle, Object_Release> stream_reference_object;
+
+        ASSERT_EQ(IndirectReferenceObject_Create(stream_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(stream_reference, stream_object), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(IndirectReferenceObject_ToObject(stream_reference, stream_reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(ArrayObject_Append(stream_array, stream_reference_object), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    HandleGuard<FileHandle, File_Release> saved_file;
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(saved_io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(saved_io_stream, "indirect_length_saved", saved_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(document, saved_file), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Collects the used entries of every xref section of an initialized file,
+// without loading the objects they refer to. Returns false on any error.
+static bool CollectUsedEntries(
+    FileHandle* file,
+    std::vector<HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release>>& entries
+) {
+    HandleGuard<XrefChainHandle, XrefChain_Release> chain;
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> chain_iterator;
+
+    if (File_XrefChain(file, chain.out()) != VANILLAPDF_ERROR_SUCCESS
+        || XrefChain_GetIterator(chain, chain_iterator.out()) != VANILLAPDF_ERROR_SUCCESS) {
+        return false;
+    }
+
+    while (true) {
+        boolean_type chain_valid = VANILLAPDF_RV_FALSE;
+        if (XrefChainIterator_IsValid(chain_iterator, &chain_valid) != VANILLAPDF_ERROR_SUCCESS) {
+            return false;
+        }
+
+        if (chain_valid != VANILLAPDF_RV_TRUE) {
+            return true;
+        }
+
+        HandleGuard<XrefHandle, Xref_Release> xref;
+        HandleGuard<XrefIteratorHandle, XrefIterator_Release> xref_iterator;
+
+        if (XrefChainIterator_GetValue(chain_iterator, xref.out()) != VANILLAPDF_ERROR_SUCCESS
+            || Xref_GetIterator(xref, xref_iterator.out()) != VANILLAPDF_ERROR_SUCCESS) {
+            return false;
+        }
+
+        while (true) {
+            boolean_type xref_valid = VANILLAPDF_RV_FALSE;
+            if (XrefIterator_IsValid(xref_iterator, &xref_valid) != VANILLAPDF_ERROR_SUCCESS) {
+                return false;
+            }
+
+            if (xref_valid != VANILLAPDF_RV_TRUE) {
+                break;
+            }
+
+            HandleGuard<XrefEntryHandle, XrefEntry_Release> entry;
+            XrefEntryType entry_type = XrefEntryType_Null;
+
+            if (XrefIterator_GetValue(xref_iterator, entry.out()) != VANILLAPDF_ERROR_SUCCESS
+                || XrefEntry_GetType(entry, &entry_type) != VANILLAPDF_ERROR_SUCCESS) {
+                return false;
+            }
+
+            if (entry_type == XrefEntryType_Used) {
+                HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release> used_entry;
+                if (XrefUsedEntry_FromEntry(entry, used_entry.out()) != VANILLAPDF_ERROR_SUCCESS) {
+                    return false;
+                }
+
+                entries.push_back(std::move(used_entry));
+            }
+
+            if (XrefIterator_Next(xref_iterator) != VANILLAPDF_ERROR_SUCCESS) {
+                return false;
+            }
+        }
+
+        if (XrefChainIterator_Next(chain_iterator) != VANILLAPDF_ERROR_SUCCESS) {
+            return false;
+        }
+    }
+}
+
+// Regression test for the deadlock in XrefUsedEntry::Initialize.
+//
+// Initialize took the lock of the entry first and the input stream lock second.
+// While it holds the input stream lock it parses the object. A stream with an
+// indirect /Length resolves the length while it is parsed, which initializes a
+// second entry and takes the lock of that entry. That is the opposite order:
+//
+//   Thread 1: Initialize(stream) -> input stream lock -> /Length -> lock of length entry
+//   Thread 2: Initialize(length) -> lock of length entry -> input stream lock
+//
+// Initialize now takes the input stream lock first, the same order as parsing.
+//
+// Both threads load every object of a freshly opened file, in opposite orders,
+// so that one of them parses a stream while the other initializes its length.
+// Reaching the assertions at all is the point of the case, a regression
+// deadlocks rather than fails.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/696
+TEST(XrefEntryThreadSafety, ConcurrentInitializeWithIndirectStreamLength) {
+    constexpr int STREAM_COUNT = 64;
+    constexpr int ITERATIONS = 2000;
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_io_stream;
+    SaveDocumentWithIndirectStreamLengths(STREAM_COUNT, saved_io_stream);
+    ASSERT_FALSE(HasFatalFailure());
+
+    // Verify serially that the saved file has the indirect lengths,
+    // otherwise the race below would not exercise the nested initialization
+    {
+        HandleGuard<FileHandle, File_Release> file;
+        ASSERT_EQ(File_OpenStream(saved_io_stream, "indirect_length_verify", file.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(File_Initialize(file), VANILLAPDF_ERROR_SUCCESS);
+
+        std::vector<HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release>> entries;
+        ASSERT_TRUE(CollectUsedEntries(file, entries));
+
+        HandleGuard<NameObjectHandle, NameObject_Release> length_key;
+        ASSERT_EQ(NameObject_CreateFromEncodedString("Length", length_key.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        int indirect_length_count = 0;
+        for (auto& entry : entries) {
+            HandleGuard<ObjectHandle, Object_Release> object;
+            ASSERT_EQ(XrefUsedEntry_GetReference(entry, object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+            HandleGuard<StreamObjectHandle, StreamObject_Release> stream;
+            if (StreamObject_FromObject(object, stream.out()) != VANILLAPDF_ERROR_SUCCESS) {
+                continue;
+            }
+
+            HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> stream_header;
+            HandleGuard<ObjectHandle, Object_Release> length_object;
+            ASSERT_EQ(StreamObject_GetHeader(stream, stream_header.out()), VANILLAPDF_ERROR_SUCCESS);
+            ASSERT_EQ(DictionaryObject_Find(stream_header, length_key, length_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+            ObjectType length_type = ObjectType_Undefined;
+            ASSERT_EQ(Object_GetObjectType(length_object, &length_type), VANILLAPDF_ERROR_SUCCESS);
+            if (length_type == ObjectType_IndirectReference) {
+                indirect_length_count += 1;
+            }
+        }
+
+        ASSERT_EQ(indirect_length_count, STREAM_COUNT)
+            << "the saved file must keep every stream /Length as an indirect reference";
+    }
+
+    std::atomic<int> error_count = 0;
+
+    for (int iteration = 0; iteration < ITERATIONS; ++iteration) {
+        HandleGuard<FileHandle, File_Release> file;
+        ASSERT_EQ(File_OpenStream(saved_io_stream, "indirect_length_race", file.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(File_Initialize(file), VANILLAPDF_ERROR_SUCCESS);
+
+        std::vector<HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release>> entries;
+        ASSERT_TRUE(CollectUsedEntries(file, entries));
+
+        std::atomic<int> ready_count = 0;
+
+        auto load_entry = [&](size_t index) {
+            HandleGuard<ObjectHandle, Object_Release> object;
+            if (XrefUsedEntry_GetReference(entries[index], object.out()) != VANILLAPDF_ERROR_SUCCESS) {
+                error_count += 1;
+            }
+        };
+
+        std::thread ascending([&]() {
+            ready_count += 1;
+            while (ready_count.load() < 2) {
+            }
+
+            for (size_t i = 0; i < entries.size(); ++i) {
+                load_entry(i);
+            }
+        });
+
+        std::thread descending([&]() {
+            ready_count += 1;
+            while (ready_count.load() < 2) {
+            }
+
+            for (size_t i = entries.size(); i > 0; --i) {
+                load_entry(i - 1);
+            }
+        });
+
+        ascending.join();
+        descending.join();
+    }
+
+    EXPECT_EQ(error_count.load(), 0);
+}
+
+// The library shares its name constants between all documents and threads.
+// A lookup or an insert by const handle copies the name. The copy used to create
+// the attribute list of the source on first access, without a lock.
+// Serialization checks the attributes of the name, which also created the list.
+// Each name only races on its first copy, so repeat over many fresh names,
+// and use a spin barrier so all threads copy the same name at the same moment.
+// A normal build does not fail reliably. The TSan build reports the data race.
+TEST(NameObjectThreadSafety, ConcurrentKeyCopyDoesNotModifySource) {
+    constexpr int NUM_NAMES = 500;
+    constexpr int NUM_THREADS = 16;
+
+    std::atomic<int> error_count = 0;
+
+    for (int n = 0; n < NUM_NAMES; ++n) {
+        HandleGuard<NameObjectHandle, NameObject_Release> name;
+        ASSERT_EQ(NameObject_CreateFromDecodedString("SharedKey", name.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        HandleGuard<ObjectHandle, Object_Release> name_object;
+        ASSERT_EQ(NameObject_ToObject(name, name_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        std::atomic<int> ready = 0;
+        std::atomic<bool> go = false;
+
+        std::vector<std::thread> threads;
+        for (int t = 0; t < NUM_THREADS; ++t) {
+            threads.emplace_back([&]() {
+
+                // Every thread inserts into its own dictionary, only the name is shared
+                HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> dictionary;
+                HandleGuard<IntegerObjectHandle, IntegerObject_Release> value;
+                HandleGuard<ObjectHandle, Object_Release> value_object;
+
+                bool created = (DictionaryObject_Create(dictionary.out()) == VANILLAPDF_ERROR_SUCCESS)
+                    && (IntegerObject_CreateFromIntegerValue(1, value.out()) == VANILLAPDF_ERROR_SUCCESS)
+                    && (IntegerObject_ToObject(value, value_object.out()) == VANILLAPDF_ERROR_SUCCESS);
+
+                ready.fetch_add(1);
+                while (!go.load()) { std::this_thread::yield(); }
+
+                if (!created) {
+                    error_count.fetch_add(1);
+                    return;
+                }
+
+                boolean_type contains = VANILLAPDF_RV_FALSE;
+                if (DictionaryObject_InsertConst(dictionary, name, value_object, VANILLAPDF_RV_FALSE) != VANILLAPDF_ERROR_SUCCESS
+                    || DictionaryObject_Contains(dictionary, name, &contains) != VANILLAPDF_ERROR_SUCCESS
+                    || contains != VANILLAPDF_RV_TRUE) {
+                    error_count.fetch_add(1);
+                }
+
+                HandleGuard<BufferHandle, Buffer_Release> pdf_buffer;
+                if (Object_ToPdf(name_object, pdf_buffer.out()) != VANILLAPDF_ERROR_SUCCESS) {
+                    error_count.fetch_add(1);
+                }
+            });
+        }
+
+        while (ready.load() < NUM_THREADS) { std::this_thread::yield(); }
+        go.store(true);
+
+        for (auto& thread : threads) {
+            thread.join();
+        }
+    }
+
+    EXPECT_EQ(error_count.load(), 0);
+}
+
 } /* thread_safety */

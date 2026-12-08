@@ -280,3 +280,105 @@ INSTANTIATE_TEST_SUITE_P(
         return std::string(info.param.name);
     }
 );
+
+// An index past the end must neither insert nor remove anything. Before the
+// bounds checks, both formed an iterator past the end of the vector, which is
+// undefined behaviour.
+TEST(ContentInstructionCollection, IndexOutOfRange) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(io.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> file;
+    ASSERT_EQ(File_CreateStream(io, "content_stream_test", file.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // Save and restore the graphics state, two operations
+    const std::string content = "q Q";
+
+    HandleGuard<BufferHandle, Buffer_Release> buffer;
+    ASSERT_EQ(Buffer_CreateFromData(content.data(), content.size(), buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputStreamHandle, InputStream_Release> stream;
+    ASSERT_EQ(InputStream_CreateFromBuffer(buffer, stream.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ContentParserHandle, ContentParser_Release> parser;
+    ASSERT_EQ(ContentParser_Create(file, stream, parser.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ContentInstructionCollectionHandle, ContentInstructionCollection_Release> instructions;
+    ASSERT_EQ(ContentParser_ReadInstructionCollection(parser, instructions.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    size_type size = 0;
+    ASSERT_EQ(ContentInstructionCollection_GetSize(instructions, &size), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(size, 2u);
+
+    HandleGuard<ContentInstructionHandle, ContentInstruction_Release> instruction;
+    ASSERT_EQ(ContentInstructionCollection_At(instructions, 0, instruction.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ContentInstructionHandle, ContentInstruction_Release> beyond;
+    EXPECT_EQ(ContentInstructionCollection_At(instructions, 2, beyond.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
+    // Inserting one past the size and removing at the size are outside of the collection
+    EXPECT_EQ(ContentInstructionCollection_Insert(instructions, 3, instruction), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(ContentInstructionCollection_Remove(instructions, 2), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
+    ASSERT_EQ(ContentInstructionCollection_GetSize(instructions, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(size, 2u);
+
+    // Inserting at the size appends the instruction, removing the last one is valid
+    EXPECT_EQ(ContentInstructionCollection_Insert(instructions, 2, instruction), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(ContentInstructionCollection_Remove(instructions, 2), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(ContentInstructionCollection_GetSize(instructions, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(size, 2u);
+}
+
+TEST(ContentObjectText, IndexOutOfRange) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(io.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> file;
+    ASSERT_EQ(File_CreateStream(io, "content_stream_test", file.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // A text object with one operation, which has one operand
+    const std::string content = "BT 2 Tr ET";
+
+    HandleGuard<BufferHandle, Buffer_Release> buffer;
+    ASSERT_EQ(Buffer_CreateFromData(content.data(), content.size(), buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputStreamHandle, InputStream_Release> stream;
+    ASSERT_EQ(InputStream_CreateFromBuffer(buffer, stream.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ContentParserHandle, ContentParser_Release> parser;
+    ASSERT_EQ(ContentParser_Create(file, stream, parser.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ContentInstructionCollectionHandle, ContentInstructionCollection_Release> instructions;
+    ASSERT_EQ(ContentParser_ReadInstructionCollection(parser, instructions.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ContentInstructionHandle, ContentInstruction_Release> instruction;
+    ASSERT_EQ(ContentInstructionCollection_At(instructions, 0, instruction.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ContentObjectHandle, ContentObject_Release> content_object;
+    ASSERT_EQ(ContentObject_FromInstruction(instruction, content_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ContentObjectTextHandle, ContentObjectText_Release> text_object;
+    ASSERT_EQ(ContentObjectText_FromContentObject(content_object, text_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    size_type operations_size = 0;
+    ASSERT_EQ(ContentObjectText_GetOperationsSize(text_object, &operations_size), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(operations_size, 1u);
+
+    HandleGuard<ContentOperationHandle, ContentOperation_Release> beyond_operation;
+    EXPECT_EQ(ContentObjectText_GetOperationAt(text_object, 1, beyond_operation.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
+    HandleGuard<ContentOperationHandle, ContentOperation_Release> operation;
+    ASSERT_EQ(ContentObjectText_GetOperationAt(text_object, 0, operation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ContentOperationGenericHandle, ContentOperationGeneric_Release> generic_operation;
+    ASSERT_EQ(ContentOperationGeneric_FromContentOperation(operation, generic_operation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    size_type operands_size = 0;
+    ASSERT_EQ(ContentOperationGeneric_GetOperandsSize(generic_operation, &operands_size), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(operands_size, 1u);
+
+    HandleGuard<ObjectHandle, Object_Release> beyond_operand;
+    EXPECT_EQ(ContentOperationGeneric_GetOperandAt(generic_operation, 1, beyond_operand.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
+}

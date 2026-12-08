@@ -27,6 +27,7 @@ public:
         CryptoError,
         ImageCodecError,
         InvalidOperation,
+        OutOfRange,
 
         // syntax
         Conversion = 0x00010000,
@@ -152,6 +153,13 @@ public:
     explicit InvalidOperationException(const char * const & msg);
     explicit InvalidOperationException(const std::string& msg);
     virtual Type code() const noexcept override { return Type::InvalidOperation; }
+};
+
+class OutOfRangeException : public ExceptionBase {
+public:
+    explicit OutOfRangeException(const char * const & msg);
+    explicit OutOfRangeException(const std::string& msg);
+    virtual Type code() const noexcept override { return Type::OutOfRange; }
 };
 
 class InvalidLicenseException : public ExceptionBase {

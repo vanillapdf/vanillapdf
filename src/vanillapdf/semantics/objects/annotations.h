@@ -72,8 +72,8 @@ public:
     // Common property accessors (Table 164 - Annotation dictionary)
     bool GetRect(OutputRectanglePtr& result) const;
     void SetRect(RectanglePtr rect);
-    bool GetContents(syntax::OutputLiteralStringObjectPtr& result) const;
-    void SetContents(syntax::LiteralStringObjectPtr contents);
+    bool GetContents(syntax::OutputStringObjectPtr& result) const;
+    void SetContents(syntax::StringObjectPtr contents);
     bool GetColor(OutputColorPtr& result) const;
     void SetColor(ColorPtr color);
     Flags GetFlags() const;
@@ -103,6 +103,13 @@ protected:
 
     static syntax::DictionaryObjectPtr CreateBaseDictionary(
         const syntax::NameObjectPtr& subtype, RectanglePtr rect);
+
+    // Creates the annotation dictionary as an indirect object of the document,
+    // with an empty rectangle. Annotations are referenced from the page /Annots
+    // array, and markup annotations also from /Popup, /IRT and the /Parent of
+    // their popup, which is possible only for an indirect object.
+    static syntax::DictionaryObjectPtr CreateDocumentDictionary(
+        DocumentPtr document, const syntax::NameObjectPtr& subtype);
 };
 
 class TextAnnotation : public AnnotationBase {
@@ -110,8 +117,9 @@ public:
     explicit TextAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 
+    static TextAnnotationPtr Create(DocumentPtr document);
     static TextAnnotationPtr Create(RectanglePtr rect);
-    static TextAnnotationPtr Create(RectanglePtr rect, syntax::LiteralStringObjectPtr contents);
+    static TextAnnotationPtr Create(RectanglePtr rect, syntax::StringObjectPtr contents);
 
     // Markup annotation properties (Table 170)
     bool GetAuthor(syntax::OutputStringObjectPtr& result) const;
@@ -136,12 +144,13 @@ public:
     explicit FreeTextAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 
+    static FreeTextAnnotationPtr Create(DocumentPtr document);
     static FreeTextAnnotationPtr Create(RectanglePtr rect,
-        syntax::LiteralStringObjectPtr contents,
-        syntax::LiteralStringObjectPtr defaultAppearance);
+        syntax::StringObjectPtr contents,
+        syntax::StringObjectPtr defaultAppearance);
 
-    bool GetDefaultAppearance(syntax::LiteralStringObjectPtr& result) const;
-    void SetDefaultAppearance(syntax::LiteralStringObjectPtr da);
+    bool GetDefaultAppearance(syntax::OutputStringObjectPtr& result) const;
+    void SetDefaultAppearance(syntax::StringObjectPtr da);
 
     // Markup annotation properties (Table 170)
     bool GetAuthor(syntax::OutputStringObjectPtr& result) const;
@@ -187,6 +196,7 @@ public:
     explicit HighlightAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 
+    static HighlightAnnotationPtr Create(DocumentPtr document);
     static HighlightAnnotationPtr Create();
     static HighlightAnnotationPtr CreateFromRect(RectanglePtr rect);
 
@@ -207,6 +217,7 @@ public:
     explicit UnderlineAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 
+    static UnderlineAnnotationPtr Create(DocumentPtr document);
     static UnderlineAnnotationPtr Create();
     static UnderlineAnnotationPtr CreateFromRect(RectanglePtr rect);
 
@@ -227,6 +238,7 @@ public:
     explicit SquigglyAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 
+    static SquigglyAnnotationPtr Create(DocumentPtr document);
     static SquigglyAnnotationPtr Create();
     static SquigglyAnnotationPtr CreateFromRect(RectanglePtr rect);
 
@@ -247,6 +259,7 @@ public:
     explicit StrikeOutAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 
+    static StrikeOutAnnotationPtr Create(DocumentPtr document);
     static StrikeOutAnnotationPtr Create();
     static StrikeOutAnnotationPtr CreateFromRect(RectanglePtr rect);
 
@@ -279,6 +292,7 @@ public:
     explicit InkAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 
+    static InkAnnotationPtr Create(DocumentPtr document);
     static InkAnnotationPtr Create();
     static InkAnnotationPtr CreateFromRect(RectanglePtr rect);
 

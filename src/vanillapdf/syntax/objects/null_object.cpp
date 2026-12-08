@@ -41,9 +41,9 @@ NullObject* NullObject::Clone(void) const {
     // In the document "(EN) Samsung UE75NU7172 Manual.pdf" there are so many null objects
     // The cloning of these objects takes up 2 GB RAM
 
-    NullObjectPtr result(pdf_new NullObject(), false);
-    CloneBaseProperties(result);
-    return result.detach();
+    std::unique_ptr<NullObject> result(pdf_new NullObject());
+    CloneBaseProperties(result.get());
+    return result.release();
 }
 
 } // syntax

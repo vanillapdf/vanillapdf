@@ -378,6 +378,28 @@ INSTANTIATE_TEST_SUITE_P(
     }
 );
 
+// /Colors and /Columns are each valid on their own, but their product does not
+// fit into the 32 bit scanline size. The overflow is reported as out of range,
+// not as a general error.
+TEST(FlateDecodeFilter, RejectsOverflowingScanlineSize) {
+    HandleGuard<FlateDecodeFilterHandle, FlateDecodeFilter_Release> filter;
+    HandleGuard<BufferHandle, Buffer_Release> input_buffer;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> params;
+    HandleGuard<BufferHandle, Buffer_Release> decoded;
+
+    ASSERT_EQ(FlateDecodeFilter_Create(filter.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(INPUT_AVERAGE), sizeof(INPUT_AVERAGE), input_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Create(params.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    InsertIntegerEntry(params, "Predictor", 15);
+    InsertIntegerEntry(params, "Colors", 65536);
+    InsertIntegerEntry(params, "BitsPerComponent", 8);
+    InsertIntegerEntry(params, "Columns", 65536);
+
+    EXPECT_EQ(FlateDecodeFilter_DecodeParams(filter, input_buffer, params, decoded.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(decoded.get(), nullptr);
+}
+
 TEST(DCTDecodeFilter, Decode) {
 
     const unsigned char INPUT_DATA[] = {
@@ -927,6 +949,320 @@ TEST(RunLengthDecodeFilter, EncodeDecodeMaximumLengths) {
 
     RunLengthEncodeDecodeAndCompare(input, nullptr);
 }
+
+static void ASCII85EncodeDecodeAndCompare(
+    const std::vector<uint8_t>& input, const std::string* expected_encoded) {
+
+    HandleGuard<ASCII85DecodeFilterHandle, ASCII85DecodeFilter_Release> filter;
+    HandleGuard<BufferHandle, Buffer_Release> input_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> encoded_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> decoded_buffer;
+
+    ASSERT_EQ(ASCII85DecodeFilter_Create(filter.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(input.data()), static_cast<size_type>(input.size()), input_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(ASCII85DecodeFilter_Encode(filter, input_buffer, encoded_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NE(encoded_buffer.get(), nullptr);
+
+    string_type encoded_data = nullptr;
+    size_type encoded_len = 0;
+    ASSERT_EQ(Buffer_GetData(encoded_buffer, &encoded_data, &encoded_len), VANILLAPDF_ERROR_SUCCESS);
+
+    if (expected_encoded != nullptr) {
+        EXPECT_EQ(std::string(encoded_data, encoded_len), *expected_encoded);
+    }
+
+    ASSERT_EQ(ASCII85DecodeFilter_Decode(filter, encoded_buffer, decoded_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NE(decoded_buffer.get(), nullptr);
+
+    string_type decoded_data = nullptr;
+    size_type decoded_len = 0;
+    ASSERT_EQ(Buffer_GetData(decoded_buffer, &decoded_data, &decoded_len), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(decoded_len, input.size());
+    for (size_type i = 0; i < decoded_len; ++i) {
+        EXPECT_EQ(static_cast<unsigned char>(decoded_data[i]), input[i]);
+    }
+}
+
+struct ASCII85EncodeCase {
+    std::string_view name;
+    std::vector<uint8_t> input;
+    std::string expected_encoded;
+};
+
+class ASCII85EncodeTest : public ::testing::TestWithParam<ASCII85EncodeCase> {};
+
+TEST_P(ASCII85EncodeTest, EncodeDecodeCheck) {
+    const auto& param = GetParam();
+    ASCII85EncodeDecodeAndCompare(param.input, &param.expected_encoded);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ASCII85DecodeFilter,
+    ASCII85EncodeTest,
+    ::testing::Values(
+        // An empty input produces nothing but the end of data marker
+        ASCII85EncodeCase{ "Empty", {}, "~>" },
+
+        // A complete group of four bytes becomes five characters
+        ASCII85EncodeCase{ "CompleteGroup", { 'M', 'a', 'n', ' ' }, "9jqo^~>" },
+
+        // The largest group value uses the highest digits
+        ASCII85EncodeCase{ "MaximumValue", { 0xFF, 0xFF, 0xFF, 0xFF }, "s8W-!~>" },
+
+        // A complete group of zero bytes is abbreviated to 'z'
+        ASCII85EncodeCase{ "ZeroGroup", { 0x00, 0x00, 0x00, 0x00 }, "z~>" },
+
+        // A final partial group of n bytes is written as n + 1 characters
+        ASCII85EncodeCase{ "PartialGroupOneByte", { 'M' }, "9`~>" },
+        ASCII85EncodeCase{ "PartialGroupTwoBytes", { 'M', 'a' }, "9jn~>" },
+        ASCII85EncodeCase{ "PartialGroupThreeBytes", { 'M', 'a', 'n' }, "9jqo~>" },
+
+        // The largest partial group value still fits into four bytes when padded with 'u'
+        ASCII85EncodeCase{ "PartialMaximumValue", { 0xFF, 0xFF, 0xFF }, "s8W*~>" },
+
+        // A partial group of zero bytes is never abbreviated to 'z'
+        ASCII85EncodeCase{ "PartialZeroGroup", { 0x00, 0x00 }, "!!!~>" },
+
+        // Groups are encoded one after another, followed by the partial group
+        ASCII85EncodeCase{ "MultipleGroups", { 0x00, 0x00, 0x00, 0x00, 'M', 'a', 'n', ' ', 0x00 }, "z9jqo^!!~>" }
+    ),
+    [](const ::testing::TestParamInfo<ASCII85EncodeCase>& info) {
+        return std::string(info.param.name);
+    }
+);
+
+TEST(ASCII85DecodeFilter, EncodeDecodeAllByteValues) {
+    std::vector<uint8_t> input;
+    for (int i = 0; i < 256; ++i) {
+        input.push_back(static_cast<uint8_t>(i));
+    }
+
+    ASCII85EncodeDecodeAndCompare(input, nullptr);
+}
+
+TEST(ASCII85DecodeFilter, EncodeDecodePartialGroups) {
+
+    // Every byte value in a final partial group of each possible length
+    for (int value = 0; value < 256; ++value) {
+        for (size_t group_length = 1; group_length < 4; ++group_length) {
+            std::vector<uint8_t> input(group_length, static_cast<uint8_t>(value));
+            ASCII85EncodeDecodeAndCompare(input, nullptr);
+        }
+    }
+}
+
+struct ASCII85DecodeCase {
+    std::string_view name;
+    std::string encoded;
+    error_type expected_error;
+    std::vector<uint8_t> expected_decoded;
+};
+
+class ASCII85DecodeTest : public ::testing::TestWithParam<ASCII85DecodeCase> {};
+
+TEST_P(ASCII85DecodeTest, DecodeCheck) {
+    const auto& param = GetParam();
+
+    HandleGuard<ASCII85DecodeFilterHandle, ASCII85DecodeFilter_Release> filter;
+    HandleGuard<BufferHandle, Buffer_Release> encoded_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> decoded_buffer;
+
+    ASSERT_EQ(ASCII85DecodeFilter_Create(filter.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Buffer_CreateFromData(param.encoded.data(), static_cast<size_type>(param.encoded.size()), encoded_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(ASCII85DecodeFilter_Decode(filter, encoded_buffer, decoded_buffer.out()), param.expected_error);
+    if (param.expected_error != VANILLAPDF_ERROR_SUCCESS) {
+        return;
+    }
+
+    string_type decoded_data = nullptr;
+    size_type decoded_len = 0;
+    ASSERT_EQ(Buffer_GetData(decoded_buffer, &decoded_data, &decoded_len), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(decoded_len, param.expected_decoded.size());
+    for (size_type i = 0; i < decoded_len; ++i) {
+        EXPECT_EQ(static_cast<unsigned char>(decoded_data[i]), param.expected_decoded[i]);
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ASCII85DecodeFilter,
+    ASCII85DecodeTest,
+    ::testing::Values(
+        // White space between the digits is ignored
+        ASCII85DecodeCase{ "WhiteSpace", "9jq o^\n~>", VANILLAPDF_ERROR_SUCCESS, { 'M', 'a', 'n', ' ' } },
+
+        // A single digit in the final group cannot carry even one byte
+        ASCII85DecodeCase{ "PartialGroupOneDigit", "9jqo^9~>", VANILLAPDF_ERROR_PARSE_EXCEPTION, {} },
+
+        // Five digits can express values that do not fit into four bytes
+        ASCII85DecodeCase{ "GroupValueOverflow", "uuuuu~>", VANILLAPDF_ERROR_PARSE_EXCEPTION, {} },
+
+        // A final partial group can overflow as well once padded with 'u'
+        ASCII85DecodeCase{ "PartialGroupValueOverflow", "s9~>", VANILLAPDF_ERROR_PARSE_EXCEPTION, {} },
+
+        // The 'z' abbreviation is not allowed inside a group
+        ASCII85DecodeCase{ "ZeroInsideGroup", "9jzqo~>", VANILLAPDF_ERROR_PARSE_EXCEPTION, {} }
+    ),
+    [](const ::testing::TestParamInfo<ASCII85DecodeCase>& info) {
+        return std::string(info.param.name);
+    }
+);
+
+static void ASCIIHexEncodeDecodeAndCompare(
+    const std::vector<uint8_t>& input, const std::string* expected_encoded) {
+
+    HandleGuard<ASCIIHexDecodeFilterHandle, ASCIIHexDecodeFilter_Release> filter;
+    HandleGuard<BufferHandle, Buffer_Release> input_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> encoded_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> decoded_buffer;
+
+    ASSERT_EQ(ASCIIHexDecodeFilter_Create(filter.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(input.data()), static_cast<size_type>(input.size()), input_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(ASCIIHexDecodeFilter_Encode(filter, input_buffer, encoded_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NE(encoded_buffer.get(), nullptr);
+
+    string_type encoded_data = nullptr;
+    size_type encoded_len = 0;
+    ASSERT_EQ(Buffer_GetData(encoded_buffer, &encoded_data, &encoded_len), VANILLAPDF_ERROR_SUCCESS);
+
+    // The encoded data always ends with the end of data marker
+    ASSERT_GT(encoded_len, 0u);
+    EXPECT_EQ(encoded_data[encoded_len - 1], '>');
+
+    if (expected_encoded != nullptr) {
+        EXPECT_EQ(std::string(encoded_data, encoded_len), *expected_encoded);
+    }
+
+    ASSERT_EQ(ASCIIHexDecodeFilter_Decode(filter, encoded_buffer, decoded_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NE(decoded_buffer.get(), nullptr);
+
+    string_type decoded_data = nullptr;
+    size_type decoded_len = 0;
+    ASSERT_EQ(Buffer_GetData(decoded_buffer, &decoded_data, &decoded_len), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(decoded_len, input.size());
+    for (size_type i = 0; i < decoded_len; ++i) {
+        EXPECT_EQ(static_cast<unsigned char>(decoded_data[i]), input[i]);
+    }
+}
+
+struct ASCIIHexEncodeCase {
+    std::string_view name;
+    std::vector<uint8_t> input;
+    std::string expected_encoded;
+};
+
+class ASCIIHexEncodeTest : public ::testing::TestWithParam<ASCIIHexEncodeCase> {};
+
+TEST_P(ASCIIHexEncodeTest, EncodeDecodeCheck) {
+    const auto& param = GetParam();
+    ASCIIHexEncodeDecodeAndCompare(param.input, &param.expected_encoded);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ASCIIHexDecodeFilter,
+    ASCIIHexEncodeTest,
+    ::testing::Values(
+        // An empty input produces nothing but the end of data marker
+        ASCIIHexEncodeCase{ "Empty", {}, ">" },
+
+        // Every byte becomes two upper case hexadecimal digits
+        ASCIIHexEncodeCase{ "SingleByte", { 0xA5 }, "A5>" },
+
+        // Both digits of a byte are padded, so leading zero nibbles are kept
+        ASCIIHexEncodeCase{ "BoundaryValues", { 0x00, 0x0F, 0x10, 0x7F, 0x80, 0xFF }, "000F107F80FF>" },
+
+        // Longer data stays on a single line without any line breaks
+        ASCIIHexEncodeCase{
+            "NoLineBreaks",
+            std::vector<uint8_t>(33, 0xAB),
+            "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB>" }
+    ),
+    [](const ::testing::TestParamInfo<ASCIIHexEncodeCase>& info) {
+        return std::string(info.param.name);
+    }
+);
+
+TEST(ASCIIHexDecodeFilter, EncodeDecodeAllByteValues) {
+    std::vector<uint8_t> input;
+    for (int i = 0; i < 256; ++i) {
+        input.push_back(static_cast<uint8_t>(i));
+    }
+
+    ASCIIHexEncodeDecodeAndCompare(input, nullptr);
+}
+
+struct ASCIIHexDecodeCase {
+    std::string_view name;
+    std::string encoded;
+    error_type expected_error;
+    std::vector<uint8_t> expected_decoded;
+};
+
+class ASCIIHexDecodeTest : public ::testing::TestWithParam<ASCIIHexDecodeCase> {};
+
+TEST_P(ASCIIHexDecodeTest, DecodeCheck) {
+    const auto& param = GetParam();
+
+    HandleGuard<ASCIIHexDecodeFilterHandle, ASCIIHexDecodeFilter_Release> filter;
+    HandleGuard<BufferHandle, Buffer_Release> encoded_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> decoded_buffer;
+
+    ASSERT_EQ(ASCIIHexDecodeFilter_Create(filter.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Buffer_CreateFromData(param.encoded.data(), static_cast<size_type>(param.encoded.size()), encoded_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(ASCIIHexDecodeFilter_Decode(filter, encoded_buffer, decoded_buffer.out()), param.expected_error);
+    if (param.expected_error != VANILLAPDF_ERROR_SUCCESS) {
+        return;
+    }
+
+    string_type decoded_data = nullptr;
+    size_type decoded_len = 0;
+    ASSERT_EQ(Buffer_GetData(decoded_buffer, &decoded_data, &decoded_len), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(decoded_len, param.expected_decoded.size());
+    for (size_type i = 0; i < decoded_len; ++i) {
+        EXPECT_EQ(static_cast<unsigned char>(decoded_data[i]), param.expected_decoded[i]);
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ASCIIHexDecodeFilter,
+    ASCIIHexDecodeTest,
+    ::testing::Values(
+        // An odd final digit is treated as if it is followed by the digit zero
+        ASCIIHexDecodeCase{ "OddFinalDigit", "A>", VANILLAPDF_ERROR_SUCCESS, { 0xA0 } },
+        ASCIIHexDecodeCase{ "OddFinalDigitAfterPairs", "41 4", VANILLAPDF_ERROR_SUCCESS, { 0x41, 0x40 } },
+
+        // Lower case digits are accepted
+        ASCIIHexDecodeCase{ "LowerCase", "a5ff>", VANILLAPDF_ERROR_SUCCESS, { 0xA5, 0xFF } },
+
+        // White space between and inside the pairs is ignored
+        ASCIIHexDecodeCase{ "WhiteSpace", "4 1\n42\t>", VANILLAPDF_ERROR_SUCCESS, { 0x41, 0x42 } },
+
+        // Data after the end of data marker is ignored
+        ASCIIHexDecodeCase{ "DataAfterMarker", "41>zz", VANILLAPDF_ERROR_SUCCESS, { 0x41 } },
+
+        // Characters other than hexadecimal digits are rejected, in either position of a pair
+        ASCIIHexDecodeCase{ "IllegalFirstCharacter", "G1>", VANILLAPDF_ERROR_PARSE_EXCEPTION, {} },
+        ASCIIHexDecodeCase{ "IllegalSecondCharacter", "1G>", VANILLAPDF_ERROR_PARSE_EXCEPTION, {} },
+
+        // A number prefix or a sign is not part of the hexadecimal digits
+        ASCIIHexDecodeCase{ "NumberPrefix", "0x41>", VANILLAPDF_ERROR_PARSE_EXCEPTION, {} },
+        ASCIIHexDecodeCase{ "Sign", "-1>", VANILLAPDF_ERROR_PARSE_EXCEPTION, {} }
+    ),
+    [](const ::testing::TestParamInfo<ASCIIHexDecodeCase>& info) {
+        return std::string(info.param.name);
+    }
+);
 
 TEST(FilterBase, ToUnknown_NullChecks) {
     IUnknownHandle* unknown = nullptr;

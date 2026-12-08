@@ -9,6 +9,7 @@
 #include "semantics/objects/document.h"
 #include "semantics/objects/annotations.h"
 #include "semantics/objects/transparency_group.h"
+#include "semantics/utils/semantic_utils.h"
 
 #include "syntax/exceptions/syntax_exceptions.h"
 #include "syntax/objects/name_object.h"
@@ -31,11 +32,15 @@ PageObject::PageObject(DictionaryObjectPtr obj) : PageNodeBase(obj) {
 }
 
 bool PageObject::GetResources(OutputResourceDictionaryPtr& result) const {
-    if (!_obj->Contains(constant::Name::Resources)) {
+    OutputObjectPtr resources_entry;
+    if (!SemanticUtils::FindInheritedEntry(_obj, Name::Resources, resources_entry)) {
         return false;
     }
 
-    auto resources_obj = _obj->FindAs<DictionaryObjectPtr>(constant::Name::Resources);
+    // An inherited resource dictionary is returned as is, shared with
+    // the ancestor /Pages node and all the other pages that inherit it
+    ObjectPtr resources_entry_obj = resources_entry;
+    auto resources_obj = ObjectUtils::ConvertTo<DictionaryObjectPtr>(resources_entry_obj);
     auto resources = make_deferred<ResourceDictionary>(resources_obj);
     result = resources;
     return true;
@@ -57,12 +62,38 @@ bool PageObject::GetRectangle(const NameObject& name, OutputRectanglePtr& result
     return true;
 }
 
+bool PageObject::GetInheritableRectangle(const NameObject& name, OutputRectanglePtr& result) const {
+
+    // The page's own entry writes through to the page
+    if (_obj->Contains(name)) {
+        return GetRectangle(name, result);
+    }
+
+    OutputObjectPtr inherited_entry;
+    if (!SemanticUtils::FindInheritedEntry(_obj, name, inherited_entry)) {
+        return false;
+    }
+
+    result = CreateDetachedRectangle(inherited_entry);
+    return true;
+}
+
+RectanglePtr PageObject::CreateDetachedRectangle(const ObjectPtr& entry) {
+    auto box_obj = ObjectUtils::ConvertTo<ArrayObjectPtr<RealObjectPtr>>(entry);
+    auto inherited_box = make_deferred<Rectangle>(box_obj);
+
+    // An inherited box belongs to an ancestor /Pages node and applies to all
+    // of its pages. A copy prevents the rectangle setters from changing the
+    // other pages. To change this page, pass the rectangle to the page setter.
+    return inherited_box->Copy();
+}
+
 void PageObject::SetRectangle(const NameObject& name, RectanglePtr value) {
     _obj->Insert(name, value->GetObject(), true);
 }
 
 bool PageObject::GetMediaBox(OutputRectanglePtr& result) const {
-    return GetRectangle(Name::MediaBox, result);
+    return GetInheritableRectangle(Name::MediaBox, result);
 }
 
 void PageObject::SetMediaBox(RectanglePtr media_box) {
@@ -70,7 +101,19 @@ void PageObject::SetMediaBox(RectanglePtr media_box) {
 }
 
 bool PageObject::GetCropBox(OutputRectanglePtr& result) const {
-    return GetRectangle(Name::CropBox, result);
+    if (GetInheritableRectangle(Name::CropBox, result)) {
+        return true;
+    }
+
+    // The default crop box is the media box (Table 30). It is a different
+    // entry, so it is returned as a copy, even if it is the page's own.
+    OutputObjectPtr media_box_entry;
+    if (!SemanticUtils::FindInheritedEntry(_obj, Name::MediaBox, media_box_entry)) {
+        return false;
+    }
+
+    result = CreateDetachedRectangle(media_box_entry);
+    return true;
 }
 
 void PageObject::SetCropBox(RectanglePtr value) {
@@ -101,14 +144,15 @@ void PageObject::SetArtBox(RectanglePtr value) {
     SetRectangle(Name::ArtBox, value);
 }
 
-bool PageObject::GetRotate(types::big_int& result) const {
-    if (!_obj->Contains(Name::Rotate)) {
-        return false;
+types::big_int PageObject::GetRotate() const {
+    OutputObjectPtr rotate_entry;
+    if (!SemanticUtils::FindInheritedEntry(_obj, Name::Rotate, rotate_entry)) {
+        return 0;
     }
 
-    auto rotate = _obj->FindAs<IntegerObjectPtr>(Name::Rotate);
-    result = rotate->GetIntegerValue();
-    return true;
+    ObjectPtr rotate_obj = rotate_entry;
+    auto rotate = ObjectUtils::ConvertTo<IntegerObjectPtr>(rotate_obj);
+    return rotate->GetIntegerValue();
 }
 
 void PageObject::SetRotate(types::big_int value) {
@@ -252,24 +296,6 @@ PageObjectPtr PageObject::Create(DocumentPtr document) {
 
 PageObjectPtr PageObject::Create(syntax::DictionaryObjectPtr obj) {
     return make_deferred<PageObject>(obj);
-}
-
-bool PageObjectExtensions::GetInheritableResources(const PageObject& obj, OutputResourceDictionaryPtr& result) {
-    auto page_dictionary = obj.GetObject();
-    if (!page_dictionary->Contains(constant::Name::Resources)) {
-        if (!page_dictionary->Contains(constant::Name::Parent)) {
-            return false;
-        }
-
-        auto parent_dictionary_obj = page_dictionary->FindAs<DictionaryObjectPtr>(constant::Name::Parent);
-        auto parent_obj = PageObject::Create(parent_dictionary_obj);
-        return GetInheritableResources(*parent_obj, result);
-    }
-
-    auto resources_obj = page_dictionary->FindAs<DictionaryObjectPtr>(constant::Name::Resources);
-    auto resources = make_deferred<ResourceDictionary>(resources_obj);
-    result = resources;
-    return true;
 }
 
 } // semantics

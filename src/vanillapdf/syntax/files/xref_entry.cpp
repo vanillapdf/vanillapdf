@@ -8,6 +8,8 @@
 #include "syntax/utils/output_pointer.h"
 #include "syntax/exceptions/syntax_exceptions.h"
 
+#include "utils/streams/input_position_guard.h"
+
 namespace vanillapdf {
 namespace syntax {
 
@@ -171,24 +173,23 @@ void XrefUsedEntry::Initialize(void) {
         LOG_ERROR_AND_THROW(ObjectMissingException, "Xref entry data offset is not initialized");
     }
 
-    ACCESS_LOCK_GUARD(m_access_lock);
-
-    if (IsInitialized()) {
-        return;
-    }
-
     auto locked_file = _file.GetReference();
     auto input = locked_file->GetInputStream();
-
-    spdlog::debug("Initializing xref USED entry {} {} at offset {}", _obj_number, _gen_number, _offset);
-
-    // In case the we have a document with XRefStm, there are multiple entries for the same object.
-    // What this means is that we are reading the same object multiple times and not sharing the reference.
-    // We should try to search for such cases before actually reading from the disk.
 
     // Multiple xref entries needs to be synchronized locking shared property such as input stream.
     // This prevents the cases, where 2 xref entries simultaneously check if the object was loaded,
     // where both of them do not find anything yet and both of them load the indirect object from disk.
+
+    // Lock order: first the input stream lock, then the entry lock.
+    //
+    // Parsing already uses this order. Example, a stream with /Length 12 0 R:
+    //   Initialize(stream entry) -> input stream lock -> parse /Length -> Initialize(entry 12) -> entry lock
+    //
+    // If this function took the entry lock first, two threads could deadlock:
+    //   Thread 1: holds the input stream lock, waits for the lock of entry 12
+    //   Thread 2: holds the lock of entry 12, waits for the input stream lock
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/696
     input->ExclusiveInputLock();
 
     auto unlock_lambda = [&input]() {
@@ -196,6 +197,18 @@ void XrefUsedEntry::Initialize(void) {
     };
 
     SCOPE_GUARD(unlock_lambda);
+
+    ACCESS_LOCK_GUARD(m_access_lock);
+
+    if (IsInitialized()) {
+        return;
+    }
+
+    spdlog::debug("Initializing xref USED entry {} {} at offset {}", _obj_number, _gen_number, _offset);
+
+    // In case the we have a document with XRefStm, there are multiple entries for the same object.
+    // What this means is that we are reading the same object multiple times and not sharing the reference.
+    // We should try to search for such cases before actually reading from the disk.
 
     auto xref_chain = locked_file->GetXrefChain(false);
 
@@ -241,21 +254,19 @@ void XrefUsedEntry::Initialize(void) {
 
     // The object was not yet loaded, read indirect object from disk
 
-    auto rewind_pos = input->GetInputPosition();
-
-    // I am not sure about this entire rewind functionality,
-    // but it was done a long time ago by someone who was really clever
-    auto rewind_lambda = [&input, rewind_pos]() {
-        input->SetInputPosition(rewind_pos);
-    };
-
-    SCOPE_GUARD(rewind_lambda);
+    // Remember the position before moving to the object, and restore it afterwards.
+    // Initialize can run inside another parse operation on the same thread:
+    //   parse stream A -> resolve /Length 12 0 R of A -> Initialize(entry 12)
+    // The parser of stream A continues from the restored position.
+    InputPositionGuard position_guard(input);
 
     Parser parser(_file, input);
 
     types::big_uint obj_number = 0;
     types::ushort gen_number = 0;
     auto object = parser.ReadIndirectObject(_offset, obj_number, gen_number);
+
+    position_guard.Restore();
 
     if (_obj_number != obj_number) {
         spdlog::warn("Object number in the XREF {} does not match the actual object {} at offset {}. Taking preference on the object", _obj_number, obj_number, _offset);

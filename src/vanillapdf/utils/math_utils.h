@@ -3,7 +3,6 @@
 
 #include "utils/conversion_utils.h"
 
-#include <cassert>
 #include <limits>
 #include <type_traits>
 
@@ -13,58 +12,79 @@ namespace vanillapdf {
 
 template <typename Result, typename ValueFirst, typename ValueSecond = ValueFirst>
 Result SafeAddition(ValueFirst number, ValueSecond addend) {
-    Result result = number + addend;
 
-    if (number < 0) {
-        if (addend < 0) {
-            if (result > number) {
-                throw std::out_of_range(
-                    fmt::format("Could not compute sum of {} and {}", number, addend));
-            }
-        }
+    // Both operands have to be representable in the result type,
+    // a value that does not fit throws ConversionException
+    auto number_converted = ValueConvertUtils::SafeConvert<Result>(number);
+    auto addend_converted = ValueConvertUtils::SafeConvert<Result>(addend);
 
-        return result;
+    // The limits are checked before the addition,
+    // because a signed overflow is undefined behaviour
+    bool is_overflow = (addend_converted > 0) && (number_converted > std::numeric_limits<Result>::max() - addend_converted);
+
+    bool is_underflow = false;
+    if constexpr (std::is_signed_v<Result>) {
+        is_underflow = (addend_converted < 0) && (number_converted < std::numeric_limits<Result>::lowest() - addend_converted);
     }
 
-    if (result < number) {
-        throw std::out_of_range(
-            fmt::format("Could not compute sum of {} and {}", number, addend));
+    if (is_overflow || is_underflow) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Could not compute sum of {} and {}", number, addend);
     }
 
-    return result;
+    return number_converted + addend_converted;
 }
 
-template <typename ResultType, typename ValueType>
-ResultType SafeMultiply(ValueType number, ValueType multiplier) {
-    // Special case
-    if (number == 0 || multiplier == 0) {
+// Absolute value in the unsigned type of the same width,
+// which can hold the absolute value of the lowest signed value as well
+template <typename T>
+std::make_unsigned_t<T> AbsoluteValue(T value) {
+    using UnsignedType = std::make_unsigned_t<T>;
+
+    if constexpr (std::is_unsigned_v<T>) {
+        return value;
+    } else {
+
+        // Unsigned negation is well defined, unlike negating the lowest signed value
+        auto value_unsigned = static_cast<UnsignedType>(value);
+        auto value_negated = static_cast<UnsignedType>(0 - value_unsigned);
+        return (value < 0) ? value_negated : value_unsigned;
+    }
+}
+
+template <typename Result, typename ValueFirst, typename ValueSecond = ValueFirst>
+Result SafeMultiply(ValueFirst number, ValueSecond multiplier) {
+
+    // Both operands have to be representable in the result type,
+    // a value that does not fit throws ConversionException
+    auto number_converted = ValueConvertUtils::SafeConvert<Result>(number);
+    auto multiplier_converted = ValueConvertUtils::SafeConvert<Result>(multiplier);
+
+    if (number_converted == 0 || multiplier_converted == 0) {
         return 0;
     }
 
-    // We need to unite singedness of all operands
-    auto converted_number = ValueConvertUtils::SafeConvert<ResultType>(number);
-    auto converted_multiplier = ValueConvertUtils::SafeConvert<ResultType>(multiplier);
+    // The limits are checked before the multiplication,
+    // because a signed overflow is undefined behaviour.
+    // The absolute values are compared in the unsigned type of the same width.
+    auto number_absolute = AbsoluteValue(number_converted);
+    auto multiplier_absolute = AbsoluteValue(multiplier_converted);
 
-    // If the maximum representable number divided by one of the operands
-    // would result in number greater than the operand means,
-    // that the multiply operation would overflow.
-    if ((std::numeric_limits<ResultType>::max() / converted_multiplier) < converted_number) {
-        throw fmt::format("Could not multiply {} by {}.The operation would overflow", converted_number, converted_multiplier);
+    // A negative product can reach one further than a positive one,
+    // the absolute value of the lowest signed value is the maximum plus one.
+    // Both operands are non-zero here, so not positive means negative.
+    using UnsignedType = std::make_unsigned_t<Result>;
+    auto limit = static_cast<UnsignedType>(std::numeric_limits<Result>::max());
+
+    bool is_negative_product = (number_converted > 0) != (multiplier_converted > 0);
+    if (is_negative_product) {
+        limit += 1;
     }
 
-    // Compute the result
-    ResultType result = (converted_number * converted_multiplier);
-
-    // Validate the result
-    if (converted_number != 0) {
-        assert((result / converted_number) == converted_multiplier);
+    if (number_absolute > limit / multiplier_absolute) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Could not multiply {} by {}. The operation would overflow", number, multiplier);
     }
 
-    if (converted_multiplier != 0) {
-        assert((result / converted_multiplier) == converted_number);
-    }
-
-    return result;
+    return number_converted * multiplier_converted;
 }
 
 template <

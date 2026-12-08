@@ -18,6 +18,7 @@
 #include "utils/streams/output_stream.h"
 #include "utils/streams/input_output_stream.h"
 #include "utils/streams/stream_utils.h"
+#include "utils/streams/input_position_guard.h"
 
 #include "utils/misc_utils.h"
 
@@ -102,11 +103,12 @@ File::~File(void) {
 
 void File::ReadStructure() {
 
-    // Holds the input lock only for raw stream I/O.
+    // Holds the input lock only while reading the file structure.
     // Released when this function returns, before the Exempt* calls in Initialize().
-    // This avoids a lock-order-inversion (M0=input_lock, M1=m_object_stream_lock):
-    //   M0->M1: Initialize() held M0 across Exempt* -> InitializeObjectStream (acquires M1)
-    //   M1->M0: InitializeObjectStream (holds M1) -> XrefUsedEntry::Initialize (acquires M0)
+    //
+    // Lock order of the file: first the input stream lock, then the object stream lock,
+    // then the lock of an xref entry. The Exempt* calls take the input stream lock
+    // themselves whenever they load objects, see InitializeObjectStream.
     _input->ExclusiveInputLock();
 
     SCOPE_GUARD_CAPTURE_REFERENCES( _input->ExclusiveInputUnlock() );
@@ -169,6 +171,20 @@ void File::Initialize() {
 }
 
 void File::InitializeObjectStream(types::big_uint object_stream_number) {
+
+    // Lock order: first the input stream lock, then the object stream lock.
+    //
+    // Parsing already uses this order. Example, a stream with /Length 12 0 R, where object 12 is compressed:
+    //   Initialize(stream entry) -> input stream lock -> parse /Length -> InitializeObjectStream -> object stream lock
+    //
+    // Without the input stream lock here, two threads could deadlock:
+    //   Thread 1: holds the input stream lock, waits for the object stream lock
+    //   Thread 2: holds the object stream lock, loads the object stream, waits for the input stream lock
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/697
+    _input->ExclusiveInputLock();
+
+    SCOPE_GUARD_CAPTURE_REFERENCES( _input->ExclusiveInputUnlock() );
 
     ACCESS_LOCK_GUARD(m_object_stream_lock);
 
@@ -267,7 +283,9 @@ bool File::SetEncryptionKey(IEncryptionKey& key) {
     IntegerObjectPtr length_bits = make_deferred<IntegerObject>(40);
     if (dict->Contains(constant::Name::Length)) {
         length_bits = dict->FindAs<IntegerObjectPtr>(constant::Name::Length);
-        assert(length_bits->GetIntegerValue() % 8 == 0 && "Key length is not multiplier of 8");
+        if (length_bits->GetIntegerValue() % 8 != 0) {
+            spdlog::warn("The encryption key length {} is not a multiple of 8 bits", length_bits->GetIntegerValue());
+        }
     }
 
     ArrayObjectPtr<StringObjectPtr> recipients;
@@ -306,7 +324,9 @@ bool File::SetEncryptionKey(IEncryptionKey& key) {
 
                 if (crypt_filter->Contains(constant::Name::Length)) {
                     length_bits = crypt_filter->FindAs<IntegerObjectPtr>(constant::Name::Length);
-                    assert(length_bits->GetIntegerValue() == 256 && "AESV3 length is not 256 bits");
+                    if (length_bits->GetIntegerValue() != 256) {
+                        spdlog::warn("The AESV3 key length is {} bits instead of 256", length_bits->GetIntegerValue());
+                    }
                 }
             }
 
@@ -389,7 +409,9 @@ bool File::SetEncryptionPassword(const Buffer& password) {
     IntegerObjectPtr length_bits = make_deferred<IntegerObject>(40);
     if (dict->Contains(constant::Name::Length)) {
         length_bits = dict->FindAs<IntegerObjectPtr>(constant::Name::Length);
-        assert(length_bits->GetIntegerValue() % 8 == 0 && "Key length is not multiplier of 8");
+        if (length_bits->GetIntegerValue() % 8 != 0) {
+            spdlog::warn("The encryption key length {} is not a multiple of 8 bits", length_bits->GetIntegerValue());
+        }
     }
 
     // The value of the P entry shall be interpreted as an unsigned 32-bit quantity
@@ -546,12 +568,6 @@ BufferPtr File::DecryptData(const Buffer& data,
     types::big_uint objNumber,
     types::ushort genNumber,
     EncryptionAlgorithm alg) {
-    // Object number zero is most probably invalid
-    // I'd like to see the document where object number zero
-    // is encrypted, because it most probably violates many
-    // rules and assertions I already have
-    assert(objNumber != 0);
-
     if (!IsEncrypted()) {
         return make_deferred_container<Buffer>(data);
     }
@@ -569,32 +585,23 @@ BufferPtr File::DecryptData(const Buffer& data,
         auto dictionary_object_number = encryption_dictionary->GetObjectNumber();
         auto dictionary_generation_number = encryption_dictionary->GetGenerationNumber();
 
-        // The idea behind this was originally check whether we are dealing with
-        // encryption dictionary based on object and generation number.
-        // However, encryption dictionary does not have to be indirect object
-        // therefore I have created SetEncryptionExempted property, which shall
-        // prohibit any decryption on such objects. If this triggers
-        // error in encryption exemption most probably occurred
-        assert(!(dictionary_object_number == objNumber
-            && dictionary_generation_number == genNumber)
-            && "Encryption dictionary shall be exempted from encryption");
-
-        // data inside encryption dictionary are not encrypted
+        // The encryption dictionary is exempted by SetEncryptionExempted. Another
+        // object with the same number, such as a second copy that the xref
+        // recovery found in the file, is not, and its data is not encrypted either
         if ((dictionary_object_number == objNumber && dictionary_generation_number == genNumber)) {
+            spdlog::warn("Object {} {} has the number of the encryption dictionary, its data is not decrypted", objNumber, genNumber);
             return make_deferred_container<Buffer>(data);
         }
     }
 
-    // Same idea as above. SetEncryptionExempted shall be used for every
-    // compressed object and there should not by any call trying to decrypt
-    // compressed objects. They are contained in streams which themselves are compressed
+    // Objects read from an object stream are exempted by SetEncryptionExempted,
+    // because the object stream itself is encrypted. The xref chain can still
+    // list a compressed entry for an object that was read elsewhere: the xref
+    // recovery scans the whole file, and a document can hold a plain copy of an
+    // object that its cross-reference stream places into an object stream
     auto object_entry = _xref->GetXrefEntry(objNumber, genNumber);
-    assert(object_entry->GetUsage() != XrefEntryBase::Usage::Compressed
-        && "Compressed objects shall be exempted from encryption");
-
-    // Any strings that are inside streams such as content streams and compressed object streams,
-    // which themselves are encrypted
     if (object_entry->GetUsage() == XrefEntryBase::Usage::Compressed) {
+        spdlog::warn("Object {} {} has a compressed xref entry, its data is not decrypted", objNumber, genNumber);
         return make_deferred_container<Buffer>(data);
     }
 
@@ -906,7 +913,13 @@ ObjectPtr File::GetIndirectObjectInternal(
                 // The object numbering does take precedence before the XREF
                 // Forcing the initialization will immediately resolve the differences
                 for (auto xref_table : _xref) {
-                    for (auto& [obj_num, xref_entry] : xref_table) {
+
+                    // Loop over a copy, because the table can change during the loop.
+                    // A compressed entry loads its object stream through GetIndirectObject.
+                    // That call can run this recovery again, and that clears the table.
+                    auto entries_to_initialize = xref_table->Entries();
+
+                    for (auto& xref_entry : entries_to_initialize) {
                         auto is_used_entry = ConvertUtils<XrefEntryBasePtr>::IsType<XrefUsedEntryBasePtr>(xref_entry);
                         if (!is_used_entry) {
                             continue;
@@ -940,8 +953,9 @@ ObjectPtr File::GetIndirectObjectInternal(
                 result = used->GetReference();
 
                 // The object numbers could have changed according to parsing
-                assert(item->GetObjectNumber() == obj_number && "Could not find correct xref entry");
-                assert(item->GetGenerationNumber() == gen_number && "Could not find correct xref entry");
+                if (item->GetObjectNumber() != obj_number || item->GetGenerationNumber() != gen_number) {
+                    spdlog::warn("Object {} {} was found as {} {} after the xref recovery", obj_number, gen_number, item->GetObjectNumber(), item->GetGenerationNumber());
+                }
             }
 
             return result;
@@ -1261,17 +1275,15 @@ BufferPtr File::GetByteRange(types::stream_size begin, types::size_type length) 
     // the digest comparison; for object parsing it produces "Could not parse object at offset".
     _input->ExclusiveInputLock();
 
-    auto rewind_pos = _input->GetInputPosition();
+    SCOPE_GUARD_CAPTURE_REFERENCES(_input->ExclusiveInputUnlock());
 
-    auto cleanup_lambda = [this, rewind_pos]() {
-        _input->SetInputPosition(rewind_pos);
-        _input->ExclusiveInputUnlock();
-    };
-
-    SCOPE_GUARD(cleanup_lambda);
+    InputPositionGuard position_guard(_input);
 
     _input->SetInputPosition(begin);
-    return _input->Read(length);
+    auto result = _input->Read(length);
+
+    position_guard.Restore();
+    return result;
 }
 
 IInputStreamPtr File::GetByteRangeStream(types::stream_size begin, types::size_type length) {
@@ -1283,18 +1295,15 @@ IInputStreamPtr File::GetByteRangeStream(types::stream_size begin, types::size_t
     // See GetByteRange - the shared cursor seek and read must be atomic under the lock.
     _input->ExclusiveInputLock();
 
-    auto rewind_pos = _input->GetInputPosition();
+    SCOPE_GUARD_CAPTURE_REFERENCES(_input->ExclusiveInputUnlock());
 
-    auto cleanup_lambda = [this, rewind_pos]() {
-        _input->SetInputPosition(rewind_pos);
-        _input->ExclusiveInputUnlock();
-    };
-
-    SCOPE_GUARD(cleanup_lambda);
+    InputPositionGuard position_guard(_input);
 
     // Avoid huge allocation and use filtering stream buffer
     _input->SetInputPosition(begin);
     auto buffer = _input->Read(length);
+
+    position_guard.Restore();
     return buffer->ToInputStream();
 }
 
@@ -1350,7 +1359,9 @@ void File::ExemptDocumentId() {
 
         if (trailer_dictionary->Contains(constant::Name::ID)) {
             auto ids = trailer_dictionary->Find(constant::Name::ID);
-            assert(!ObjectUtils::IsType<IndirectReferenceObjectPtr>(ids) && "Document ID is indirect reference");
+            if (ObjectUtils::IsType<IndirectReferenceObjectPtr>(ids)) {
+                spdlog::warn("The document ID is an indirect reference, it shall be a direct object");
+            }
 
             // I have found document, that have document ID as a single integer "77777777777777777" issue5599.pdf.
             // Adobe acrobat can open this document without any notifications,

@@ -6,6 +6,7 @@
 #include "semantics/objects/catalog.h"
 #include "semantics/objects/interactive_forms.h"
 #include "semantics/objects/field_tree.h"
+#include "semantics/utils/semantic_utils.h"
 
 #include "syntax/exceptions/syntax_exceptions.h"
 #include "syntax/objects/array_object.h"
@@ -21,68 +22,8 @@
 namespace vanillapdf {
 namespace semantics {
 
-// Follows a single /Parent hop with the shared safety rules. Table 220:
-// /Parent shall be an indirect reference. A direct object in its place is an
-// embedded copy, not a link - the actual parent node is reachable from
-// /Fields as an indirect object - so following it would inspect the wrong
-// dictionary. Visited parents are tracked by their object identity, the same
-// way DereferenceHelper guards a single dereference against cycles.
-static bool TryGetParentDictionary(
-    const syntax::DictionaryObjectPtr& current,
-    std::map<syntax::IndirectReferenceId, bool>& visited,
-    syntax::DictionaryObjectPtr& result) {
-
-    if (!current->Contains(constant::Name::Parent)) {
-        return false;
-    }
-
-    auto parent_obj = current->Find(constant::Name::Parent);
-    if (!syntax::ObjectUtils::IsType<syntax::IndirectReferenceObjectPtr>(parent_obj)) {
-        spdlog::warn("Field /Parent is not an indirect reference while walking the field hierarchy");
-        return false;
-    }
-
-    auto parent_reference = syntax::ObjectUtils::ConvertTo<syntax::IndirectReferenceObjectPtr>(parent_obj);
-
-    auto object_number = parent_reference->GetReferencedObjectNumber();
-    auto generation_number = parent_reference->GetReferencedGenerationNumber();
-    syntax::IndirectReferenceId parent_id(object_number, generation_number);
-
-    auto found = visited.find(parent_id);
-    if (found != visited.end() && found->second) {
-        spdlog::warn("Cyclic /Parent chain while walking the field hierarchy");
-        return false;
-    }
-
-    visited[parent_id] = true;
-
-    result = parent_reference->GetReferencedObjectAs<syntax::DictionaryObjectPtr>();
-    return true;
-}
-
-bool Field::FindInheritedEntry(
-    const syntax::DictionaryObjectPtr& dictionary,
-    const syntax::NameObject& key,
-    syntax::OutputObjectPtr& result) {
-
-    std::map<syntax::IndirectReferenceId, bool> visited;
-
-    syntax::DictionaryObjectPtr current = dictionary;
-
-    for (;;) {
-        if (current->Contains(key)) {
-            result = current->Find(key);
-            return true;
-        }
-
-        if (!TryGetParentDictionary(current, visited, current)) {
-            return false;
-        }
-    }
-}
-
 bool Field::GetInheritedEntry(const syntax::NameObject& key, syntax::OutputObjectPtr& result) const {
-    return FindInheritedEntry(_obj, key, result);
+    return SemanticUtils::FindInheritedEntry(_obj, key, result);
 }
 
 bool Field::IsFieldDictionary(const syntax::DictionaryObjectPtr& dictionary) {
@@ -163,14 +104,14 @@ FieldPtr Field::GetChild(types::size_type index) const {
         }
     }
 
-    LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Child field index out of range: {}", index);
+    LOG_ERROR_AND_THROW(OutOfRangeException, "Child field index {} is out of range", index);
 }
 
 bool Field::GetParent(OuputFieldPtr& result) const {
     std::map<syntax::IndirectReferenceId, bool> visited;
 
     syntax::DictionaryObjectPtr parent_dictionary;
-    if (!TryGetParentDictionary(_obj, visited, parent_dictionary)) {
+    if (!SemanticUtils::TryGetParentDictionary(_obj, visited, parent_dictionary)) {
         return false;
     }
 
@@ -223,7 +164,7 @@ WidgetAnnotationPtr Field::GetWidget(types::size_type index) const {
         }
     }
 
-    LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Widget index out of range: {}", index);
+    LOG_ERROR_AND_THROW(OutOfRangeException, "Widget index {} is out of range", index);
 }
 
 void Field::AddWidget(WidgetAnnotationPtr widget) {
@@ -321,7 +262,7 @@ BufferPtr Field::GetQualifiedName() const {
 
             partial_names.push_back(partial_name_utf8);
         }
-    } while (TryGetParentDictionary(current, visited, current));
+    } while (SemanticUtils::TryGetParentDictionary(current, visited, current));
 
     auto qualified_name = fmt::format("{}", fmt::join(partial_names.rbegin(), partial_names.rend(), "."));
     return make_deferred_container<Buffer>(qualified_name.begin(), qualified_name.end());
@@ -332,7 +273,7 @@ FieldPtr Field::Create(syntax::DictionaryObjectPtr root) {
     // /FT is inheritable - a terminal field merged into its widget annotation
     // frequently carries the field type only on the parent field
     syntax::OutputObjectPtr type_entry;
-    if (!FindInheritedEntry(root, constant::Name::FT, type_entry)) {
+    if (!SemanticUtils::FindInheritedEntry(root, constant::Name::FT, type_entry)) {
         return make_deferred<NonTerminalField>(root);
     }
 

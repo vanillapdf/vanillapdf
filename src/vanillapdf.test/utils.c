@@ -160,6 +160,7 @@ error_type process_constants(void) {
     dummy_error = VANILLAPDF_ERROR_CRYPTO;
     dummy_error = VANILLAPDF_ERROR_IMAGE_CODEC;
     dummy_error = VANILLAPDF_ERROR_INVALID_OPERATION;
+    dummy_error = VANILLAPDF_ERROR_OUT_OF_RANGE;
     dummy_error = VANILLAPDF_ERROR_GENERAL;
 
     // Syntax errors

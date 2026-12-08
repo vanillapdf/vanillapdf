@@ -1,7 +1,9 @@
 name: Backport
 
 on:
-  pull_request_target:
+  # pull_request_target is blocked by default on public repositories. Our
+  # PRs come from branches in this repository, so pull_request still gets BOT_TOKEN.
+  pull_request:
     types: [closed, labeled]
 
 permissions:
@@ -42,6 +44,8 @@ jobs:
         if: steps.get-targets.outputs.has_targets == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          # Check out the default branch, not the merge ref of the closed PR.
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           token: ${{ secrets.BOT_TOKEN }}
 

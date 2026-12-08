@@ -48,9 +48,16 @@ REQUIRED_FILES = [
 # link against; the same format as REQUIRED_FILES. The import library has no
 # "lib" prefix: PREFIX names the DLL, IMPORT_PREFIX (empty for MSVC) the
 # import library.
+#
+# On Windows the archive also keeps the PDB of the DLL. A crash dump of the
+# released DLL, from this archive or from the NuGet package built in the same
+# job, can be read only with the PDB of the same build.
+#
+# See also: https://github.com/vanillapdf/vanillapdf/issues/703
 PLATFORM_FILES = {
     "windows": [
         ["bin/libvanillapdf.dll"],
+        ["bin/libvanillapdf.pdb"],
         ["lib/vanillapdf.lib"],
     ],
     "linux": [

@@ -7,6 +7,7 @@
 - `coverage.yml` - Code coverage with Codecov
 - `sanitizers.yml` - ASan, UBSan, and TSan checks (one workflow, 3 parallel jobs after shared vcpkg-setup)
 - `fuzzing.yml` - Fuzz testing (builds `vanillapdf.fuzzer`)
+- `fault-injection.yml` - Fault injection sweeps (`VANILLAPDF_ENABLE_FAULT_INJECTION`, Windows Debug, weekly and on changes to the testing folders). Not a required check: it stays red while the bugs it found are open, and a new red run is a finding
 - `codeql.yml` - Security analysis
 - `scorecard.yml` - OpenSSF Scorecard supply-chain analysis
 - `dependency-review.yml` - Dependency review on pull requests
@@ -15,7 +16,8 @@
 - `examples-integration.yml` - Integration testing of usage examples
 - `validate-workflows.yml` - Lints/validates the workflow YAML files
 - `build-nuget.yml` / `nightly-nuget.yml` - NuGet package building (release / nightly)
-- `build-deb-package.yml` / `build-rpm-package.yml` / `build-brew-package.yml` - Distro package building
+- `build-deb-package.yml` / `build-rpm-package.yml` - Distro package building
+- `verify-homebrew-build.yml` - Builds with the Homebrew formula's dependencies and options and runs all tests (release gate, PRs touching `homebrew/**` or `cmake/**`, weekly)
 - `github-pages.yml` - Documentation deployment
 - `update-vcpkg.yml` / `create-vcpkg-pr.yml` - vcpkg updates (vanillapdf-bot)
 - `update-homebrew.yml` - Homebrew formula PRs (vanillapdf-bot)

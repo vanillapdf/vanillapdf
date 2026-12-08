@@ -12,6 +12,42 @@ TEST(BufferArray, Conversion) {
     ASSERT_NE(unknown_buffer_array_handle.get(), nullptr);
 }
 
+// An index past the end must neither insert nor remove anything. Before the
+// bounds checks, both formed an iterator past the end of the vector, which is
+// undefined behaviour.
+TEST(BufferArray, IndexOutOfRange) {
+    HandleGuard<BufferArrayHandle, BufferArray_Release> buffer_array;
+    ASSERT_EQ(BufferArray_Create(buffer_array.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    for (int i = 0; i < 2; ++i) {
+        HandleGuard<BufferHandle, Buffer_Release> buffer;
+        ASSERT_EQ(Buffer_Create(buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(BufferArray_Append(buffer_array, buffer), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    HandleGuard<BufferHandle, Buffer_Release> inserted;
+    ASSERT_EQ(Buffer_Create(inserted.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // Inserting one past the size is outside of the array
+    EXPECT_EQ(BufferArray_Insert(buffer_array, 3, inserted), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
+    // Removing or reading at the size or beyond is outside of the array
+    EXPECT_EQ(BufferArray_Remove(buffer_array, 2), VANILLAPDF_ERROR_OUT_OF_RANGE);
+    EXPECT_EQ(BufferArray_Remove(buffer_array, 100), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
+    HandleGuard<BufferHandle, Buffer_Release> read;
+    EXPECT_EQ(BufferArray_At(buffer_array, 2, read.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
+    size_type size = 0;
+    ASSERT_EQ(BufferArray_GetSize(buffer_array, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(size, 2u);
+
+    // Inserting at the size appends the buffer
+    EXPECT_EQ(BufferArray_Insert(buffer_array, 2, inserted), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(BufferArray_GetSize(buffer_array, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(size, 3u);
+}
+
 TEST(BaseFontRange, CreateRelease) {
 
     HandleGuard<BaseFontRangeHandle, BaseFontRange_Release> font_range_ptr;

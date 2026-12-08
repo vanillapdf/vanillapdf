@@ -115,7 +115,7 @@ extern "C"
     * Indices are stable until the hierarchy is mutated. This index space is
     * the flat view's own - it is not a position for the structural
     * mutators.
-    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING when the index is out
+    * \returns \ref VANILLAPDF_ERROR_OUT_OF_RANGE when the index is out
     * of range.
     * \see \ref FieldTree_GetFieldCount
     */
@@ -170,7 +170,7 @@ extern "C"
     *
     * Together with \ref Field_GetChild this walks the whole hierarchy: the
     * top-level fields from here, every level below through the field.
-    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING when the index is out
+    * \returns \ref VANILLAPDF_ERROR_OUT_OF_RANGE when the index is out
     * of range.
     * \see \ref FieldTree_GetRootChildCount
     */
@@ -211,7 +211,7 @@ extern "C"
     * order of a page comes from its /Annots array. Otherwise identical to
     * \ref FieldTree_AddRootChild.
     *
-    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING when the index is out of
+    * \returns \ref VANILLAPDF_ERROR_OUT_OF_RANGE when the index is out of
     * range, \ref VANILLAPDF_ERROR_PARAMETER_VALUE as for
     * \ref FieldTree_AddRootChild.
     */
@@ -249,7 +249,7 @@ extern "C"
     * \ref Field_GetChildCount appends. Otherwise identical to
     * \ref FieldTree_AddChild.
     *
-    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING when the index is out of
+    * \returns \ref VANILLAPDF_ERROR_OUT_OF_RANGE when the index is out of
     * range, \ref VANILLAPDF_ERROR_PARAMETER_VALUE as for
     * \ref FieldTree_AddChild.
     */

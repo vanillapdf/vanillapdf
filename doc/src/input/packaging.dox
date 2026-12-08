@@ -9,9 +9,10 @@ common platforms using automated packaging workflows.
 
 The project includes automated GitHub Actions workflows for package generation:
 
-- **Debian packages**: `.github/workflows/packaging/build-deb-package.yml`
-- **Homebrew packages**: `.github/workflows/packaging/build-brew-package.yml`
-- **NuGet packages**: `.github/workflows/packaging/build-nuget.yml`
+- **Debian packages**: `.github/workflows/build-deb-package.yml`
+- **RPM packages**: `.github/workflows/build-rpm-package.yml`
+- **NuGet packages and binary archives**: `.github/workflows/build-nuget.yml`
+- **Homebrew build check**: `.github/workflows/verify-homebrew-build.yml`
 
 These workflows are continuously tested and use the exact configuration shown below.
 
@@ -37,26 +38,27 @@ cmake --build --preset linux-x64-gcc --target package
 
 This generates a `.deb` file that can be installed with `dpkg -i`.
 
-\section packaging_homebrew Homebrew Packages
+\section packaging_homebrew Homebrew
 
-On macOS, install the required dependencies:
+Homebrew builds the library from source with the formula in
+`homebrew/vanillapdf.rb.in`. To build with the same dependencies and options:
 \code{.bash}
-brew install openssl@4 jpeg-turbo zlib openjpeg
-\endcode
-
-Build the Homebrew package:
-\code{.bash}
+brew install fmt jpeg-turbo mimalloc openjpeg openssl@4 spdlog
 cmake --preset macos-arm64 -DCMAKE_BUILD_TYPE=Release \
+  -DVANILLAPDF_INTERNAL_VCPKG=OFF \
   -DVANILLAPDF_ENABLE_PACKAGING=ON \
   -DVANILLAPDF_EXTERNAL_OPENSSL=ON \
   -DVANILLAPDF_EXTERNAL_JPEG=ON \
   -DVANILLAPDF_EXTERNAL_OPENJPEG=ON \
   -DVANILLAPDF_EXTERNAL_ZLIB=ON \
-  -DVANILLAPDF_ENABLE_TESTS=ON
+  -DVANILLAPDF_EXTERNAL_SPDLOG=ON \
+  -DVANILLAPDF_EXTERNAL_FMT=ON \
+  -DVANILLAPDF_ENABLE_MIMALLOC=ON \
+  -DVANILLAPDF_EXTERNAL_MIMALLOC=ON
 cmake --build --preset macos-arm64 --target package
 \endcode
 
-This generates package files suitable for Homebrew distribution.
+This generates a `.tar.gz` archive.
 
 \section packaging_nuget NuGet Packages
 
@@ -84,6 +86,6 @@ cmake --build --preset windows-x64-msvc-18-static --config Release --target pack
 - **Windows**: vcpkg dependencies provide consistent, self-contained packages
 
 For automated package building in CI environments, refer to the GitHub Actions workflows
-in `.github/workflows/packaging/` which demonstrate the complete build process.
+in `.github/workflows/` which demonstrate the complete build process.
 
 */

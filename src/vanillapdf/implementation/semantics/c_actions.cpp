@@ -102,8 +102,27 @@ VANILLAPDF_API error_type CALLING_CONVENTION URIAction_GetURI(URIActionHandle* h
     try
     {
         auto value = obj->GetURI();
-        auto ptr = value.AddRefGet();
+
+        // A literal string handle cannot hold a hexadecimal string
+        auto value_converted = ObjectUtils::ConvertTo<LiteralStringObjectPtr>(value);
+
+        auto ptr = value_converted.AddRefGet();
         *result = reinterpret_cast<LiteralStringObjectHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION URIAction_GetURIString(URIActionHandle* handle, StringObjectHandle** result)
+{
+    URIAction* obj = reinterpret_cast<URIAction*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        auto value = obj->GetURI();
+        auto ptr = value.AddRefGet();
+        *result = reinterpret_cast<StringObjectHandle*>(ptr);
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS
 }

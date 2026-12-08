@@ -26,11 +26,13 @@ set(VANILLAPDF_TOOLS_SOURCES
     decrypt.cpp
     write_custom.cpp
     generate.cpp
+    stress_load.cpp
 )
 
 set(VANILLAPDF_TOOLS_HEADERS
     tools.h
     handle_guard.h
+    concurrency.h
 )
 
 set(VANILLAPDF_TOOLS_RESOURCE_FILES
@@ -98,9 +100,13 @@ endif(WIN32)
 # enables VANILLAPDF_ENABLE_TOOLS has to provide it through find_package.
 find_package(CLI11 CONFIG REQUIRED)
 
+# stress_load uses std::thread, which needs libpthread before glibc 2.34.
+find_package(Threads REQUIRED)
+
 set(VANILLAPDF_TOOLS_LIBS
     vanillapdf
     CLI11::CLI11
+    Threads::Threads
 )
 
 target_link_libraries(vanillapdf.tools PRIVATE ${VANILLAPDF_TOOLS_LIBS})
@@ -354,5 +360,18 @@ if(VANILLAPDF_ENABLE_TESTS)
     )
     set_tests_properties("Tools.remove_page.minimalist.out-of-range" PROPERTIES
         PASS_REGULAR_EXPRESSION "out of range, the document has 0 pages"
+    )
+
+    # Concurrent loading of a file whose stream /Length integers are stored in object streams.
+    # Two threads load all objects, starting at different entries, so that they initialize the object
+    # streams at the same time. A regression deadlocks, so the timeout turns the hang into a failure.
+    #
+    # See also: https://github.com/vanillapdf/vanillapdf/issues/697
+    add_test(
+        NAME "Tools.stress_load.objstm_indirect_stream_length"
+        COMMAND vanillapdf.tools stress_load -f "${VANILLAPDF_CORPUS_DIR}/custom/objstm_indirect_stream_length.pdf" -t 2 -i 100
+    )
+    set_tests_properties("Tools.stress_load.objstm_indirect_stream_length" PROPERTIES
+        TIMEOUT 60
     )
 endif()

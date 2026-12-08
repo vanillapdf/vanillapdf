@@ -69,8 +69,8 @@ FieldPtr FieldTree::GetField(types::size_type index) const {
 
     EnsureViewsBuilt();
 
-    if (index >= m_field_cache.size()) {
-        LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Field index out of range: {}", index);
+    if (m_field_cache.size() <= index) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the fields of size {}", index, m_field_cache.size());
     }
 
     return Field::Create(m_field_cache[index]);
@@ -111,8 +111,8 @@ FieldPtr FieldTree::GetRootChild(types::size_type index) const {
 
     EnsureViewsBuilt();
 
-    if (index >= m_root_children.size()) {
-        LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Root child index out of range: {}", index);
+    if (m_root_children.size() <= index) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the root children of size {}", index, m_root_children.size());
     }
 
     return Field::Create(m_root_children[index]);
@@ -143,8 +143,8 @@ void FieldTree::InsertRootChild(types::size_type index, FieldPtr child) {
     ValidateInsertion(root_level, child, subtree_nodes, subtree_names);
 
     // An index equal to the size appends, the array refuses anything beyond
-    if (index > _obj->GetSize()) {
-        LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Root child index out of range: {}", index);
+    if (_obj->GetSize() < index) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the root children of size {}", index, _obj->GetSize());
     }
 
     auto child_dictionary = child->GetObject();
@@ -181,12 +181,19 @@ void FieldTree::InsertChild(FieldPtr parent, types::size_type index, FieldPtr ch
     std::set<std::string> subtree_names;
     ValidateInsertion(parent_dictionary, child, subtree_nodes, subtree_names);
 
-    auto kids = CreateKids(*parent_dictionary);
+    // Checked before the /Kids array is created, so a refusal leaves the parent unchanged
+    types::size_type kids_size = 0;
+    if (parent_dictionary->Contains(constant::Name::Kids)) {
+        auto existing_kids = parent_dictionary->FindAs<syntax::MixedArrayObjectPtr>(constant::Name::Kids);
+        kids_size = existing_kids->GetSize();
+    }
 
     // An index equal to the size appends, the array refuses anything beyond
-    if (index > kids->GetSize()) {
-        LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Child index out of range: {}", index);
+    if (kids_size < index) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the children of size {}", index, kids_size);
     }
+
+    auto kids = CreateKids(*parent_dictionary);
 
     auto child_dictionary = child->GetObject();
     auto child_reference = make_deferred<syntax::IndirectReferenceObject>(child_dictionary);

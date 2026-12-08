@@ -108,6 +108,10 @@ TEST(FileStructureValidator, IssueAccessorsOnValidFile) {
     size_type issue_count = 0;
     ASSERT_EQ(FileStructureValidationResult_GetIssueCount(result, &issue_count), VANILLAPDF_ERROR_SUCCESS);
 
+    // The issue count is outside of the issues
+    HandleGuard<FileStructureIssueHandle, FileStructureIssue_Release> beyond_issue;
+    EXPECT_EQ(FileStructureValidationResult_GetIssueAt(result, issue_count, beyond_issue.out()), VANILLAPDF_ERROR_OUT_OF_RANGE);
+
     // Iterate all issues and verify accessors work
     for (size_type i = 0; i < issue_count; i += 1) {
         HandleGuard<FileStructureIssueHandle, FileStructureIssue_Release> issue;

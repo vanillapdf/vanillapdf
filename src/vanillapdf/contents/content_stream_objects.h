@@ -33,7 +33,7 @@ public:
     virtual std::string ToPdf() const override;
 
     types::size_type GetOperationsSize(void) const { return _operations.size(); }
-    OperationBasePtr GetOperationAt(types::size_type at) const { return _operations.at(at); }
+    OperationBasePtr GetOperationAt(types::size_type at) const;
 
 private:
     BaseOperationCollection _operations;

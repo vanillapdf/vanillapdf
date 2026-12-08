@@ -34,6 +34,7 @@ paths:
 - `VANILLAPDF_ERROR_GENERAL` - Unknown error (check logging)
 - `VANILLAPDF_ERROR_INSUFFICIENT_SPACE` - Buffer too small
 - `VANILLAPDF_ERROR_INVALID_OPERATION` - Valid parameters, but a precondition the caller can query does not hold (e.g. `Object_GetObjectNumber` on a direct object); null handles stay `PARAMETER_VALUE`
+- `VANILLAPDF_ERROR_OUT_OF_RANGE` - A value is outside of its allowed range, e.g. an overflowing `SafeAddition`/`SafeMultiply` result (#684)
 - `VANILLAPDF_ERROR_ZLIB_DATA` - Corrupted compressed data
 
 **License:**

@@ -8,6 +8,7 @@
 #include "syntax/exceptions/syntax_exceptions.h"
 
 #include "utils/streams/stream_utils.h"
+#include "utils/streams/input_position_guard.h"
 
 namespace vanillapdf {
 namespace syntax {
@@ -80,7 +81,28 @@ Object::Type StreamObject::GetObjectType(void) const noexcept {
 }
 
 StreamObject* StreamObject::Clone(void) const {
-    StreamObjectPtr result(pdf_new StreamObject(), false);
+    std::unique_ptr<StreamObject> result(pdf_new StreamObject());
+
+    // The clone is usually attached to a different file and cannot load the body
+    // from this offset later, so load it now. Do it before taking the
+    // recursive _access_lock: otherwise the unlock in GetBodyRaw() would not
+    // release it around the file I/O, and the I/O could deadlock with parsing.
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/662
+    if (_raw_data_offset != constant::BAD_OFFSET) {
+        GetBodyRaw();
+
+        // An encrypted body can be decrypted only with the key of the object number
+        // it was written with, and the clone may get a different object number.
+        // Decrypt it now; the writer encrypts it again for the object number of the clone.
+        //
+        // See also: https://github.com/vanillapdf/vanillapdf/issues/714
+        auto locked_file = m_file.GetReference();
+        bool is_file_encrypted = locked_file->IsInitialized() && locked_file->IsEncrypted();
+
+        if (is_file_encrypted) {
+            GetBodyDecrypted();
+        }
+    }
 
     ACCESS_LOCK_GUARD(_access_lock);
 
@@ -106,8 +128,8 @@ StreamObject* StreamObject::Clone(void) const {
 
     result->SetInitialized();
 
-    CloneBaseProperties(result);
-    return result.detach();
+    CloneBaseProperties(result.get());
+    return result.release();
 }
 
 void StreamObject::SetFile(WeakReference<File> file) {
@@ -143,19 +165,25 @@ BufferPtr StreamObject::LoadBody(types::stream_offset offset) const {
     auto input = locked_file->GetInputStream();
 
     input->ExclusiveInputLock();
+
+    SCOPE_GUARD_CAPTURE_REFERENCES(input->ExclusiveInputUnlock());
+
+    // Remember the position before moving to the stream data, and restore it afterwards.
+    // LoadBody can run inside another parse operation on the same thread:
+    //   parse stream A -> resolve /Length of A -> load object stream -> LoadBody(object stream)
+    // The parser of stream A continues from the restored position.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/698
+    InputPositionGuard position_guard(input);
+
     input->SetInputPosition(offset);
 
-    auto pos = input->GetInputPosition();
-
-    auto cleanup_lambda = [&input, pos]() {
-        input->SetInputPosition(pos);
-        input->ExclusiveInputUnlock();
-    };
-
-    SCOPE_GUARD(cleanup_lambda);
-
     auto size = _header->FindAs<IntegerObjectPtr>(constant::Name::Length);
-    return input->Read(size->SafeConvert<types::size_type>());
+    auto size_converted = size->SafeConvert<types::size_type>();
+    auto body = input->Read(size_converted);
+
+    position_guard.Restore();
+    return body;
 }
 
 BufferPtr StreamObject::GetBodyRaw() const {

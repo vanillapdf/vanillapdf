@@ -134,6 +134,7 @@ jobs:
           fi
           CMAKE_ARGS="$CMAKE_ARGS -DVANILLAPDF_ENABLE_TESTS=ON"
           CMAKE_ARGS="$CMAKE_ARGS -DVANILLAPDF_ENABLE_PACKAGING=ON"
+          CMAKE_ARGS="$CMAKE_ARGS -DVANILLAPDF_ENABLE_MIMALLOC=ON"
           cmake --preset ${{ matrix.config.preset }} $CMAKE_ARGS
 
       - name: Build ${{ matrix.config.name }}
@@ -231,6 +232,7 @@ jobs:
           fi
           CMAKE_ARGS="$CMAKE_ARGS -DVANILLAPDF_ENABLE_TESTS=ON"
           CMAKE_ARGS="$CMAKE_ARGS -DVANILLAPDF_ENABLE_PACKAGING=ON"
+          CMAKE_ARGS="$CMAKE_ARGS -DVANILLAPDF_ENABLE_MIMALLOC=ON"
           cmake --preset ${{ matrix.config.preset }} $CMAKE_ARGS
 
       - name: Build ${{ matrix.config.name }}
@@ -328,6 +330,7 @@ jobs:
           fi
           CMAKE_ARGS="$CMAKE_ARGS -DVANILLAPDF_ENABLE_TESTS=ON"
           CMAKE_ARGS="$CMAKE_ARGS -DVANILLAPDF_ENABLE_PACKAGING=ON"
+          CMAKE_ARGS="$CMAKE_ARGS -DVANILLAPDF_ENABLE_MIMALLOC=ON"
           CMAKE_ARGS="$CMAKE_ARGS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0"
           CMAKE_ARGS="$CMAKE_ARGS -DVCPKG_OVERLAY_TRIPLETS=${{ github.workspace }}/cmake/overlays"
           cmake --preset ${{ matrix.config.preset }} $CMAKE_ARGS
@@ -413,3 +416,86 @@ jobs:
         with:
           name: vanillapdf${{ inputs.build_suffix && format('-{0}', inputs.build_suffix) || '' }}
           path: '*.nupkg'
+
+
+  # Consume the packages the way a .NET application does. A publish for one runtime
+  # identifier, regular or Native AOT, must hold only the matching binary, in the root.
+  # .NET Framework gets the Windows binaries in runtimes/<rid>/native from our targets.
+  verify-nuget-packages:
+    name: verify ${{ matrix.config.runtime }}
+    runs-on: ${{ matrix.config.os }}
+    timeout-minutes: 30
+
+    needs:
+      - build-vanillapdf-core
+
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - os: ubuntu-latest
+            runtime: linux-x64
+            library: libvanillapdf.so
+
+          - os: windows-2025
+            runtime: win-x64
+            library: libvanillapdf.dll
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: nuget/tests/dotnet
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      # Native AOT links with the platform toolchain
+      - name: Install Native AOT prerequisites (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y clang zlib1g-dev
+
+      # nuget.config next to the test project reads the packages from feed/
+      - name: Download runtime packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: vanillapdf.runtime.*
+          path: nuget/tests/dotnet/feed
+          merge-multiple: true
+
+      - name: Download vanillapdf package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: vanillapdf${{ inputs.build_suffix && format('-{0}', inputs.build_suffix) || '' }}
+          path: nuget/tests/dotnet/feed
+
+      - name: Check the headers in the vanillapdf package
+        if: runner.os == 'Linux'
+        run: unzip -l feed/vanillapdf.[0-9]*.nupkg | grep 'build/native/include/vanillapdf/c_vanillapdf_config.h'
+
+      - name: Publish for ${{ matrix.config.runtime }}
+        run: |
+          dotnet publish -c Release -f net10.0 -r ${{ matrix.config.runtime }} --no-self-contained -o out-publish
+          test -f out-publish/${{ matrix.config.library }}
+          test ! -e out-publish/runtimes
+          ./out-publish/NuGetConsumer
+
+      - name: Publish for ${{ matrix.config.runtime }} with Native AOT
+        run: |
+          dotnet publish -c Release -f net10.0 -r ${{ matrix.config.runtime }} -p:VanillaPdfPublishAot=true -o out-aot
+          test -f out-aot/${{ matrix.config.library }}
+          test ! -e out-aot/runtimes
+          ./out-aot/NuGetConsumer
+
+      - name: Build for .NET Framework
+        if: runner.os == 'Windows'
+        run: |
+          dotnet build -c Release -f net481 -o out-netfx
+          # Only the Windows binaries, nothing else
+          test "$(ls out-netfx/runtimes | wc -l)" -eq 3
+          for runtime in win-arm64 win-x64 win-x86; do
+            test -f out-netfx/runtimes/$runtime/native/libvanillapdf.dll
+          done

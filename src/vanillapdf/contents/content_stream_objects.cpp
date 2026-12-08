@@ -19,6 +19,14 @@ TextObject::TextObject(const contents::BaseOperationCollection& ops)
     : _operations(ops) {
 }
 
+OperationBasePtr TextObject::GetOperationAt(types::size_type at) const {
+    if (_operations.size() <= at) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the text object operations of size {}", at, _operations.size());
+    }
+
+    return _operations[at];
+}
+
 std::string TextObject::ToPdf() const {
     auto stream = StreamUtils::InputOutputStreamFromMemory();
 

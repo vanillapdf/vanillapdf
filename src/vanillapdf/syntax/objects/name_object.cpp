@@ -133,11 +133,11 @@ void NameObject::ToPdfStreamInternal(IOutputStreamPtr output) const {
 }
 
 NameObject* NameObject::Clone(void) const {
-    NameObjectPtr result(pdf_new NameObject(), false);
+    std::unique_ptr<NameObject> result(pdf_new NameObject());
     result->SetValue(_value->Clone());
 
-    CloneBaseProperties(result);
-    return result.detach();
+    CloneBaseProperties(result.get());
+    return result.release();
 }
 
 std::string NameObject::GetHexadecimalNotation(char ch) const {

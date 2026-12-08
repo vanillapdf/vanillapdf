@@ -133,6 +133,15 @@ extern "C"
 
     /**
     * \brief
+    * A value is outside of its allowed range.
+    *
+    * For example, the result of a computation on values from the document
+    * does not fit into its type.
+    */
+    VANILLAPDF_API extern const error_type VANILLAPDF_ERROR_OUT_OF_RANGE;
+
+    /**
+    * \brief
     * An unknown error has occurred.
     *
     * Try to turn on \ref Logging for extended informations.

@@ -35,6 +35,7 @@ public:
     bool IsBitSet(int pos) const;
 
     size_t Hash() const;
+    bool Equals(NumericObjectBackendPtr other) const;
     NumericObjectBackend* Clone(void) const;
 
     std::string ToString(void) const;

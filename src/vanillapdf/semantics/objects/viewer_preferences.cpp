@@ -33,7 +33,15 @@ types::size_type PageRange::GetSize(void) const {
 }
 
 PageRange::SubRangePtr PageRange::At(types::size_type at) const {
-    return make_deferred<SubRange>(_obj->GetValue(at), _obj->GetValue(at + 1));
+
+    // Checking the index first also keeps the multiplication below from overflowing
+    if (at >= GetSize()) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the page range of size {}", at, GetSize());
+    }
+
+    // Every subrange takes two entries of the array, the first and the last page
+    auto first_index = at * 2;
+    return make_deferred<SubRange>(_obj->GetValue(first_index), _obj->GetValue(first_index + 1));
 }
 
 bool ViewerPreferences::HideToolbar(syntax::BooleanObjectPtr& result) const {

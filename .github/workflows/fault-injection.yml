@@ -1,0 +1,80 @@
+name: Fault injection
+
+# Builds the library with VANILLAPDF_ENABLE_FAULT_INJECTION and runs the fault
+# injection tests: the sweeps fail every allocation, read, write and seek of a
+# document round trip in turn, each in its own process, and check that the
+# library reports an error or recovers, without crashing or leaking objects.
+#
+# Not a required check. The sweeps keep failing until the bugs they found are
+# fixed, and are expected to find new ones as the code changes, so a red run
+# here is a finding to look into, not a broken build.
+#
+# See also: https://github.com/vanillapdf/vanillapdf/issues/723
+# See also: https://github.com/vanillapdf/vanillapdf/issues/724
+# See also: https://github.com/vanillapdf/vanillapdf/issues/725
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 5 * * 1'  # Every Monday at 5 AM UTC, after the nightly scan and the fuzzing
+  push:
+    branches: [main]
+    paths:
+      - 'src/vanillapdf/testing/**'
+      - 'src/vanillapdf.unittest/testing/**'
+      - '.github/workflows/fault-injection.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/vanillapdf/testing/**'
+      - 'src/vanillapdf.unittest/testing/**'
+      - '.github/workflows/fault-injection.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VCPKG_ROOT: external/vcpkg
+  VCPKG_DISABLE_METRICS: 1
+  BUILD_PRESET: windows-x64-msvc-18
+
+  # Debug, so that the checks of the debug runtime (iterators, heap) also run
+  # on the error paths
+  BUILD_TYPE: Debug
+
+jobs:
+  fault-injection:
+    name: win.2025-x64-fault-injection - Debug
+    runs-on: windows-2025
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          submodules: recursive
+
+      - name: Bootstrap vcpkg
+        run: ${{ github.workspace }}\\external\\vcpkg\\bootstrap-vcpkg.bat
+
+      - name: Configure
+        run: cmake --preset ${{ env.BUILD_PRESET }} -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} -DVANILLAPDF_ENABLE_TESTS=ON -DVANILLAPDF_ENABLE_FAULT_INJECTION=ON
+
+      # The fault injection tests are part of the unit tests, nothing else is needed
+      - name: Build
+        run: cmake --build --preset ${{ env.BUILD_PRESET }} --config ${{ env.BUILD_TYPE }} --target vanillapdf.unittest
+
+      # Each failing hit prints the call stack of the injected fault and a
+      # summary of the failing hits per point
+      - name: Test
+        run: ctest --preset ${{ env.BUILD_PRESET }} -C ${{ env.BUILD_TYPE }} -R "FaultInjection" --output-on-failure
+
+      - name: Upload test log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: fault-injection-log
+          path: build/${{ env.BUILD_PRESET }}/Testing/Temporary/LastTest.log

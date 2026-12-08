@@ -63,5 +63,8 @@ ImageCodecErrorException::ImageCodecErrorException(const std::string& msg) : Exc
 InvalidOperationException::InvalidOperationException(const char * const & msg) : ExceptionBase(msg) {}
 InvalidOperationException::InvalidOperationException(const std::string& msg) : ExceptionBase(msg) {}
 
+OutOfRangeException::OutOfRangeException(const char * const & msg) : ExceptionBase(msg) {}
+OutOfRangeException::OutOfRangeException(const std::string& msg) : ExceptionBase(msg) {}
+
 } // vanillapdf
 

@@ -30,15 +30,15 @@ namespace vanillapdf {
 //   LiteralStringObjectToPdf/empty                2250        1535     +47%
 //   RealObjectToPdf/no_precision                   609         531     +15%
 //
-class Versionable : public virtual IUnknown {
+class Versionable : public IUnknown {
 public:
     Versionable() = default;
 
     // Copy/move: intentionally do not copy version state.
     // A copied object starts as clean with version 0.
-    Versionable(const Versionable&) noexcept : m_version(0), m_initialized(false) {}
+    Versionable(const Versionable& other) noexcept : IUnknown(other), m_version(0), m_initialized(false) {}
     Versionable& operator=(const Versionable&) noexcept { return *this; }
-    Versionable(Versionable&&) noexcept : m_version(0), m_initialized(false) {}
+    Versionable(Versionable&& other) noexcept : IUnknown(other), m_version(0), m_initialized(false) {}
     Versionable& operator=(Versionable&&) noexcept { return *this; }
 
     uint32_t GetVersion() const noexcept {

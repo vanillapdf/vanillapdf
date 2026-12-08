@@ -43,13 +43,21 @@ MixedArrayObject::size_type MixedArrayObject::GetSize(void) const {
 ContainableObjectPtr MixedArrayObject::GetValue(size_type at) const {
     ACCESS_LOCK_GUARD(m_access_lock);
 
-    return _list.at(at);
+    if (_list.size() <= at) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the array of size {}", at, _list.size());
+    }
+
+    return _list[at];
 }
 
 ContainableObjectPtr MixedArrayObject::GetValue(size_type at) {
     ACCESS_LOCK_GUARD(m_access_lock);
 
-    return _list.at(at);
+    if (_list.size() <= at) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the array of size {}", at, _list.size());
+    }
+
+    return _list[at];
 }
 
 void MixedArrayObject::SetFile(WeakReference<File> file) {
@@ -87,7 +95,7 @@ bool MixedArrayObject::IsDirty() const {
 }
 
 MixedArrayObject* MixedArrayObject::Clone(void) const {
-    MixedArrayObjectPtr result(pdf_new MixedArrayObject(), false);
+    std::unique_ptr<MixedArrayObject> result(pdf_new MixedArrayObject());
 
     ACCESS_LOCK_GUARD(m_access_lock);
 
@@ -96,8 +104,8 @@ MixedArrayObject* MixedArrayObject::Clone(void) const {
         result->Append(cloned);
     }
 
-    CloneBaseProperties(result);
-    return result.detach();
+    CloneBaseProperties(result.get());
+    return result.release();
 }
 
 void MixedArrayObject::Append(ContainableObjectPtr value) {
@@ -111,8 +119,9 @@ void MixedArrayObject::Append(ContainableObjectPtr value) {
 void MixedArrayObject::Insert(size_type at, ContainableObjectPtr value) {
     ACCESS_LOCK_GUARD(m_access_lock);
 
-    if (at > _list.size()) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Index {} was outside the bounds of the array of size {}", at, _list.size());
+    // Inserting at the size appends the value
+    if (_list.size() < at) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the array of size {}", at, _list.size());
     }
 
     _list.insert(_list.begin() + at, value);
@@ -123,7 +132,7 @@ void MixedArrayObject::Insert(size_type at, ContainableObjectPtr value) {
 bool MixedArrayObject::Remove(size_type at) {
     ACCESS_LOCK_GUARD(m_access_lock);
 
-    if (at >= _list.size()) {
+    if (_list.size() <= at) {
         return false;
     }
 
@@ -150,8 +159,8 @@ void MixedArrayObject::Clear() {
 void MixedArrayObject::SetValue(size_type at, ContainableObjectPtr value) {
     ACCESS_LOCK_GUARD(m_access_lock);
 
-    if (at >= _list.size()) {
-        LOG_ERROR_AND_THROW(InvalidParameterException, "Index {} was outside the bounds of the array of size {}", at, _list.size());
+    if (_list.size() <= at) {
+        LOG_ERROR_AND_THROW(OutOfRangeException, "Index {} is outside of the array of size {}", at, _list.size());
     }
 
     _list[at] = value;

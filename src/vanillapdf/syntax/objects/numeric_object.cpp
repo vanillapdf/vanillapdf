@@ -167,8 +167,7 @@ types::big_uint NumericObjectBackend::GetUnsignedIntegerValue(void) const {
     }
 
     if (m_type == Type::Real) {
-        auto integer = ValueConvertUtils::SafeConvert<types::big_int>(m_real);
-        return ValueConvertUtils::SafeConvert<types::big_uint>(integer);
+        return ValueConvertUtils::SafeConvert<types::big_uint>(m_real);
     }
 
     assert(false && "Unknown numeric type");
@@ -242,6 +241,17 @@ std::string NumericObjectBackend::ToString(void) const {
 
     assert(false && "Unknown numeric type");
     LOG_ERROR_AND_THROW(InvalidParameterException, "Unknown numeric type: {}", static_cast<int>(m_type));
+}
+
+bool NumericObjectBackend::Equals(NumericObjectBackendPtr other) const {
+
+    // A real number compares by its real value, the same as RealObject::Equals does.
+    // Reading it as an integer would fail for a fractional value.
+    if (m_type == Type::Real || other->m_type == Type::Real) {
+        return GetRealValue() == other->GetRealValue();
+    }
+
+    return GetIntegerValue() == other->GetIntegerValue();
 }
 
 size_t NumericObjectBackend::Hash() const {

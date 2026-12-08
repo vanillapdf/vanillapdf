@@ -42,6 +42,7 @@ void register_remove_page(CLI::App& app, int& exit_code);
 void register_verify(CLI::App& app, int& exit_code);
 void register_validate(CLI::App& app, int& exit_code);
 void register_generate(CLI::App& app, int& exit_code);
+void register_stress_load(CLI::App& app, int& exit_code);
 
 // Some parameters to functions are unused
 #define UNUSED(x) (void)(x)
