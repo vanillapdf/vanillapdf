@@ -224,7 +224,7 @@ bool IndirectReferenceObject::Equals(ObjectPtr other) const {
 }
 
 IndirectReferenceObject* IndirectReferenceObject::Clone(void) const {
-    IndirectReferenceObjectPtr result(pdf_new IndirectReferenceObject(), false);
+    std::unique_ptr<IndirectReferenceObject> result(pdf_new IndirectReferenceObject());
 
     ACCESS_LOCK_GUARD(m_access_lock);
 
@@ -234,9 +234,9 @@ IndirectReferenceObject* IndirectReferenceObject::Clone(void) const {
     result->SetReferencedObjectNumber(object_number);
     result->SetReferencedGenerationNumber(generation_number);
 
-    CloneBaseProperties(result);
+    CloneBaseProperties(result.get());
 
-    return result.detach();
+    return result.release();
 }
 
 } // syntax

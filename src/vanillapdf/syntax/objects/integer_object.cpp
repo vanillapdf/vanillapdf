@@ -28,11 +28,11 @@ bool IntegerObject::Equals(ObjectPtr other) const {
 
 IntegerObject* IntegerObject::Clone(void) const {
     NumericObjectBackendPtr new_value(m_value->Clone());
-    IntegerObjectPtr result(pdf_new IntegerObject(new_value), false);
+    std::unique_ptr<IntegerObject> result(pdf_new IntegerObject(new_value));
 
-    CloneBaseProperties(result);
+    CloneBaseProperties(result.get());
 
-    return result.detach();
+    return result.release();
 }
 
 void IntegerObject::ToPdfStreamInternal(IOutputStreamPtr output) const {

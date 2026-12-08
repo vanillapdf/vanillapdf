@@ -113,6 +113,14 @@ public:
 
     virtual size_t Hash() const = 0;
     virtual bool Equals(ObjectPtr other) const = 0;
+
+    // Returns a new object with a reference count of 0. The caller takes it into a Deferred.
+    //
+    // Implementations hold the new object in a std::unique_ptr until they return it.
+    // A Deferred created without a reference (add_ref = false) does not own the object:
+    // if the clone throws, its destructor decrements the count from 0, and the object leaks.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/724
     virtual Object* Clone(void) const = 0;
 
     // Raw pointer, because at this point the smart pointer may not be constructed

@@ -80,7 +80,7 @@ Object::Type StreamObject::GetObjectType(void) const noexcept {
 }
 
 StreamObject* StreamObject::Clone(void) const {
-    StreamObjectPtr result(pdf_new StreamObject(), false);
+    std::unique_ptr<StreamObject> result(pdf_new StreamObject());
 
     // The clone is usually attached to a different file and cannot load the body
     // from this offset later, so load it now. Do it before taking the
@@ -127,8 +127,8 @@ StreamObject* StreamObject::Clone(void) const {
 
     result->SetInitialized();
 
-    CloneBaseProperties(result);
-    return result.detach();
+    CloneBaseProperties(result.get());
+    return result.release();
 }
 
 void StreamObject::SetFile(WeakReference<File> file) {

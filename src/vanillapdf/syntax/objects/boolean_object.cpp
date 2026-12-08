@@ -41,12 +41,12 @@ void BooleanObject::ToPdfStreamInternal(IOutputStreamPtr output) const {
 }
 
 BooleanObject* BooleanObject::Clone(void) const {
-    BooleanObjectPtr result(pdf_new BooleanObject(), false);
+    std::unique_ptr<BooleanObject> result(pdf_new BooleanObject());
     result->SetValue(m_value);
 
-    CloneBaseProperties(result);
+    CloneBaseProperties(result.get());
 
-    return result.detach();
+    return result.release();
 }
 
 } // syntax

@@ -99,7 +99,14 @@ bool IUnknown::TryAddRef() noexcept {
 }
 
 void IUnknown::Release() noexcept {
-    if (--m_ref_counter == 0) {
+    auto previous_count = m_ref_counter.fetch_sub(1);
+
+    // Releasing an object with no references wraps the counter around, and the object leaks.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/724
+    assert(previous_count != 0 && "Release of an object with no references");
+
+    if (previous_count == 1) {
         delete this;
     }
 }
