@@ -2,6 +2,7 @@
 
 #include "utils/streams/stream_utils.h"
 #include "utils/streams/input_stream.h"
+#include "testing/fault_injection.h"
 
 #include "utils/constants.h"
 
@@ -18,6 +19,8 @@ InputStream::InputStream(std::shared_ptr<std::istream> stream) : m_stream(stream
 }
 
 BufferPtr InputStream::Read(types::stream_size len) {
+    VANILLAPDF_FAULT_POINT(StreamRead);
+
     BufferPtr result = make_deferred_container<Buffer>(len);
     m_stream->read(result->data(), len);
 
@@ -35,6 +38,8 @@ BufferPtr InputStream::Read(types::stream_size len) {
 }
 
 types::stream_size InputStream::Read(char* result, types::stream_size len) {
+    VANILLAPDF_FAULT_POINT(StreamRead);
+
     m_stream->read(result, len);
     return m_stream->gcount();
 }
@@ -62,6 +67,8 @@ types::stream_size InputStream::GetInputPosition() {
 }
 
 void InputStream::SetInputPosition(types::stream_size pos, SeekDirection way) {
+    VANILLAPDF_FAULT_POINT(StreamSeek);
+
     auto initial_offset = GetInputPosition();
 
     // if badoff is specified, set eof flag
@@ -103,6 +110,8 @@ void InputStream::SetInputPosition(types::stream_size pos) {
 }
 
 BufferPtr InputStream::Readline(void) {
+    VANILLAPDF_FAULT_POINT(StreamRead);
+
     BufferPtr result;
 
     bool stream_failed = m_stream->fail();
@@ -155,6 +164,8 @@ bool InputStream::Eof(void) const {
 }
 
 bool InputStream::Ignore(void) {
+    VANILLAPDF_FAULT_POINT(StreamRead);
+
     assert(!m_stream->eof());
     m_stream->ignore();
     assert(!m_stream->fail());
@@ -162,12 +173,16 @@ bool InputStream::Ignore(void) {
 }
 
 int InputStream::Get(void) {
+    VANILLAPDF_FAULT_POINT(StreamRead);
+
     int result = m_stream->get();
     assert(result != std::char_traits<char>::eof() || m_stream->eof());
     return result;
 }
 
 int InputStream::Peek(void) {
+    VANILLAPDF_FAULT_POINT(StreamRead);
+
     int result = m_stream->peek();
     assert(result != std::char_traits<char>::eof() || m_stream->eof());
     return result;

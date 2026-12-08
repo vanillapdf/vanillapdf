@@ -2,6 +2,7 @@
 
 #include "utils/math_utils.h"
 #include "utils/streams/memory_buffer_output_stream.h"
+#include "testing/fault_injection.h"
 
 #include <cstring>
 
@@ -85,6 +86,8 @@ void MemoryBufferOutputStream::Write(uint64_t value) {
 }
 
 void MemoryBufferOutputStream::Flush(void) {
+    VANILLAPDF_FAULT_POINT(StreamWrite);
+
     // No flush needed
 }
 
@@ -93,10 +96,14 @@ types::stream_size MemoryBufferOutputStream::GetOutputPosition(void) {
 }
 
 void MemoryBufferOutputStream::SetOutputPosition(types::stream_size pos) {
+    VANILLAPDF_FAULT_POINT(StreamSeek);
+
     m_position = pos;
 }
 
 void MemoryBufferOutputStream::SetOutputPosition(types::stream_size pos, SeekDirection way) {
+    VANILLAPDF_FAULT_POINT(StreamSeek);
+
     if (way == SeekDirection::Beginning) {
         m_position = pos;
         return;
@@ -141,6 +148,8 @@ std::string MemoryBufferOutputStream::ToString() const {
 }
 
 void MemoryBufferOutputStream::WriteData(const char* data, size_t len) {
+    VANILLAPDF_FAULT_POINT(StreamWrite);
+
     auto pos = static_cast<size_t>(m_position);
 
     if (pos == m_buffer->size()) {
@@ -155,6 +164,8 @@ void MemoryBufferOutputStream::WriteData(const char* data, size_t len) {
 }
 
 void MemoryBufferOutputStream::WriteByte(char value) {
+    VANILLAPDF_FAULT_POINT(StreamWrite);
+
     auto pos = static_cast<size_t>(m_position);
 
     if (pos == m_buffer->size()) {

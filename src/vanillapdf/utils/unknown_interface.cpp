@@ -1,6 +1,7 @@
 #include "precompiled.h"
 
 #include "utils/unknown_interface.h"
+#include "testing/fault_injection.h"
 
 #include <algorithm>
 #include <cassert>
@@ -33,6 +34,8 @@ IUnknown::~IUnknown() {
 #if defined(VANILLAPDF_HAVE_MIMALLOC)
 
 void* IUnknown::operator new(std::size_t size) {
+    VANILLAPDF_FAULT_POINT(Allocation);
+
     auto address = mi_malloc(size);
     if (address == nullptr) {
         throw std::bad_alloc();
@@ -45,7 +48,31 @@ void IUnknown::operator delete(void* address) noexcept {
     mi_free(address);
 }
 
+#elif defined(VANILLAPDF_HAVE_FAULT_INJECTION)
+
+void* IUnknown::operator new(std::size_t size) {
+    VANILLAPDF_FAULT_POINT(Allocation);
+    return ::operator new(size);
+}
+
+void IUnknown::operator delete(void* address) noexcept {
+    ::operator delete(address);
+}
+
 #endif /* VANILLAPDF_HAVE_MIMALLOC */
+
+#if defined(VANILLAPDF_HAVE_FAULT_INJECTION) && defined(VANILLAPDF_HAVE_CRTDBG)
+
+void* IUnknown::operator new(std::size_t size, int block_use, const char* file_name, int line_number) {
+    VANILLAPDF_FAULT_POINT(Allocation);
+    return ::operator new(size, block_use, file_name, line_number);
+}
+
+void IUnknown::operator delete(void* address, int block_use, const char* file_name, int line_number) noexcept {
+    ::operator delete(address, block_use, file_name, line_number);
+}
+
+#endif /* VANILLAPDF_HAVE_FAULT_INJECTION && VANILLAPDF_HAVE_CRTDBG */
 
 IUnknown::IUnknown() noexcept : m_ref_counter(0) {
     auto current = ++s_active_object_count;
