@@ -49,6 +49,13 @@ option(VANILLAPDF_ENABLE_OPENSSL_LEGACY_PROVIDER "Load the OpenSSL legacy provid
 # Debug configuration only, as the debug heap is part of the debug runtime.
 option(VANILLAPDF_ENABLE_CRTDBG "Track allocations through the debug heap of the Microsoft C runtime" OFF)
 
+# Testing only, never for a release. Compiles in fault points in the allocation of
+# reference counted objects and in the stream operations, and the FaultInjection_*
+# C interface in src/vanillapdf/testing/include, which a test uses to make them fail or
+# delay. Without the option, neither the points nor the interface exist. A build
+# with the option cannot be installed or packaged.
+option(VANILLAPDF_ENABLE_FAULT_INJECTION "Compile in the fault points of the FaultInjection API, for testing only" OFF)
+
 # A decoded image is held in memory as a whole, and its size comes from the
 # dimensions the document declares rather than from the amount of data behind them,
 # so a few hundred bytes of image stream can ask for gigabytes. The limit is a build

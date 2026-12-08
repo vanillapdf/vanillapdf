@@ -202,18 +202,28 @@ public:
     static int64_t TotalObjectsCreated() noexcept;
     static void ResetDiagnosticCounters() noexcept;
 
-#if defined(VANILLAPDF_HAVE_MIMALLOC)
+#if defined(VANILLAPDF_HAVE_MIMALLOC) || defined(VANILLAPDF_HAVE_FAULT_INJECTION)
 
     // Every reference counted object is allocated through pdf_new and released
     // through Release, both inside the library, so the allocator stays an
     // internal detail of this hierarchy. Replacing the global operator new
     // instead would also claim the allocations of the dependencies, and a
     // dependency in its own shared library hands out memory that mimalloc
-    // does not own
+    // does not own. For the same reason the Allocation fault point is here
     static void* operator new(std::size_t size);
     static void operator delete(void* address) noexcept;
 
-#endif /* VANILLAPDF_HAVE_MIMALLOC */
+#endif /* VANILLAPDF_HAVE_MIMALLOC || VANILLAPDF_HAVE_FAULT_INJECTION */
+
+#if defined(VANILLAPDF_HAVE_FAULT_INJECTION) && defined(VANILLAPDF_HAVE_CRTDBG)
+
+    // The operator new above hides the tracking form that pdf_new expands to
+    // with the debug heap, so the hierarchy provides it as well. Mimalloc is
+    // not involved, the build refuses to combine it with the debug heap
+    static void* operator new(std::size_t size, int block_use, const char* file_name, int line_number);
+    static void operator delete(void* address, int block_use, const char* file_name, int line_number) noexcept;
+
+#endif /* VANILLAPDF_HAVE_FAULT_INJECTION && VANILLAPDF_HAVE_CRTDBG */
 
     // Since we moved IUnknown to virtual inheritance
     // we can no longer use:

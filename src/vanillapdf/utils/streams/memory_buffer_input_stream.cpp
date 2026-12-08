@@ -2,6 +2,7 @@
 
 #include "utils/streams/stream_utils.h"
 #include "utils/streams/memory_buffer_input_stream.h"
+#include "testing/fault_injection.h"
 
 #include "utils/constants.h"
 
@@ -19,6 +20,8 @@ MemoryBufferInputStream::MemoryBufferInputStream(std::shared_ptr<fmt::memory_buf
 }
 
 BufferPtr MemoryBufferInputStream::Read(types::stream_size len) {
+    VANILLAPDF_FAULT_POINT(StreamRead);
+
     BufferPtr result = make_deferred_container<Buffer>(len);
 
     if (len <= 0) {
@@ -44,6 +47,8 @@ BufferPtr MemoryBufferInputStream::Read(types::stream_size len) {
 }
 
 types::stream_size MemoryBufferInputStream::Read(char* result, types::stream_size len) {
+    VANILLAPDF_FAULT_POINT(StreamRead);
+
     auto available = static_cast<types::stream_size>(m_buffer->size()) - m_position;
     if (available <= 0) {
         return 0;
@@ -83,6 +88,8 @@ types::stream_size MemoryBufferInputStream::GetInputPosition() {
 }
 
 void MemoryBufferInputStream::SetInputPosition(types::stream_size pos, SeekDirection way) {
+    VANILLAPDF_FAULT_POINT(StreamSeek);
+
     // if badoff is specified, move to end (makes Eof() true)
     if (pos == constant::BAD_OFFSET) {
         m_position = static_cast<types::stream_size>(m_buffer->size());
@@ -116,6 +123,8 @@ void MemoryBufferInputStream::SetInputPosition(types::stream_size pos) {
 }
 
 BufferPtr MemoryBufferInputStream::Readline(void) {
+    VANILLAPDF_FAULT_POINT(StreamRead);
+
     BufferPtr result;
 
     auto buffer_size = static_cast<types::stream_size>(m_buffer->size());
@@ -163,6 +172,8 @@ bool MemoryBufferInputStream::Eof(void) const {
 }
 
 bool MemoryBufferInputStream::Ignore(void) {
+    VANILLAPDF_FAULT_POINT(StreamRead);
+
     if (m_position >= static_cast<types::stream_size>(m_buffer->size())) {
         return false;
     }
@@ -172,6 +183,8 @@ bool MemoryBufferInputStream::Ignore(void) {
 }
 
 int MemoryBufferInputStream::Get(void) {
+    VANILLAPDF_FAULT_POINT(StreamRead);
+
     if (m_position >= static_cast<types::stream_size>(m_buffer->size())) {
         return EOF;
     }
@@ -182,6 +195,8 @@ int MemoryBufferInputStream::Get(void) {
 }
 
 int MemoryBufferInputStream::Peek(void) {
+    VANILLAPDF_FAULT_POINT(StreamRead);
+
     if (m_position >= static_cast<types::stream_size>(m_buffer->size())) {
         return EOF;
     }

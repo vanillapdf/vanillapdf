@@ -372,6 +372,18 @@ set(VANILLAPDF_SYNTAX_HEADERS
     syntax/utils/object_stream_metadata_attribute.h
 )
 
+# Testing only, see VANILLAPDF_ENABLE_FAULT_INJECTION below. The fault point
+# macro is part of every build and expands to nothing without the option
+set(VANILLAPDF_TESTING_HEADERS
+    testing/fault_injection.h
+)
+
+set(VANILLAPDF_TESTING_SOURCES
+    testing/include/vanillapdf/testing/c_fault_injection.h
+    testing/c_fault_injection.cpp
+    testing/fault_injection.cpp
+)
+
 set(VANILLAPDF_UTILS_HEADERS
     utils/base_iterator.h
     utils/buffer.h
@@ -504,6 +516,10 @@ source_group("Header Files\\implementation" FILES
     ${VANILLAPDF_IMPLEMENTATION_HEADER}
 )
 
+source_group("Header Files\\testing" FILES
+    ${VANILLAPDF_TESTING_HEADERS}
+)
+
 # Source files
 source_group("Source Files\\implementation" FILES
     ${VANILLAPDF_C_IMPLEMENTATION_SOURCES}
@@ -584,6 +600,8 @@ add_library(vanillapdf ${VANILLAPDF_LIBRARY_TYPE}
     
     ${VANILLAPDF_UTILS_HEADERS}
     ${VANILLAPDF_UTILS_SOURCES}
+    
+    ${VANILLAPDF_TESTING_HEADERS}
     
     ${VANILLAPDF_ADDITIONAL_HEADERS}
     
@@ -835,6 +853,24 @@ if (VANILLAPDF_ENABLE_LICENSING)
     message(STATUS "Licensing support enabled (nlohmann-json)")
 else()
     message(STATUS "Licensing support disabled")
+endif()
+
+# Testing only. The fault points and their C interface are compiled in only
+# with VANILLAPDF_ENABLE_FAULT_INJECTION. Nothing from testing/ is installed,
+# packaged or documented, and such a build cannot be installed at all, so
+# that an instrumented library never leaves the build tree
+if (VANILLAPDF_ENABLE_FAULT_INJECTION)
+    target_sources(vanillapdf PRIVATE ${VANILLAPDF_TESTING_SOURCES})
+    source_group("Source Files\\testing" FILES ${VANILLAPDF_TESTING_SOURCES})
+
+    # The C interface has its own include folder, so that a test can include it
+    # without reaching any other header of the library
+    target_include_directories(vanillapdf PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/testing/include")
+    target_compile_definitions(vanillapdf PRIVATE VANILLAPDF_HAVE_FAULT_INJECTION)
+
+    install(CODE "message(FATAL_ERROR \"A build with VANILLAPDF_ENABLE_FAULT_INJECTION is for testing only and cannot be installed or packaged\")")
+
+    message(STATUS "Fault injection enabled, for testing only")
 endif()
 
 if (VANILLAPDF_ENABLE_MIMALLOC)
