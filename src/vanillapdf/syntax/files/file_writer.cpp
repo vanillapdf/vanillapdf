@@ -765,23 +765,21 @@ void FileWriter::RecalculateStreamLength(StreamObjectPtr obj) {
     auto stream_data = obj->GetBodyEncoded();
     auto stream_header = obj->GetHeader();
 
-    // Only touch /Length if it does not already match. A fresh direct integer also replaces
-    // any indirect /Length shared between streams.
-    bool length_matches = false;
-    if (stream_header->Contains(constant::Name::Length)) {
-        auto length_obj = stream_header->FindAs<IntegerObjectPtr>(constant::Name::Length);
-        length_matches = (length_obj->GetUnsignedIntegerValue() == stream_data->size());
-    }
-
-    if (!length_matches) {
-
-        // Stamp /Length without dirtying: it is derived from the bytes being written, so
-        // dirtying here would send the body-write pass down a different GetBodyEncoded()
-        // branch and the two would disagree on the size (issue #460).
-        // TODO(2.4.0): encode the body once and derive /Length from that buffer at write time.
-        IntegerObjectPtr new_length = make_deferred<IntegerObject>(stream_data->size());
-        stream_header->ReplaceSerializationEntry(constant::Name::Length, new_length);
-    }
+    // Replace /Length with a direct integer holding the size of the encoded body.
+    // The existing value is not read, an indirect /Length becomes direct as well.
+    //
+    // An indirect /Length cannot be read in an incremental update:
+    //   clone the changed stream -> /Length 4 0 R keeps only the object number
+    //   -> the clone resolves 4 0 R through the destination
+    //   -> the destination holds only the new section, object 4 is missing -> null
+    // And object 4 stays in the original bytes, holding the length of the original body.
+    //
+    // Stamp /Length without dirtying: it is derived from the bytes being written, so
+    // dirtying here would send the body-write pass down a different GetBodyEncoded()
+    // branch and the two would disagree on the size (issue #460).
+    // TODO(2.4.0): encode the body once and derive /Length from that buffer at write time.
+    IntegerObjectPtr new_length = make_deferred<IntegerObject>(stream_data->size());
+    stream_header->ReplaceSerializationEntry(constant::Name::Length, new_length);
 }
 
 void FileWriter::RecalculateStreamsLength(XrefBasePtr source) {
