@@ -406,14 +406,6 @@ bool File::SetEncryptionPassword(const Buffer& password) {
     auto revision = dict->FindAs<IntegerObjectPtr>(constant::Name::R);
     auto version = dict->FindAs<IntegerObjectPtr>(constant::Name::V);
 
-    IntegerObjectPtr length_bits = make_deferred<IntegerObject>(40);
-    if (dict->Contains(constant::Name::Length)) {
-        length_bits = dict->FindAs<IntegerObjectPtr>(constant::Name::Length);
-        if (length_bits->GetIntegerValue() % 8 != 0) {
-            spdlog::warn("The encryption key length {} is not a multiple of 8 bits", length_bits->GetIntegerValue());
-        }
-    }
-
     // The value of the P entry shall be interpreted as an unsigned 32-bit quantity
     // containing a set of flags specifying which access permissions shall be granted
     // when the document is opened with user access.
@@ -443,7 +435,6 @@ bool File::SetEncryptionPassword(const Buffer& password) {
 
     auto permissions_value = ValueConvertUtils::SafeConvert<uint32_t>(permissions_uint32_value);
     auto revision_value = ValueConvertUtils::SafeConvert<int32_t>(revision->GetIntegerValue());
-    auto key_length_value = ValueConvertUtils::SafeConvert<int32_t>(length_bits->GetIntegerValue());
 
     // R=6 uses SHA-256 based key derivation (ISO 32000-2)
     if (revision_value == 6) {
@@ -510,9 +501,12 @@ bool File::SetEncryptionPassword(const Buffer& password) {
     auto user_value_normalized = EncryptionUtils::NormalizeSecurityHandlerValue(
         user_value_data, EncryptionUtils::VALIDATION_VALUE_LENGTH, "U", ShortValueHandling::PadWithZeros);
 
+    // Revision 6 does not use /Length, so the key length is only resolved here
+    auto key_length_value = EncryptionUtils::ResolveKeyLength(dict);
+
     // Pad password with predefined scheme
     BufferPtr padPassword = EncryptionUtils::PadTruncatePassword(password);
-    BufferPtr encrypted_owner_data = EncryptionUtils::ComputeAuthenticationOwnerData(padPassword, dict);
+    BufferPtr encrypted_owner_data = EncryptionUtils::ComputeAuthenticationOwnerData(padPassword, dict, key_length_value);
 
     // Check if entered password was owner password
     BufferPtr temp_decryption_key;

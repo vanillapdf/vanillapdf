@@ -45,6 +45,60 @@ public:
         const std::string& entry_name,
         ShortValueHandling short_value_handling);
 
+    // Returns the key length in bits for revision 2 to 4 of the standard security handler.
+    //
+    // Rules:
+    //
+    //   Case                                         Result                   Log
+    //   -------------------------------------------  -----------------------  ---------------------------------
+    //   Revision 2                                   40 bits                  warning if /Length is not 40
+    //   No /Length                                   revision 3: 40 bits      -
+    //                                                revision 4: 128 bits
+    //   /Length 1 to 39                              taken as bytes, x 8      warning
+    //   Not a multiple of 8, or outside 40 to 128    ParseException           error
+    //
+    // Revision 6 does not use /Length and does not call this function.
+    //
+    // Why:
+    //
+    // The specification (ISO 32000-1, Table 20) defines /Length as the key length in bits,
+    // "a multiple of 8, in the range 40 to 128", 40 by default, and only for /V 2 and /V 3.
+    // Revision 2 derives a 40-bit key in any case: Algorithm 2 takes n = 5 bytes for revision 2.
+    //
+    // Documents do not always follow it. Writers put the length in bytes (/Length 16 for 128 bits),
+    // or set a /Length that does not match revision 2. Before these rules, Vanilla.PDF used
+    // /Length / 8, clamped to the 16 bytes of the MD5 digest, for every revision:
+    //
+    //   Document                     Before                                       Now
+    //   ---------------------------  -------------------------------------------  -------------------------
+    //   Revision 2, /Length 128      password accepted, 16-byte key instead of 5:  opens, decrypts
+    //                                every string decrypts to garbage
+    //   Revision 3, /Length 16       2-byte key, the password is refused           opens, decrypts
+    //   Revision 4, no /Length       40-bit default, the password is refused       opens, decrypts
+    //   /Length 129, 256, 0, -128    meaningless key, the password is refused      ParseException
+    //
+    // Other readers, checked in their source in December 2026:
+    //
+    //   Reader       Below 40              Not a multiple of 8, or outside 40-128   Revision 2
+    //   -----------  --------------------  ---------------------------------------  -------------------
+    //   MuPDF        bytes, x 8            error "invalid encryption key length"    -
+    //   pdf.js       bytes, x 8 (*)        FormatError "invalid key length"         -
+    //   iText        -                     PdfException ILLEGAL_LENGTH_VALUE        -
+    //   PDFium       bytes, x 8 (*)        document rejected (RC4 key not 5-16)     -
+    //   PDFBox       IOException           not checked                              /V 1 uses 40 bits
+    //   Ghostscript  -                     warning, 128 bits                        not 40: error, 40
+    //   Poppler      -                     clamped to 16 bytes, no message          always 40 bits (**)
+    //   qpdf         -                     128 bits, no message                     -
+    //
+    //   (*)  for the /Length of the crypt filter
+    //   (**) "revision 2 forces a 40-bit key - some buggy PDF generators set the Length value incorrectly"
+    //
+    // Most readers reject a broken length (MuPDF, pdf.js, iText, PDFium, PDFBox), so Vanilla.PDF reports it
+    // as a damaged document instead of guessing a key. The bytes rule follows MuPDF, PDFium and pdf.js, and
+    // the fixed 40 bits for revision 2 follow the specification, Poppler and Ghostscript. Every correction is
+    // logged, so that a document that opens only because of a correction can be found in the log.
+    static int32_t ResolveKeyLength(const syntax::DictionaryObject& encryption_dictionary);
+
     static BufferPtr ComputeObjectKey(
         const Buffer& key,
         types::big_uint objNumber,
@@ -72,7 +126,11 @@ public:
     static BufferPtr AESDecryptECB(const Buffer& key, const Buffer& data);
 
     static BufferPtr DecryptEnvelopedData(const syntax::ArrayObject<syntax::StringObjectPtr>& recipients, IEncryptionKey& key);
-    static BufferPtr ComputeAuthenticationOwnerData(const Buffer& pad_password, const syntax::DictionaryObject& encryption_dictionary);
+    // key_length is the key length in bits from ResolveKeyLength
+    static BufferPtr ComputeAuthenticationOwnerData(
+        const Buffer& pad_password,
+        const syntax::DictionaryObject& encryption_dictionary,
+        int32_t key_length);
     static BufferPtr GetRecipientKey(
         const syntax::ArrayObject<syntax::StringObjectPtr>& recipients,
         const syntax::IntegerObject& length_bits,

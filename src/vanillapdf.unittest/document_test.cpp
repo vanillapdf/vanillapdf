@@ -426,6 +426,109 @@ INSTANTIATE_TEST_SUITE_P(
     }
 );
 
+// Sets /Length of the encryption dictionary in memory, or removes it when length is empty
+void ChangeEncryptionKeyLength(FileHandle* file, const std::string& length) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> encryption_dictionary;
+    HandleGuard<NameObjectHandle, NameObject_Release> length_key;
+
+    ASSERT_NO_FATAL_FAILURE(FindEncryptionDictionary(file, encryption_dictionary));
+    ASSERT_EQ(NameObject_CreateFromDecodedString("Length", length_key.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    if (length.empty()) {
+        boolean_type removed = VANILLAPDF_RV_FALSE;
+        ASSERT_EQ(DictionaryObject_Remove(encryption_dictionary, length_key, &removed), VANILLAPDF_ERROR_SUCCESS);
+        return;
+    }
+
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> length_integer;
+    HandleGuard<ObjectHandle, Object_Release> length_object;
+
+    auto length_value = std::stoll(length);
+    ASSERT_EQ(IntegerObject_CreateFromIntegerValue(length_value, length_integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_ToObject(length_integer, length_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(encryption_dictionary, length_key, length_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Reads the producer, an encrypted string, and checks that it decrypts to the producer that the library wrote
+void ExpectProducerDecrypts(FileHandle* file) {
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<DocumentInfoHandle, DocumentInfo_Release> document_info;
+    HandleGuard<StringObjectHandle, StringObject_Release> producer;
+    HandleGuard<BufferHandle, Buffer_Release> producer_value;
+
+    ASSERT_EQ(Document_OpenFile(file, document.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_GetDocumentInfo(document, document_info.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentInfo_GetProducer(document_info, producer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_GetValue(producer, producer_value.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    string_type producer_data = nullptr;
+    size_type producer_size = 0;
+    ASSERT_EQ(Buffer_GetData(producer_value, &producer_data, &producer_size), VANILLAPDF_ERROR_SUCCESS);
+
+    std::string producer_text(producer_data, producer_size);
+    EXPECT_EQ(producer_text.rfind("Vanilla.PDF", 0), 0u) << producer_text;
+}
+
+// Saves a document encrypted with "owner" and "user", changes /Length in memory,
+// and checks the result of the user password. When the password is accepted,
+// an encrypted string has to decrypt with the resulting key.
+void ExpectUserPasswordResultForKeyLength(
+    EncryptionAlgorithmType encryption_algorithm,
+    integer_type encryption_key_length,
+    const std::string& length,
+    error_type expected_result) {
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+
+    ASSERT_NO_FATAL_FAILURE(SaveEncryptedDocument("owner", "user", encryption_algorithm, encryption_key_length, UserAccessPermissionFlag_None, io_stream));
+    ASSERT_EQ(File_OpenStream(io_stream, "temp_destination", file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(file), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(ChangeEncryptionKeyLength(file, length));
+
+    ASSERT_EQ(File_SetEncryptionPassword(file, "user"), expected_result);
+
+    if (expected_result == VANILLAPDF_ERROR_SUCCESS) {
+        ExpectProducerDecrypts(file);
+    }
+}
+
+// Revision 2 always uses a 40-bit key, whatever /Length says
+TEST(Document, EncryptionKeyLength_RC4_40_IgnoresLength) {
+    ExpectUserPasswordResultForKeyLength(EncryptionAlgorithmType_RC4, 40, "128", VANILLAPDF_ERROR_SUCCESS);
+}
+
+// A /Length below 40 is the length in bytes: 16 bytes are 128 bits
+TEST(Document, EncryptionKeyLength_RC4_128_LengthInBytes) {
+    ExpectUserPasswordResultForKeyLength(EncryptionAlgorithmType_RC4, 128, "16", VANILLAPDF_ERROR_SUCCESS);
+}
+
+TEST(Document, EncryptionKeyLength_RC4_128_NotMultipleOf8) {
+    ExpectUserPasswordResultForKeyLength(EncryptionAlgorithmType_RC4, 128, "129", VANILLAPDF_ERROR_PARSE_EXCEPTION);
+}
+
+TEST(Document, EncryptionKeyLength_RC4_128_AboveRange) {
+    ExpectUserPasswordResultForKeyLength(EncryptionAlgorithmType_RC4, 128, "256", VANILLAPDF_ERROR_PARSE_EXCEPTION);
+}
+
+TEST(Document, EncryptionKeyLength_RC4_128_Zero) {
+    ExpectUserPasswordResultForKeyLength(EncryptionAlgorithmType_RC4, 128, "0", VANILLAPDF_ERROR_PARSE_EXCEPTION);
+}
+
+TEST(Document, EncryptionKeyLength_RC4_128_Negative) {
+    ExpectUserPasswordResultForKeyLength(EncryptionAlgorithmType_RC4, 128, "-128", VANILLAPDF_ERROR_PARSE_EXCEPTION);
+}
+
+// Without /Length, revision 4 uses 128 bits
+TEST(Document, EncryptionKeyLength_AES_128_WithoutLength) {
+    ExpectUserPasswordResultForKeyLength(EncryptionAlgorithmType_AES, 128, "", VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Revision 6 does not use /Length
+TEST(Document, EncryptionKeyLength_AES_256_IgnoresLength) {
+    ExpectUserPasswordResultForKeyLength(EncryptionAlgorithmType_AES, 256, "7", VANILLAPDF_ERROR_SUCCESS);
+}
+
 // PDF defines exactly two AES crypt filter methods: AESV2 (128-bit) and AESV3 (256-bit).
 // There is no crypt filter for any other key size, so these combinations are rejected
 // instead of being silently downgraded to RC4.

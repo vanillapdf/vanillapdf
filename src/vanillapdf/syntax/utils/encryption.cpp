@@ -122,6 +122,48 @@ BufferPtr EncryptionUtils::NormalizeSecurityHandlerValue(
     return result;
 }
 
+int32_t EncryptionUtils::ResolveKeyLength(const syntax::DictionaryObject& encryption_dictionary) {
+    auto revision = encryption_dictionary.FindAs<syntax::IntegerObjectPtr>(constant::Name::R);
+    auto revision_value = revision->GetIntegerValue();
+
+    bool has_length = encryption_dictionary.Contains(constant::Name::Length);
+
+    int64_t length_value = 0;
+    if (has_length) {
+        auto length = encryption_dictionary.FindAs<syntax::IntegerObjectPtr>(constant::Name::Length);
+        length_value = length->GetIntegerValue();
+    }
+
+    // Revision 2 always uses a 40-bit key, some writers set /Length incorrectly (as Poppler and Ghostscript note)
+    if (revision_value == 2) {
+        if (has_length && length_value != 40) {
+            spdlog::warn("The encryption key length {} is ignored, revision 2 uses 40 bits", length_value);
+        }
+
+        return 40;
+    }
+
+    // The default is 40 bits. Revision 4 encrypts with AES-128 or with RC4 of the crypt filter, 128 bits by default.
+    if (!has_length) {
+        return (revision_value == 4 ? 128 : 40);
+    }
+
+    // Some writers put the length in bytes, as MuPDF, PDFium and pdf.js note
+    int64_t length_bits = length_value;
+    if (0 < length_value && length_value < 40) {
+        length_bits = length_value * 8;
+        spdlog::warn("The encryption key length {} is below 40 bits, using it as {} bytes ({} bits)", length_value, length_value, length_bits);
+    }
+
+    // ISO 32000-1, Table 20: a multiple of 8, in the range 40 to 128
+    if (length_bits % 8 != 0 || length_bits < 40 || 128 < length_bits) {
+        LOG_ERROR_AND_THROW(ParseException,
+            "The encryption key length {} is not a multiple of 8 in the range 40 to 128 bits", length_value);
+    }
+
+    return ValueConvertUtils::SafeConvert<int32_t>(length_bits);
+}
+
 BufferPtr EncryptionUtils::ComputeRC4(const Buffer& key, const Buffer& data) {
     return ComputeRC4(key, key.size(), data);
 }
@@ -1205,7 +1247,6 @@ BufferPtr EncryptionUtils::DecryptEnvelopedData(const syntax::ArrayObject<syntax
             continue;
         }
 
-        assert(PKCS7_type_is_enveloped(p7) && "PKCS#7 container is not enveloped");
         if (!PKCS7_type_is_enveloped(p7)) {
             spdlog::error("PKCS#7 container is not enveloped");
             continue;
@@ -1343,24 +1384,18 @@ BufferPtr EncryptionUtils::DecryptEnvelopedData(const syntax::ArrayObject<syntax
 
 }
 
-BufferPtr EncryptionUtils::ComputeAuthenticationOwnerData(const Buffer& pad_password, const syntax::DictionaryObject& encryption_dictionary) {
+BufferPtr EncryptionUtils::ComputeAuthenticationOwnerData(
+    const Buffer& pad_password,
+    const syntax::DictionaryObject& encryption_dictionary,
+    int32_t key_length) {
 
 #if VANILLAPDF_FEATURE_ENCRYPTION
 
     // Initialize algorithms is required for any calculations
     CryptoUtils::EnsureInitialized();
 
-    auto user_value = encryption_dictionary.FindAs<syntax::StringObjectPtr>(constant::Name::U);
     auto owner_value = encryption_dictionary.FindAs<syntax::StringObjectPtr>(constant::Name::O);
-    auto permissions = encryption_dictionary.FindAs<syntax::IntegerObjectPtr>(constant::Name::P);
     auto revision = encryption_dictionary.FindAs<syntax::IntegerObjectPtr>(constant::Name::R);
-    auto version = encryption_dictionary.FindAs<syntax::IntegerObjectPtr>(constant::Name::V);
-
-    syntax::IntegerObjectPtr length_bits = make_deferred<IntegerObject>(40);
-    if (encryption_dictionary.Contains(constant::Name::Length)) {
-        length_bits = encryption_dictionary.FindAs<syntax::IntegerObjectPtr>(constant::Name::Length);
-        assert(length_bits->GetIntegerValue() % 8 == 0 && "Key length is not multiplier of 8");
-    }
 
     // The same 32 bytes of /O that File::SetEncryptionPassword passes to CheckKey
     auto owner_value_data = owner_value->GetValue();
@@ -1372,7 +1407,7 @@ BufferPtr EncryptionUtils::ComputeAuthenticationOwnerData(const Buffer& pad_pass
 
     if (*revision >= 3) {
 
-        auto length_bytes = ValueConvertUtils::SafeConvert<size_t>(length_bits->GetIntegerValue() / 8);
+        auto length_bytes = ValueConvertUtils::SafeConvert<size_t>(key_length / 8);
         auto password_length = std::min(length_bytes, password_digest->std_size());
 
         for (int i = 0; i < 50; ++i) {
