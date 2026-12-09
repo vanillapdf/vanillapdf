@@ -444,14 +444,32 @@ bool File::SetEncryptionPassword(const Buffer& password) {
             LOG_ERROR_AND_THROW(CryptoErrorException, "R=6 encryption dictionary is missing required /Perms entry");
         }
 
+        // The salts and the encrypted keys are read at fixed offsets, so a short value is rejected
+        auto user_value_data = user_value->GetValue();
+        auto user_encrypted_key_data = ue_value->GetValue();
+        auto owner_value_data = owner_value->GetValue();
+        auto owner_encrypted_key_data = oe_value->GetValue();
+        auto permissions_data = perms_entry->GetValue();
+
+        auto user_value_normalized = EncryptionUtils::NormalizeSecurityHandlerValue(
+            user_value_data, EncryptionUtils::VALIDATION_VALUE_LENGTH_R6, "U", ShortValueHandling::Reject);
+        auto user_encrypted_key_normalized = EncryptionUtils::NormalizeSecurityHandlerValue(
+            user_encrypted_key_data, EncryptionUtils::ENCRYPTED_KEY_LENGTH_R6, "UE", ShortValueHandling::Reject);
+        auto owner_value_normalized = EncryptionUtils::NormalizeSecurityHandlerValue(
+            owner_value_data, EncryptionUtils::VALIDATION_VALUE_LENGTH_R6, "O", ShortValueHandling::Reject);
+        auto owner_encrypted_key_normalized = EncryptionUtils::NormalizeSecurityHandlerValue(
+            owner_encrypted_key_data, EncryptionUtils::ENCRYPTED_KEY_LENGTH_R6, "OE", ShortValueHandling::Reject);
+        auto permissions_normalized = EncryptionUtils::NormalizeSecurityHandlerValue(
+            permissions_data, EncryptionUtils::PERMISSIONS_VALUE_LENGTH_R6, "Perms", ShortValueHandling::Reject);
+
         BufferPtr temp_key;
         if (EncryptionUtils::CheckKeyR6(
                 truncated_password,
-                user_value->GetValue(),
-                ue_value->GetValue(),
-                owner_value->GetValue(),
-                oe_value->GetValue(),
-                perms_entry->GetValue(),
+                user_value_normalized,
+                user_encrypted_key_normalized,
+                owner_value_normalized,
+                owner_encrypted_key_normalized,
+                permissions_normalized,
                 temp_key)) {
             _decryption_key = temp_key;
             return true;
@@ -460,6 +478,16 @@ bool File::SetEncryptionPassword(const Buffer& password) {
         return false;
     }
 
+    // Revision 2 to 4 compare at most 32 bytes. A short value is padded with zeros,
+    // as Adobe Reader, qpdf, Poppler and PDFBox do.
+    auto owner_value_data = owner_value->GetValue();
+    auto user_value_data = user_value->GetValue();
+
+    auto owner_value_normalized = EncryptionUtils::NormalizeSecurityHandlerValue(
+        owner_value_data, EncryptionUtils::VALIDATION_VALUE_LENGTH, "O", ShortValueHandling::PadWithZeros);
+    auto user_value_normalized = EncryptionUtils::NormalizeSecurityHandlerValue(
+        user_value_data, EncryptionUtils::VALIDATION_VALUE_LENGTH, "U", ShortValueHandling::PadWithZeros);
+
     // Pad password with predefined scheme
     BufferPtr padPassword = EncryptionUtils::PadTruncatePassword(password);
     BufferPtr encrypted_owner_data = EncryptionUtils::ComputeAuthenticationOwnerData(padPassword, dict);
@@ -467,7 +495,7 @@ bool File::SetEncryptionPassword(const Buffer& password) {
     // Check if entered password was owner password
     BufferPtr temp_decryption_key;
     if (EncryptionUtils::CheckKey(
-        encrypted_owner_data, document_id_buffer, owner_value->GetValue(), user_value->GetValue(),
+        encrypted_owner_data, document_id_buffer, owner_value_normalized, user_value_normalized,
         permissions_value, revision_value, key_length_value, temp_decryption_key)) {
         _decryption_key = temp_decryption_key;
         return true;
@@ -475,7 +503,7 @@ bool File::SetEncryptionPassword(const Buffer& password) {
 
     // Check if entered password was user password
     if (EncryptionUtils::CheckKey(
-        padPassword, document_id_buffer, owner_value->GetValue(), user_value->GetValue(),
+        padPassword, document_id_buffer, owner_value_normalized, user_value_normalized,
         permissions_value, revision_value, key_length_value, temp_decryption_key)) {
         _decryption_key = temp_decryption_key;
         return true;
