@@ -10,6 +10,7 @@ include_directories("${VANILLAPDF_SOLUTION_SOURCE_DIR}/include")
 include_directories("${CMAKE_CURRENT_SOURCE_DIR}")
 
 set(VANILLAPDF_FUZZER_HEADERS
+    encryption_fuzzer.h
     fuzzer.h
     handle_guard.h
 )
@@ -47,6 +48,12 @@ add_fuzz_target(vanillapdf.fuzz.asciihex_roundtrip fuzz_asciihex_roundtrip.cpp)
 add_fuzz_target(vanillapdf.fuzz.runlength_decode   fuzz_runlength_decode.cpp)
 add_fuzz_target(vanillapdf.fuzz.file_parse         fuzz_file_parse.cpp)
 add_fuzz_target(vanillapdf.fuzz.content_stream     fuzz_content_stream.cpp)
+
+# These targets encrypt documents, which needs the encryption feature
+if(VANILLAPDF_ENABLE_ENCRYPTION)
+    add_fuzz_target(vanillapdf.fuzz.password              fuzz_password.cpp)
+    add_fuzz_target(vanillapdf.fuzz.encryption_dictionary fuzz_encryption_dictionary.cpp)
+endif()
 
 # Conditional fuzz targets based on feature availability
 if(VANILLAPDF_ENABLE_JPEG)
