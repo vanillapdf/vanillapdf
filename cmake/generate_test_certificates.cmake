@@ -11,6 +11,8 @@
 # (a certificate without a key) as <NAME>_CERTIFICATE and <NAME>_CERTIFICATE_SIZE,
 # and every *.crl file (a DER or PEM encoded CRL) as <NAME>_CRL and <NAME>_CRL_SIZE.
 
+include("${CMAKE_CURRENT_LIST_DIR}/generate_test_fixtures.cmake")
+
 function(generate_test_certificates_header)
     cmake_parse_arguments(GEN "" "OUTPUT_FILE;CERTIFICATES_DIR" "" ${ARGN})
 
@@ -22,8 +24,9 @@ function(generate_test_certificates_header)
         message(FATAL_ERROR "CERTIFICATES_DIR is required")
     endif()
 
-    # Find all PFX, DER and CRL files in the certificates directory
-    file(GLOB CERTIFICATE_FILES "${GEN_CERTIFICATES_DIR}/*.pfx" "${GEN_CERTIFICATES_DIR}/*.der" "${GEN_CERTIFICATES_DIR}/*.crl")
+    # Find all PFX, DER and CRL files in the certificates directory, an added
+    # or removed file reconfigures the project
+    file(GLOB CERTIFICATE_FILES CONFIGURE_DEPENDS "${GEN_CERTIFICATES_DIR}/*.pfx" "${GEN_CERTIFICATES_DIR}/*.der" "${GEN_CERTIFICATES_DIR}/*.crl")
 
     # Start building the header content
     set(HEADER_CONTENT "// Auto-generated file - DO NOT EDIT\n")
@@ -50,41 +53,11 @@ function(generate_test_certificates_header)
             set(CERT_VAR_SUFFIX "CERTIFICATE")
         endif()
 
-        # Read the file as hex
-        file(READ ${CERT_FILE} CERT_HEX HEX)
-
         # Get file size
         file(SIZE ${CERT_FILE} CERT_SIZE)
 
-        # Convert hex string to comma-separated bytes
-        string(LENGTH "${CERT_HEX}" HEX_LENGTH)
-        set(BYTE_ARRAY "")
-        set(BYTES_PER_LINE 16)
-        set(BYTE_COUNT 0)
-
-        math(EXPR NUM_BYTES "${HEX_LENGTH} / 2")
-
-        foreach(BYTE_IDX RANGE 0 ${NUM_BYTES})
-            if(BYTE_IDX EQUAL NUM_BYTES)
-                break()
-            endif()
-
-            math(EXPR HEX_POS "${BYTE_IDX} * 2")
-            string(SUBSTRING "${CERT_HEX}" ${HEX_POS} 2 BYTE_HEX)
-
-            if(BYTE_COUNT GREATER 0)
-                string(APPEND BYTE_ARRAY ", ")
-            endif()
-
-            # Add newline and indentation every BYTES_PER_LINE bytes
-            math(EXPR MOD_RESULT "${BYTE_COUNT} % ${BYTES_PER_LINE}")
-            if(MOD_RESULT EQUAL 0 AND BYTE_COUNT GREATER 0)
-                string(APPEND BYTE_ARRAY "\n    ")
-            endif()
-
-            string(APPEND BYTE_ARRAY "0x${BYTE_HEX}")
-            math(EXPR BYTE_COUNT "${BYTE_COUNT} + 1")
-        endforeach()
+        # Convert the file to comma-separated bytes
+        vanillapdf_read_file_as_c_initializer(${CERT_FILE} BYTE_ARRAY)
 
         # Add comment with certificate info
         string(APPEND HEADER_CONTENT "// Certificate: ${CERT_NAME}${CERT_EXTENSION} (${CERT_SIZE} bytes)\n")
@@ -92,7 +65,7 @@ function(generate_test_certificates_header)
             string(APPEND HEADER_CONTENT "// Password: \"test\" (standard test password)\n")
         elseif(CERT_EXTENSION STREQUAL ".crl")
             # A PEM file starts with "-----BEGIN", whose first five bytes are 2d in hex
-            string(SUBSTRING "${CERT_HEX}" 0 10 CRL_START)
+            file(READ ${CERT_FILE} CRL_START LIMIT 5 HEX)
             if(CRL_START STREQUAL "2d2d2d2d2d")
                 string(APPEND HEADER_CONTENT "// PEM encoded CRL\n")
             else()
@@ -111,7 +84,8 @@ function(generate_test_certificates_header)
 
     string(APPEND HEADER_CONTENT "#endif /* _VANILLAPDF_TEST_CERTIFICATES_H */\n")
 
-    # Write the header file
-    file(WRITE ${GEN_OUTPUT_FILE} "${HEADER_CONTENT}")
+    # Write the header file, only a changed content, so a reconfigure does not
+    # rebuild the tests. The content holds no @VAR@ placeholders to replace.
+    file(CONFIGURE OUTPUT ${GEN_OUTPUT_FILE} CONTENT "${HEADER_CONTENT}" @ONLY)
     message(STATUS "Generated test certificates header: ${GEN_OUTPUT_FILE}")
 endfunction()
