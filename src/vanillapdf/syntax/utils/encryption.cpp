@@ -80,10 +80,16 @@ BufferPtr EncryptionUtils::ComputeObjectKey(
 }
 
 BufferPtr EncryptionUtils::PadTruncatePassword(const Buffer& password) {
-    BufferPtr result = make_deferred_container<Buffer>(sizeof(HARDCODED_PDF_PAD));
-    //result->reserve(sizeof(pad));
-    std::copy_n(password.begin(), std::min<types::size_type>(password.size(), sizeof(HARDCODED_PDF_PAD)), result.begin());
-    std::copy_n(std::begin(HARDCODED_PDF_PAD), sizeof(HARDCODED_PDF_PAD) - password.size(), result.begin() + password.size());
+
+    // 7.6.3.3 Algorithm 2, step (a): pad or truncate the password string to exactly 32 bytes.
+    // A password longer than 32 bytes is truncated and gets no padding.
+    types::size_type pad_length = sizeof(HARDCODED_PDF_PAD);
+    types::size_type password_length = std::min<types::size_type>(password.size(), pad_length);
+    types::size_type padding_length = pad_length - password_length;
+
+    BufferPtr result = make_deferred_container<Buffer>(pad_length);
+    std::copy_n(password.begin(), password_length, result.begin());
+    std::copy_n(std::begin(HARDCODED_PDF_PAD), padding_length, result.begin() + password_length);
     return result;
 }
 

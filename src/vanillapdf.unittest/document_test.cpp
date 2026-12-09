@@ -30,12 +30,14 @@ TEST(DocumentEncryptionSettings, PermissionsFlagMaxValue) {
     EXPECT_EQ(permissions_flags, permissions_flags_check);
 }
 
-void EncryptDocument(
+// Creates an empty document, encrypts it with the passwords and saves it into destination_io_stream
+void SaveEncryptedDocument(
     std::string owner_password,
     std::string user_password,
     EncryptionAlgorithmType encryption_algorithm,
     integer_type encryption_key_length,
-    UserAccessPermissionFlags user_permissions) {
+    UserAccessPermissionFlags user_permissions,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& destination_io_stream) {
 
     HandleGuard<FileHandle, File_Release> memory_file;
     HandleGuard<DocumentHandle, Document_Release> memory_document;
@@ -43,10 +45,6 @@ void EncryptDocument(
     HandleGuard<DocumentEncryptionSettingsHandle, DocumentEncryptionSettings_Release> encryption_settings;
 
     HandleGuard<FileHandle, File_Release> destination_save_file;
-    HandleGuard<FileHandle, File_Release> destination_load_file;
-    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_io_stream;
-
-    boolean_type destination_is_encrypted = VANILLAPDF_RV_FALSE;
 
     ASSERT_EQ(InputOutputStream_CreateFromMemory(io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(io_stream.get(), nullptr);
@@ -88,18 +86,38 @@ void EncryptDocument(
 
     // Save the file into destination memory stream
     ASSERT_EQ(Document_SaveFile(memory_document, destination_save_file), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Opens the document saved in io_stream, checks that it is encrypted and that the password unlocks it
+void ExpectPasswordOpensDocument(InputOutputStreamHandle* io_stream, const std::string& password) {
+    HandleGuard<FileHandle, File_Release> load_file;
+    boolean_type is_encrypted = VANILLAPDF_RV_FALSE;
+
+    ASSERT_EQ(File_OpenStream(io_stream, "temp_destination", load_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NE(load_file.get(), nullptr);
+
+    ASSERT_EQ(File_Initialize(load_file), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_IsEncrypted(load_file, &is_encrypted), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(is_encrypted, VANILLAPDF_RV_TRUE);
+
+    ASSERT_EQ(File_SetEncryptionPassword(load_file, password.c_str()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+void EncryptDocument(
+    std::string owner_password,
+    std::string user_password,
+    EncryptionAlgorithmType encryption_algorithm,
+    integer_type encryption_key_length,
+    UserAccessPermissionFlags user_permissions) {
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_io_stream;
+
+    ASSERT_NO_FATAL_FAILURE(SaveEncryptedDocument(owner_password, user_password, encryption_algorithm, encryption_key_length, user_permissions, destination_io_stream));
 
     // Check the destination file for consistency
-    ASSERT_EQ(File_OpenStream(destination_io_stream, "temp_destination", destination_load_file.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_NE(destination_load_file.get(), nullptr);
-
-    ASSERT_EQ(File_Initialize(destination_load_file), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(File_IsEncrypted(destination_load_file, &destination_is_encrypted), VANILLAPDF_ERROR_SUCCESS);
-
-    EXPECT_EQ(destination_is_encrypted, VANILLAPDF_RV_TRUE);
-
-    ASSERT_EQ(File_SetEncryptionPassword(destination_load_file, owner_password.data()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(File_SetEncryptionPassword(destination_load_file, user_password.data()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(ExpectPasswordOpensDocument(destination_io_stream, owner_password));
+    ASSERT_NO_FATAL_FAILURE(ExpectPasswordOpensDocument(destination_io_stream, user_password));
 }
 
 void EncryptDocumentExpectingError(
@@ -163,6 +181,103 @@ TEST(Document, Encrypt_AES_128) {
 TEST(Document, Encrypt_AES_256) {
     EncryptDocument("owner", "user", EncryptionAlgorithmType_AES, 256, UserAccessPermissionFlag_None);
 }
+
+// Up to revision 4, the standard security handler pads or truncates a password to exactly 32 bytes
+// (ISO 32000-1, 7.6.3.3, Algorithm 2, step a). A longer password must not overflow the padding.
+// Revision 6 truncates a password to 127 bytes and has no padding.
+static const std::string LONG_OWNER_PASSWORD = "owner-password-that-is-longer-than-32-bytes";
+static const std::string LONG_USER_PASSWORD = "user-password-that-is-longer-than-32-bytes";
+
+struct PasswordLengthParam {
+    PasswordLengthParam(
+        std::string name,
+        EncryptionAlgorithmType encryption_algorithm,
+        integer_type encryption_key_length,
+        std::string owner_password,
+        std::string user_password)
+        : name(name),
+        encryption_algorithm(encryption_algorithm),
+        encryption_key_length(encryption_key_length),
+        owner_password(owner_password),
+        user_password(user_password) {
+    }
+
+    std::string name;
+    EncryptionAlgorithmType encryption_algorithm;
+    integer_type encryption_key_length;
+    std::string owner_password;
+    std::string user_password;
+};
+
+class PasswordLength : public ::testing::TestWithParam<PasswordLengthParam> {
+protected:
+    void SaveDocument(HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& io_stream) {
+        const auto& param = GetParam();
+        SaveEncryptedDocument(param.owner_password, param.user_password, param.encryption_algorithm, param.encryption_key_length, UserAccessPermissionFlag_None, io_stream);
+    }
+};
+
+// Each password opens the document it was encrypted with
+TEST_P(PasswordLength, OwnerPasswordOpensDocument) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    ASSERT_NO_FATAL_FAILURE(SaveDocument(io_stream));
+    ExpectPasswordOpensDocument(io_stream, GetParam().owner_password);
+}
+
+TEST_P(PasswordLength, UserPasswordOpensDocument) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    ASSERT_NO_FATAL_FAILURE(SaveDocument(io_stream));
+    ExpectPasswordOpensDocument(io_stream, GetParam().user_password);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Document,
+    PasswordLength,
+    ::testing::Values(
+        PasswordLengthParam("rc4_40_long", EncryptionAlgorithmType_RC4, 40, LONG_OWNER_PASSWORD, LONG_USER_PASSWORD),
+        PasswordLengthParam("rc4_128_long", EncryptionAlgorithmType_RC4, 128, LONG_OWNER_PASSWORD, LONG_USER_PASSWORD),
+        PasswordLengthParam("aes_128_32_bytes", EncryptionAlgorithmType_AES, 128, std::string(32, 'o'), std::string(32, 'u')),
+        PasswordLengthParam("aes_128_33_bytes", EncryptionAlgorithmType_AES, 128, std::string(33, 'o'), std::string(33, 'u')),
+        PasswordLengthParam("aes_128_long", EncryptionAlgorithmType_AES, 128, LONG_OWNER_PASSWORD, LONG_USER_PASSWORD),
+        PasswordLengthParam("aes_256_long", EncryptionAlgorithmType_AES, 256, LONG_OWNER_PASSWORD, LONG_USER_PASSWORD)
+    ),
+    [](const ::testing::TestParamInfo<PasswordLengthParam>& info) {
+        return info.param.name;
+    }
+);
+
+// Up to revision 4, the bytes after the first 32 bytes of a password are ignored,
+// so the first 32 bytes alone open the document
+using PasswordTruncation = PasswordLength;
+
+TEST_P(PasswordTruncation, OwnerPasswordPrefixOpensDocument) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    ASSERT_NO_FATAL_FAILURE(SaveDocument(io_stream));
+
+    auto owner_password_prefix = GetParam().owner_password.substr(0, 32);
+    ExpectPasswordOpensDocument(io_stream, owner_password_prefix);
+}
+
+TEST_P(PasswordTruncation, UserPasswordPrefixOpensDocument) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    ASSERT_NO_FATAL_FAILURE(SaveDocument(io_stream));
+
+    auto user_password_prefix = GetParam().user_password.substr(0, 32);
+    ExpectPasswordOpensDocument(io_stream, user_password_prefix);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Document,
+    PasswordTruncation,
+    ::testing::Values(
+        PasswordLengthParam("rc4_40_long", EncryptionAlgorithmType_RC4, 40, LONG_OWNER_PASSWORD, LONG_USER_PASSWORD),
+        PasswordLengthParam("rc4_128_long", EncryptionAlgorithmType_RC4, 128, LONG_OWNER_PASSWORD, LONG_USER_PASSWORD),
+        PasswordLengthParam("aes_128_long", EncryptionAlgorithmType_AES, 128, LONG_OWNER_PASSWORD, LONG_USER_PASSWORD)
+    ),
+    [](const ::testing::TestParamInfo<PasswordLengthParam>& info) {
+        return info.param.name;
+    }
+);
 
 // PDF defines exactly two AES crypt filter methods: AESV2 (128-bit) and AESV3 (256-bit).
 // There is no crypt filter for any other key size, so these combinations are rejected
