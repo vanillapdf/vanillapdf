@@ -218,6 +218,86 @@ TEST(IncrementalSave, SecondSaveStacksOnTheFirst) {
     EXPECT_EQ(marker, 43);
 }
 
+// The entry of an older section describes a previous revision of the object.
+// A change of that revision must not replace the current one in the update.
+TEST(IncrementalSave, ChangeOfOlderRevisionIsNotWritten) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateSavedDocument(saved_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+    SetPageMarker(document, 42);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> first_stream;
+    ASSERT_EQ(SaveIncremental(document, "first.pdf", first_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> first_file;
+    HandleGuard<DocumentHandle, Document_Release> first_document;
+    OpenDocument(first_stream, "first.pdf", first_file, first_document);
+
+    // The object number of the page, which both sections describe
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    HandleGuard<ObjectHandle, Object_Release> page_object;
+    biguint_type page_object_number = 0;
+    GetFirstPage(first_document, page_dictionary);
+    ASSERT_EQ(DictionaryObject_ToObject(page_dictionary, page_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Object_GetObjectNumber(page_object, &page_object_number), VANILLAPDF_ERROR_SUCCESS);
+
+    // The second section of the chain is the original file
+    HandleGuard<XrefChainHandle, XrefChain_Release> chain;
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> iterator;
+    HandleGuard<XrefHandle, Xref_Release> original_xref;
+    ASSERT_EQ(File_XrefChain(first_file, chain.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChain_GetIterator(chain, iterator.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChainIterator_Next(iterator), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChainIterator_GetValue(iterator, original_xref.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // The page of the original file, a separate object from the current page
+    HandleGuard<XrefEntryHandle, XrefEntry_Release> original_entry;
+    HandleGuard<ObjectHandle, Object_Release> original_page_object;
+    XrefEntryType original_entry_type = XrefEntryType_Null;
+    ASSERT_EQ(Xref_Find(original_xref, page_object_number, original_entry.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefEntry_GetType(original_entry, &original_entry_type), VANILLAPDF_ERROR_SUCCESS);
+
+    if (original_entry_type == XrefEntryType_Compressed) {
+        HandleGuard<XrefCompressedEntryHandle, XrefCompressedEntry_Release> compressed_entry;
+        ASSERT_EQ(XrefCompressedEntry_FromEntry(original_entry, compressed_entry.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(XrefCompressedEntry_GetReference(compressed_entry, original_page_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    } else {
+        HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release> used_entry;
+        ASSERT_EQ(XrefUsedEntry_FromEntry(original_entry, used_entry.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(XrefUsedEntry_GetReference(used_entry, original_page_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    // Change only the previous revision of the page
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> original_page_dictionary;
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer;
+    HandleGuard<ObjectHandle, Object_Release> integer_object;
+    ASSERT_EQ(DictionaryObject_FromObject(original_page_object, original_page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_CreateFromEncodedString("VanillaMarker", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_CreateFromIntegerValue(7, integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_ToObject(integer, integer_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(original_page_dictionary, key, integer_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    // The current page is a different object and keeps its marker
+    bigint_type marker = 0;
+    GetPageMarker(first_document, &marker);
+    ASSERT_EQ(marker, 42);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> second_stream;
+    ASSERT_EQ(SaveIncremental(first_document, "second.pdf", second_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(second_stream, "second.pdf", reopened_file, reopened);
+
+    marker = 0;
+    GetPageMarker(reopened, &marker);
+    EXPECT_EQ(marker, 42);
+}
+
 TEST(IncrementalSave, NewObjectIsReadBack) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
     CreateSavedDocument(saved_stream);

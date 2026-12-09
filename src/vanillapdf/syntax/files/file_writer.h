@@ -169,7 +169,7 @@ private:
     DictionaryObjectPtr CloneTrailerDictionary(FilePtr source, XrefBasePtr xref);
     DictionaryObjectPtr CreateIncrementalTrailerDictionary(FilePtr destination, XrefBasePtr source_xref);
     bool TryCreateIncrementalDocumentId(DictionaryObjectPtr source_trailer, OutputPointer<MixedArrayObjectPtr>& result);
-    bool AddDirtyIncrementalEntries(XrefBasePtr source_xref, FilePtr destination, XrefTablePtr new_table);
+    bool AddDirtyIncrementalEntries(XrefChainPtr source_chain, XrefBasePtr source_xref, FilePtr destination, XrefTablePtr new_table);
     bool TryCreateIncrementalXref(FilePtr source, FilePtr destination, OutputPointer<XrefBasePtr>& result);
 
     void WriteHeader(IOutputStreamPtr output, HeaderPtr header);

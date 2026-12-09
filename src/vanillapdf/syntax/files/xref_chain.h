@@ -75,6 +75,15 @@ public:
     XrefEntryBasePtr GetXrefEntry(types::big_uint obj_number, types::ushort gen_number) const;
     bool Contains(types::big_uint obj_number, types::ushort gen_number) const;
 
+    // The entry that describes the object number now: the entry of the newest
+    // section that lists the number, whatever its generation and usage (7.5.6).
+    // Older sections hold previous revisions of the object.
+    bool TryGetCurrentEntry(types::big_uint obj_number, OutputXrefEntryBasePtr& result) const;
+
+    // True when the entry is the current entry of its object number,
+    // false when it describes a previous revision of the object
+    bool IsCurrentEntry(XrefEntryBasePtr entry) const;
+
 private:
     list_type _list;
 };
