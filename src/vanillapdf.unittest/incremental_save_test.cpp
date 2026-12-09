@@ -430,6 +430,62 @@ TEST(IncrementalSave, SizeCoversWholeFile) {
     EXPECT_EQ(incremental_size, saved_size);
 }
 
+// Replaces /Size in the trailer of the newest section of an opened file
+static void SetTrailerSize(FileHandle* file, ObjectHandle* value) {
+    HandleGuard<XrefChainHandle, XrefChain_Release> chain;
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> iterator;
+    HandleGuard<XrefHandle, Xref_Release> xref;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> trailer;
+    ASSERT_EQ(File_XrefChain(file, chain.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChain_GetIterator(chain, iterator.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChainIterator_GetValue(iterator, xref.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Xref_GetTrailerDictionary(xref, trailer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("Size", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(trailer, key, value, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// A malformed /Size of the source is skipped, the new /Size comes from the entries
+static void ExpectSizeFromEntries(ObjectHandle* malformed_size) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateSavedDocument(saved_stream);
+
+    bigint_type saved_size = 0;
+    GetTrailerSize(saved_stream, "saved.pdf", &saved_size);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+    SetTrailerSize(file, malformed_size);
+    SetPageMarker(document, 42);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    bigint_type incremental_size = 0;
+    GetTrailerSize(output_stream, "incremental.pdf", &incremental_size);
+    EXPECT_EQ(incremental_size, saved_size);
+}
+
+TEST(IncrementalSave, NegativeSourceSizeIsSkipped) {
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer;
+    HandleGuard<ObjectHandle, Object_Release> integer_object;
+    ASSERT_EQ(IntegerObject_CreateFromIntegerValue(-1, integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_ToObject(integer, integer_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ExpectSizeFromEntries(integer_object);
+}
+
+TEST(IncrementalSave, NonIntegerSourceSizeIsSkipped) {
+    HandleGuard<NameObjectHandle, NameObject_Release> name;
+    HandleGuard<ObjectHandle, Object_Release> name_object;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("Unknown", name.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_ToObject(name, name_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ExpectSizeFromEntries(name_object);
+}
+
 TEST(IncrementalSave, SizeCoversNewObject) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
     CreateSavedDocument(saved_stream);

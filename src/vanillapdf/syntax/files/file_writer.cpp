@@ -742,11 +742,29 @@ void FileWriter::RecalculateIncrementalXrefSize(XrefChainPtr source_chain, XrefB
         // The previous trailer may cover objects, that are not listed in our entries,
         // such as the hybrid cross-reference stream. Never go below its size.
         auto trailer_dictionary = xref->GetTrailerDictionary();
-        if (trailer_dictionary->Contains(constant::Name::Size)) {
-            auto previous_size = trailer_dictionary->FindAs<IntegerObjectPtr>(constant::Name::Size);
-            auto previous_size_converted = previous_size->SafeConvert<types::big_uint>();
-            new_size = std::max<types::big_uint>(new_size, previous_size_converted);
+
+        OutputContainableObjectPtr previous_size_object;
+        bool has_previous_size = trailer_dictionary->TryFind(constant::Name::Size, previous_size_object);
+        if (!has_previous_size) {
+            continue;
         }
+
+        // A malformed /Size of the source is skipped, the entries still cover the objects
+        bool is_integer = ObjectUtils::IsType<IntegerObjectPtr>(*previous_size_object);
+        if (!is_integer) {
+            spdlog::warn("Skipping the trailer /Size, which is not an integer: {}", previous_size_object->ToString());
+            continue;
+        }
+
+        auto previous_size = ObjectUtils::ConvertTo<IntegerObjectPtr>(*previous_size_object);
+        auto previous_size_value = previous_size->GetIntegerValue();
+        if (previous_size_value < 0) {
+            spdlog::warn("Skipping the negative trailer /Size: {}", previous_size_value);
+            continue;
+        }
+
+        auto previous_size_converted = ValueConvertUtils::SafeConvert<types::big_uint>(previous_size_value);
+        new_size = std::max<types::big_uint>(new_size, previous_size_converted);
     }
 
     IntegerObjectPtr new_size_obj = make_deferred<IntegerObject>(new_size);
