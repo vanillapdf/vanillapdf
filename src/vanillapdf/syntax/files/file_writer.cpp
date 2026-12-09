@@ -1283,7 +1283,12 @@ bool FileWriter::TryCreateIncrementalDocumentId(DictionaryObjectPtr source_trail
     return true;
 }
 
-bool FileWriter::AddDirtyIncrementalEntries(XrefBasePtr source_xref, FilePtr destination, XrefTablePtr new_table) {
+bool FileWriter::AddDirtyIncrementalEntries(
+    XrefChainPtr source_chain,
+    XrefBasePtr source_xref,
+    FilePtr destination,
+    XrefTablePtr new_table) {
+
     bool new_entries = false;
 
     auto table_size = source_xref->GetSize();
@@ -1292,6 +1297,28 @@ bool FileWriter::AddDirtyIncrementalEntries(XrefBasePtr source_xref, FilePtr des
         auto entry = table_items[i];
 
         if (!entry->IsDirty()) {
+            continue;
+        }
+
+        // Only the current revision of an object can be written into the update.
+        //
+        // A file that was updated before has one section per revision, and the
+        // same object number can be listed in several of them:
+        //
+        //   newest section: 12 0 -> offset 5000 (current revision)
+        //   older section:  12 0 -> offset 800  (previous revision)
+        //
+        // The entry of the newest section that lists the number describes the
+        // object (7.5.6). The older entry can still be loaded, for example by
+        // iterating the older section through the C API, and it gets its own
+        // object. A change of that object makes the older entry dirty:
+        //
+        //   iterate the older section -> load 12 0 (previous revision) -> change it
+        //   -> writing the older entry would make the previous revision current
+        //
+        // The chain tells which entry is current. Any other entry is a previous
+        // revision and is skipped.
+        if (!source_chain->IsCurrentEntry(entry)) {
             continue;
         }
 
@@ -1392,7 +1419,7 @@ bool FileWriter::TryCreateIncrementalXref(FilePtr source, FilePtr destination, O
     for (auto it = chain->Begin(); *it != *end; ++(*it)) {
         auto xref = it->Value();
 
-        if (AddDirtyIncrementalEntries(xref, destination, new_table)) {
+        if (AddDirtyIncrementalEntries(chain, xref, destination, new_table)) {
             new_entries = true;
         }
 
@@ -1408,7 +1435,7 @@ bool FileWriter::TryCreateIncrementalXref(FilePtr source, FilePtr destination, O
         }
 
         auto hybrid_stream = xref_table->GetHybridStream();
-        if (AddDirtyIncrementalEntries(hybrid_stream, destination, new_table)) {
+        if (AddDirtyIncrementalEntries(chain, hybrid_stream, destination, new_table)) {
             new_entries = true;
         }
     }
