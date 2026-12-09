@@ -51,7 +51,15 @@ static void AppendAppearanceState(
     HandleGuard<ObjectHandle, Object_Release> appearance_object;
     ASSERT_EQ(XObject_GetBaseObject(base_xobject, appearance_object.out()), VANILLAPDF_ERROR_SUCCESS);
 
-    ASSERT_EQ(DictionaryObject_Insert(states, state_key, appearance_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+    // A stream is always an indirect object, so the state entry refers to it
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> appearance_reference;
+    ASSERT_EQ(IndirectReferenceObject_Create(appearance_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(appearance_reference, appearance_object), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> reference_object;
+    ASSERT_EQ(IndirectReferenceObject_ToObject(appearance_reference, reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(DictionaryObject_Insert(states, state_key, reference_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
 }
 
 TEST(FormXObject, CreateFromDocument) {

@@ -137,6 +137,10 @@ extern "C"
 
     /**
     * \brief Insert new key-value pair into collection
+    *
+    * A stream is always an indirect object and cannot be stored directly.
+    * Store an indirect reference to the stream instead.
+    * \returns \ref VANILLAPDF_ERROR_PARAMETER_VALUE when \p value is a stream.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION DictionaryObject_Insert(DictionaryObjectHandle* handle, NameObjectHandle* key, ObjectHandle* value, boolean_type overwrite);
 

@@ -42,10 +42,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION ArrayObject_SetValue(ArrayObjectHan
     RETURN_ERROR_PARAM_VALUE_IF_NULL(data);
 
     try {
-        auto containable_ptr = static_cast<ContainableObject*>(data);
-        if (containable_ptr == nullptr) {
-            return Errors::SetLastError(VANILLAPDF_ERROR_PARAMETER_VALUE, "Object cannot be stored in an array");
-        }
+        auto containable_ptr = ObjectUtils::ConvertTo<ContainableObjectPtr>(data);
 
         obj->SetValue(at, containable_ptr);
         return VANILLAPDF_ERROR_SUCCESS;
@@ -74,10 +71,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION ArrayObject_Append(ArrayObjectHandl
 
     try
     {
-        auto containable_ptr = static_cast<ContainableObject*>(data);
-        if (containable_ptr == nullptr) {
-            return Errors::SetLastError(VANILLAPDF_ERROR_PARAMETER_VALUE, "Object cannot be stored in an array");
-        }
+        auto containable_ptr = ObjectUtils::ConvertTo<ContainableObjectPtr>(data);
 
         obj->Append(containable_ptr);
         return VANILLAPDF_ERROR_SUCCESS;
@@ -93,10 +87,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION ArrayObject_Insert(ArrayObjectHandl
 
     try
     {
-        auto containable_ptr = static_cast<ContainableObject*>(data);
-        if (containable_ptr == nullptr) {
-            return Errors::SetLastError(VANILLAPDF_ERROR_PARAMETER_VALUE, "Object cannot be stored in an array");
-        }
+        auto containable_ptr = ObjectUtils::ConvertTo<ContainableObjectPtr>(data);
 
         obj->Insert(at, containable_ptr);
         return VANILLAPDF_ERROR_SUCCESS;

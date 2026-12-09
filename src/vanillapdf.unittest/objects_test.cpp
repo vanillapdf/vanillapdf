@@ -363,6 +363,59 @@ TEST(StreamObject, OnChangeEvent) {
     ASSERT_EQ(StreamObject_SetHeader(stream_object, dictionary_object), VANILLAPDF_ERROR_SUCCESS);
 }
 
+TEST(DictionaryObject, InsertRejectsStream) {
+
+    // A stream is always an indirect object and cannot be stored directly in a dictionary
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> dictionary;
+    ASSERT_EQ(DictionaryObject_Create(dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("Stream", key.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StreamObjectHandle, StreamObject_Release> stream;
+    ASSERT_EQ(StreamObject_Create(stream.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> stream_object;
+    ASSERT_EQ(StreamObject_ToObject(stream, stream_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(DictionaryObject_Insert(dictionary, key, stream_object, VANILLAPDF_RV_FALSE), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(DictionaryObject_InsertConst(dictionary, key, stream_object, VANILLAPDF_RV_FALSE), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    size_type size = 0;
+    ASSERT_EQ(DictionaryObject_GetSize(dictionary, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(size, 0u);
+}
+
+TEST(ArrayObject, InsertRejectsStream) {
+
+    // A stream is always an indirect object and cannot be stored directly in an array
+
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> array;
+    ASSERT_EQ(ArrayObject_Create(array.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer;
+    ASSERT_EQ(IntegerObject_Create(integer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> integer_object;
+    ASSERT_EQ(IntegerObject_ToObject(integer, integer_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_Append(array, integer_object), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StreamObjectHandle, StreamObject_Release> stream;
+    ASSERT_EQ(StreamObject_Create(stream.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> stream_object;
+    ASSERT_EQ(StreamObject_ToObject(stream, stream_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(ArrayObject_Append(array, stream_object), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(ArrayObject_Insert(array, 0, stream_object), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(ArrayObject_SetValue(array, 0, stream_object), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    size_type size = 0;
+    ASSERT_EQ(ArrayObject_GetSize(array, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(size, 1u);
+}
+
 TEST(RealObject, SerializationPrecision) {
     HandleGuard<RealObjectHandle, RealObject_Release> real_object;
     HandleGuard<ObjectHandle, Object_Release> base_object;
