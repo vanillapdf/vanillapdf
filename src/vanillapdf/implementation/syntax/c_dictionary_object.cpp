@@ -212,10 +212,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION DictionaryObject_Insert(DictionaryO
 
     try
     {
-        auto containable_ptr = static_cast<ContainableObject*>(obj);
-        if (containable_ptr == nullptr) {
-            return Errors::SetLastError(VANILLAPDF_ERROR_PARAMETER_VALUE, "Object cannot be stored in a dictionary");
-        }
+        auto containable_ptr = ObjectUtils::ConvertTo<ContainableObjectPtr>(obj);
 
         dictionary->Insert(name, containable_ptr, overwrite);
         return VANILLAPDF_ERROR_SUCCESS;
@@ -231,10 +228,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION DictionaryObject_InsertConst(Dictio
     RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
 
     try {
-        auto containable_ptr = static_cast<ContainableObject*>(obj);
-        if (containable_ptr == nullptr) {
-            return Errors::SetLastError(VANILLAPDF_ERROR_PARAMETER_VALUE, "Object cannot be stored in a dictionary");
-        }
+        auto containable_ptr = ObjectUtils::ConvertTo<ContainableObjectPtr>(obj);
 
         dictionary->Insert(*name, containable_ptr, overwrite);
         return VANILLAPDF_ERROR_SUCCESS;

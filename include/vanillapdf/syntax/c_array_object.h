@@ -44,16 +44,28 @@ extern "C"
 
     /**
     * \brief Set element at location \p at
+    *
+    * A stream is always an indirect object and cannot be stored directly.
+    * Store an indirect reference to the stream instead.
+    * \returns \ref VANILLAPDF_ERROR_PARAMETER_VALUE when \p value is a stream.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION ArrayObject_SetValue(ArrayObjectHandle* handle, size_type at, ObjectHandle* value);
 
     /**
     * \brief Insert new element at the end of the array
+    *
+    * A stream is always an indirect object and cannot be stored directly.
+    * Store an indirect reference to the stream instead.
+    * \returns \ref VANILLAPDF_ERROR_PARAMETER_VALUE when \p value is a stream.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION ArrayObject_Append(ArrayObjectHandle* handle, ObjectHandle* value);
 
     /**
     * \brief Insert new element at location \p at
+    *
+    * A stream is always an indirect object and cannot be stored directly.
+    * Store an indirect reference to the stream instead.
+    * \returns \ref VANILLAPDF_ERROR_PARAMETER_VALUE when \p value is a stream.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION ArrayObject_Insert(ArrayObjectHandle* handle, size_type at, ObjectHandle* value);
 

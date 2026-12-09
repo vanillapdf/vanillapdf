@@ -221,6 +221,32 @@ public:
     }
 };
 
+// A reference is itself containable, so unlike the general
+// conversion this one never resolves indirect references.
+template <>
+class ObjectTypeFunctor<ContainableObjectPtr> {
+public:
+    static bool IsType(Object* ptr) {
+        auto converted = dynamic_cast<ContainableObject*>(ptr);
+        return (nullptr != converted);
+    }
+
+    static ContainableObjectPtr Convert(Object* ptr) {
+
+        // A stream is always an indirect object, so only a reference to it can be stored
+        if (ptr->GetObjectType() == Object::Type::Stream) {
+            LOG_ERROR_AND_THROW(InvalidParameterException, "A stream cannot be stored directly in a container, insert an indirect reference to it");
+        }
+
+        auto converted = dynamic_cast<ContainableObject*>(ptr);
+        if (nullptr == converted) {
+            throw ConversionExceptionFactory<ContainableObject>::Construct(ptr);
+        }
+
+        return ContainableObjectPtr(converted);
+    }
+};
+
 template <typename T>
 class ObjectTypeFunctor<ArrayObjectPtr<T>> {
 public:
