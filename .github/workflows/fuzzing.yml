@@ -64,6 +64,12 @@ jobs:
           - name: content-stream
             target: vanillapdf.fuzz.content_stream
             corpus: content_stream
+          - name: password
+            target: vanillapdf.fuzz.password
+            corpus: password
+          - name: encryption-dictionary
+            target: vanillapdf.fuzz.encryption_dictionary
+            corpus: encryption_dictionary
 
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
