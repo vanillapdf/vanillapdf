@@ -20,8 +20,9 @@ endif()
 
 # VANILLAPDF_VERSION_NUMBER in the generated c_vanillapdf_config.h is
 # major * 1000000 + minor * 1000 + patch, so a minor or patch above 999
-# would change the next part of the version.
-foreach(VERSION_PART IN ITEMS MINOR PATCH)
+# would change the next part of the version. A major above 999 is also
+# rejected: from 2148 on, the number no longer fits a 32-bit int.
+foreach(VERSION_PART IN ITEMS MAJOR MINOR PATCH)
     if(NOT VANILLAPDF_VERSION_${VERSION_PART} MATCHES "^[0-9]+$" OR VANILLAPDF_VERSION_${VERSION_PART} GREATER 999)
         message(FATAL_ERROR "VANILLAPDF_VERSION_${VERSION_PART} must be a number from 0 to 999, got '${VANILLAPDF_VERSION_${VERSION_PART}}'")
     endif()

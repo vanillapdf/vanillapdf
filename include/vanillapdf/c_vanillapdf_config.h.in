@@ -24,6 +24,9 @@
 * The version is known at compile time, so a consumer can guard an API
 * added in a later release with
 * <tt>\#if VANILLAPDF_VERSION_NUMBER >= VANILLAPDF_VERSION_ENCODE(2, 4, 0)</tt>.
+* Releases before 2.4.0 do not define these macros, and the comparison
+* does not compile against them, so put it inside
+* <tt>\#ifdef VANILLAPDF_VERSION_ENCODE</tt> when older headers are supported.
 * Compare it with \ref LibraryInfo_GetVersionMajor and the other runtime
 * getters to detect headers that do not match the loaded library.
 * The build number is not part of the header,
@@ -62,6 +65,8 @@
 * It is encoded by \ref VANILLAPDF_VERSION_ENCODE.
 * A pre-release suffix such as <tt>alpha.1</tt> or <tt>rc.1</tt> is not part of the number,
 * so a pre-release has the same number as the final release.
+* A nightly build has patch version 999 of the latest release,
+* for example <tt>2.4.999</tt>, and can already contain APIs of the next minor release.
 */
 #define VANILLAPDF_VERSION_NUMBER VANILLAPDF_VERSION_ENCODE(VANILLAPDF_VERSION_MAJOR, VANILLAPDF_VERSION_MINOR, VANILLAPDF_VERSION_PATCH)
 

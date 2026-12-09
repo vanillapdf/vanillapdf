@@ -415,8 +415,10 @@ match the loaded library:
 
 .. code-block:: c
 
+   #ifdef VANILLAPDF_VERSION_ENCODE
    #if VANILLAPDF_VERSION_NUMBER >= VANILLAPDF_VERSION_ENCODE(2, 4, 0)
        /* Code that uses an API added in 2.4.0 */
+   #endif
    #endif
 
    integer_type major = 0;
@@ -425,9 +427,15 @@ match the loaded library:
        /* The headers do not belong to the loaded library */
    }
 
+Releases before 2.4.0 do not define these macros. The comparison does not
+compile against their headers, so the outer ``#ifdef`` is needed when older
+releases are supported.
+
 The build number is available only at runtime. A pre-release suffix such as
 ``alpha.1`` or ``rc.1`` is not part of the number, so a pre-release has the
-same number as the final release.
+same number as the final release. A nightly build has patch version 999 of the
+latest release, for example ``2.4.999``, and can already contain APIs of the
+next minor release.
 
 Debugging
 ---------
