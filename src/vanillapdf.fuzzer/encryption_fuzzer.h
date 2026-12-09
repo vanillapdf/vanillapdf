@@ -4,7 +4,6 @@
 #include "vanillapdf/c_vanillapdf_api.h"
 #include "handle_guard.h"
 
-#include <cstddef>
 #include <string>
 
 /**
@@ -29,8 +28,6 @@ static const EncryptionConfiguration ENCRYPTION_CONFIGURATIONS[] = {
     EncryptionConfiguration(EncryptionAlgorithmType_AES, 128),
     EncryptionConfiguration(EncryptionAlgorithmType_AES, 256),
 };
-
-static const size_t ENCRYPTION_CONFIGURATION_COUNT = sizeof(ENCRYPTION_CONFIGURATIONS) / sizeof(ENCRYPTION_CONFIGURATIONS[0]);
 
 /**
  * Creates an empty document, encrypts it with the passwords and saves it into a new memory stream.

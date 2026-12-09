@@ -71,12 +71,12 @@ jobs:
           - name: content-stream
             target: vanillapdf.fuzz.content_stream
             corpus: content_stream
-          - name: password-open
-            target: vanillapdf.fuzz.password_open
-            corpus: password_open
-          - name: password-roundtrip
-            target: vanillapdf.fuzz.password_roundtrip
-            corpus: password_roundtrip
+          - name: password
+            target: vanillapdf.fuzz.password
+            corpus: password
+          - name: encryption-dictionary
+            target: vanillapdf.fuzz.encryption_dictionary
+            corpus: encryption_dictionary
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

@@ -49,10 +49,15 @@ add_fuzz_target(vanillapdf.fuzz.runlength_decode   fuzz_runlength_decode.cpp)
 add_fuzz_target(vanillapdf.fuzz.file_parse         fuzz_file_parse.cpp)
 add_fuzz_target(vanillapdf.fuzz.content_stream     fuzz_content_stream.cpp)
 
-# Both targets encrypt documents, which needs the encryption feature
+# These targets encrypt documents, which needs the encryption feature
 if(VANILLAPDF_ENABLE_ENCRYPTION)
-    add_fuzz_target(vanillapdf.fuzz.password_open      fuzz_password_open.cpp)
-    add_fuzz_target(vanillapdf.fuzz.password_roundtrip fuzz_password_roundtrip.cpp)
+    add_fuzz_target(vanillapdf.fuzz.password              fuzz_password.cpp)
+    add_fuzz_target(vanillapdf.fuzz.encryption_dictionary fuzz_encryption_dictionary.cpp)
+
+    # The target loads its document templates from the source tree
+    target_compile_definitions(vanillapdf.fuzz.encryption_dictionary PRIVATE
+        VANILLAPDF_FUZZER_TEMPLATE_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/templates"
+    )
 endif()
 
 # Conditional fuzz targets based on feature availability
