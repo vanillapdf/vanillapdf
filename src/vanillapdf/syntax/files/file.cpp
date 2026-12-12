@@ -353,7 +353,14 @@ bool File::SetEncryptionKey(IEncryptionKey& key) {
             access_type = EncryptionAccess::Owner;
         }
 
-        // A later unlock with less access keeps the access and the permissions of the earlier one
+        // A later unlock with less access keeps the access and the permissions of the earlier one.
+        // The check and the two stores are not atomic together:
+        // two recipient keys set at the same time on different threads
+        // can store permissions that do not belong to the stored access.
+        // Keys are normally set once, from one thread.
+        //
+        // Copy of the atomic, another thread can change it at any time.
+        // The check reads it once.
         EncryptionAccess current_access_type = m_encryption_access_type;
         if (current_access_type <= access_type) {
             SetRecipientPermissions(recipient_permissions);

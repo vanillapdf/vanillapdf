@@ -154,6 +154,8 @@ private:
     // Set right after _decryption_key, which is not synchronized on its own.
     // The atomic lets GetEncryptionAccess race with the lazy unlock in DecryptData without undefined behavior,
     // it does not make the pair of values change at once.
+    // SetEncryptionKey updates it with compare_exchange_weak,
+    // so the access only goes up, even when several unlocks run at the same time.
     std::atomic<EncryptionAccess> m_encryption_access_type = EncryptionAccess::None;
 
     // The public-key security handler stores the permissions of each recipient in its enveloped data,
@@ -205,9 +207,15 @@ private:
     void SetEncryptionKey(BufferPtr data, EncryptionAccess access_type) {
         _decryption_key = data;
 
+        // Copy of the atomic, another thread can change it at any time.
+        // compare_exchange_weak compares the atomic with this copy, and on failure
+        // it stores the value that the other thread set into the copy.
+        // Retry until the store succeeds or another thread already set at least this access.
         EncryptionAccess current_access_type = m_encryption_access_type;
-        if (current_access_type < access_type) {
-            m_encryption_access_type = access_type;
+        while (current_access_type < access_type) {
+            if (m_encryption_access_type.compare_exchange_weak(current_access_type, access_type)) {
+                break;
+            }
         }
     }
 
