@@ -7,7 +7,7 @@
 - `coverage.yml` - Code coverage with Codecov
 - `sanitizers.yml` - ASan, UBSan, and TSan checks (one workflow, 3 parallel jobs after shared vcpkg-setup)
 - `fuzzing.yml` - Fuzz testing (builds `vanillapdf.fuzzer`)
-- `fault-injection.yml` - Fault injection sweeps (`VANILLAPDF_ENABLE_FAULT_INJECTION`, Windows Debug, weekly and on changes to the testing folders). Not a required check: it stays red while the bugs it found are open, and a new red run is a finding
+- `fault-injection.yml` - Fault injection sweeps (builds `vanillapdf.faulttest` with `VANILLAPDF_ENABLE_FAULT_INJECTION`, runs `ctest -L fault_injection`, Windows Debug, weekly with a random sweep offset and on changes to the testing folders). Not a required check: it stays red while the bugs it found are open, and a new red run is a finding
 - `codeql.yml` - Security analysis
 - `scorecard.yml` - OpenSSF Scorecard supply-chain analysis
 - `dependency-review.yml` - Dependency review on pull requests

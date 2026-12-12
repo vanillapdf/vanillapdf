@@ -10,6 +10,7 @@ on:
       - 'include/**'
       - 'scripts/conformance_check.py'
       - 'scripts/conformance_check.cfg'
+      - 'scripts/testdata_manifest.py'
       - '.github/workflows/conformance-check.yml'
 
   schedule:
