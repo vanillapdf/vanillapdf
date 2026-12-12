@@ -1210,12 +1210,36 @@ DictionaryObjectPtr FileWriter::CloneTrailerDictionary(FilePtr source, XrefBaseP
     return new_trailer;
 }
 
-DictionaryObjectPtr FileWriter::CreateIncrementalTrailerDictionary(FilePtr destination, XrefBasePtr source_xref) {
+bool FileWriter::TryFindIncrementalDocumentKey(XrefChainPtr source_chain, const NameObject& name, OutputContainableObjectPtr& result) {
+
+    // An update trailer does not have to repeat the document keys of an older one:
+    //
+    //   newest trailer: /Size 20 /Prev 900            (no /ID, no /Root)
+    //   older trailer:  /Size 18 /ID [<A> <B>] /Root 1 0 R
+    //
+    // The newest trailer that has the key describes the document.
+    auto end = source_chain->End();
+    for (auto it = source_chain->Begin(); *it != *end; ++(*it)) {
+        auto xref = it->Value();
+        auto trailer = xref->GetTrailerDictionary();
+
+        bool found = trailer->TryFind(name, result);
+        if (found) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+DictionaryObjectPtr FileWriter::CreateIncrementalTrailerDictionary(FilePtr destination, XrefChainPtr source_chain) {
 
     // The new section is always a cross-reference table. Only the document level
     // keys are carried over: the stream keys of a cross-reference stream describe
     // that stream, and /XRefStm belongs to the hybrid section it was written for.
     DictionaryObjectPtr new_trailer;
+
+    auto source_xref = source_chain->Begin()->Value();
 
     // Recalculated over the whole file, once the section is complete
     auto source_size = source_xref->GetSize();
@@ -1227,37 +1251,39 @@ DictionaryObjectPtr FileWriter::CreateIncrementalTrailerDictionary(FilePtr desti
     IntegerObjectPtr new_prev = make_deferred<IntegerObject>(source_offset);
     new_trailer->Insert(constant::Name::Prev, new_prev);
 
-    auto source_trailer = source_xref->GetTrailerDictionary();
-
     // Set document ID
     OutputPointer<MixedArrayObjectPtr> new_id;
-    bool has_new_id = TryCreateIncrementalDocumentId(source_trailer, new_id);
+    bool has_new_id = TryCreateIncrementalDocumentId(source_chain, new_id);
     if (has_new_id) {
         new_trailer->Insert(constant::Name::ID, *new_id);
     }
 
     // Set document Info
-    if (source_trailer->Contains(constant::Name::Info)) {
-        ContainableObjectPtr info = source_trailer->Find(constant::Name::Info);
-        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(info);
+    OutputContainableObjectPtr info;
+    bool has_info = TryFindIncrementalDocumentKey(source_chain, constant::Name::Info, info);
+    if (has_info) {
+        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(*info);
         new_trailer->Insert(constant::Name::Info, cloned);
     }
 
     // Set document Root
-    if (source_trailer->Contains(constant::Name::Root)) {
-        ContainableObjectPtr root = source_trailer->Find(constant::Name::Root);
-        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(root);
+    OutputContainableObjectPtr root;
+    bool has_root = TryFindIncrementalDocumentKey(source_chain, constant::Name::Root, root);
+    if (has_root) {
+        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(*root);
         new_trailer->Insert(constant::Name::Root, cloned);
     }
 
     // Set encryption dictionary
-    if (source_trailer->Contains(constant::Name::Encrypt)) {
-        ContainableObjectPtr encryption_dictionary = source_trailer->Find(constant::Name::Encrypt);
-        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(encryption_dictionary);
+    OutputContainableObjectPtr encryption_dictionary;
+    bool has_encryption_dictionary = TryFindIncrementalDocumentKey(source_chain, constant::Name::Encrypt, encryption_dictionary);
+    if (has_encryption_dictionary) {
+        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(*encryption_dictionary);
         new_trailer->Insert(constant::Name::Encrypt, cloned);
     }
 
     // Set encryption exemption
+    auto source_trailer = source_xref->GetTrailerDictionary();
     if (source_trailer->IsEncryptionExempted()) {
         new_trailer->SetEncryptionExempted();
     }
@@ -1266,7 +1292,7 @@ DictionaryObjectPtr FileWriter::CreateIncrementalTrailerDictionary(FilePtr desti
     return new_trailer;
 }
 
-bool FileWriter::TryCreateIncrementalDocumentId(DictionaryObjectPtr source_trailer, OutputPointer<MixedArrayObjectPtr>& result) {
+bool FileWriter::TryCreateIncrementalDocumentId(XrefChainPtr source_chain, OutputPointer<MixedArrayObjectPtr>& result) {
 
     // The first element identifies the document and stays, the second one
     // changes with every update (14.4)
@@ -1274,11 +1300,12 @@ bool FileWriter::TryCreateIncrementalDocumentId(DictionaryObjectPtr source_trail
 
     // Keep the first element of the source, if it has one
     bool has_source_id = false;
-    if (source_trailer->Contains(constant::Name::ID)) {
-        auto source_id = source_trailer->Find(constant::Name::ID);
-        bool is_array = ObjectUtils::IsType<MixedArrayObjectPtr>(source_id);
+    OutputContainableObjectPtr source_id;
+    bool found_source_id = TryFindIncrementalDocumentKey(source_chain, constant::Name::ID, source_id);
+    if (found_source_id) {
+        bool is_array = ObjectUtils::IsType<MixedArrayObjectPtr>(*source_id);
         if (is_array) {
-            auto source_id_array = ObjectUtils::ConvertTo<MixedArrayObjectPtr>(source_id);
+            auto source_id_array = ObjectUtils::ConvertTo<MixedArrayObjectPtr>(*source_id);
             auto source_id_size = source_id_array->GetSize();
             if (source_id_size > 0) {
                 auto source_permanent_id = source_id_array->GetValue(0);
@@ -1291,7 +1318,8 @@ bool FileWriter::TryCreateIncrementalDocumentId(DictionaryObjectPtr source_trail
 
     // The keys of an encrypted file are computed from the first element, which
     // the original bytes do not have, so the update cannot add one
-    bool is_encrypted = source_trailer->Contains(constant::Name::Encrypt);
+    OutputContainableObjectPtr encryption_dictionary;
+    bool is_encrypted = TryFindIncrementalDocumentKey(source_chain, constant::Name::Encrypt, encryption_dictionary);
     if (!has_source_id && is_encrypted) {
         return false;
     }
@@ -1533,8 +1561,7 @@ bool FileWriter::TryCreateIncrementalXref(FilePtr source, FilePtr destination, O
     }
 
     // Set trailer
-    auto source_xref = chain->Begin()->Value();
-    auto new_trailer = CreateIncrementalTrailerDictionary(destination, source_xref);
+    auto new_trailer = CreateIncrementalTrailerDictionary(destination, chain);
 
     new_table->SetTrailerDictionary(new_trailer);
     new_table->SetFile(destination);
