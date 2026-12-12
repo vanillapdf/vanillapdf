@@ -1372,10 +1372,19 @@ bool FileWriter::AddDirtyIncrementalEntries(
             }
 
             // Deep clone existing object, so the source document keeps its own
-            auto obj = ObjectUtils::Clone<ObjectPtr>(used_entry->GetReference());
+            auto source_obj = used_entry->GetReference();
+            auto obj = ObjectUtils::Clone<ObjectPtr>(source_obj);
 
             // Set the destination file on the new object
             obj->SetFile(destination);
+
+            // The body of a changed stream is encoded again with its filters
+            bool is_stream = ObjectUtils::IsType<StreamObjectPtr>(obj);
+            if (is_stream) {
+                auto source_stream = ObjectUtils::ConvertTo<StreamObjectPtr>(source_obj);
+                auto new_stream = ObjectUtils::ConvertTo<StreamObjectPtr>(obj);
+                CopyIncrementalStreamFilters(source_stream, new_stream, destination);
+            }
 
             auto new_offset = used_entry->GetOffset();
 
@@ -1437,6 +1446,51 @@ bool FileWriter::AddDirtyIncrementalEntries(
     }
 
     return new_entries;
+}
+
+void FileWriter::CopyIncrementalStreamFilters(StreamObjectPtr source, StreamObjectPtr destination, FilePtr destination_file) {
+
+    // The writer reads /Filter and /DecodeParms to encode the body of a changed stream.
+    // The clone resolves its references through the destination, which holds only the new section:
+    //
+    //   /Filter 4 0 R -> resolved through the destination -> object 4 is missing -> null
+    //   -> the body is written unencoded, while the header still names the filter
+    //
+    // The values resolved in the source are stored into the clone as direct objects.
+    // Object 4 stays in the original bytes, unchanged.
+    auto source_header = source->GetHeader();
+    auto destination_header = destination->GetHeader();
+
+    CopyIncrementalStreamEntry(source_header, destination_header, constant::Name::Filter, destination_file);
+    CopyIncrementalStreamEntry(source_header, destination_header, constant::Name::DecodeParms, destination_file);
+}
+
+void FileWriter::CopyIncrementalStreamEntry(
+    DictionaryObjectPtr source_header,
+    DictionaryObjectPtr destination_header,
+    const NameObject& name,
+    FilePtr destination_file) {
+
+    OutputContainableObjectPtr source_value;
+    bool found = source_header->TryFind(name, source_value);
+    if (!found) {
+        return;
+    }
+
+    // A direct value needs no resolving
+    bool is_reference = ObjectUtils::IsType<IndirectReferenceObjectPtr>(*source_value);
+    if (!is_reference) {
+        return;
+    }
+
+    auto source_reference = ObjectUtils::ConvertTo<IndirectReferenceObjectPtr>(*source_value);
+    auto referenced_value = source_reference->GetReferencedObjectAs<ContainableObjectPtr>();
+
+    // A clone has no cross-reference entry, so it is written as a direct object
+    auto direct_value = ObjectUtils::Clone<ContainableObjectPtr>(referenced_value);
+    direct_value->SetFile(destination_file);
+
+    destination_header->Insert(name, direct_value, true);
 }
 
 bool FileWriter::TryCreateIncrementalXref(FilePtr source, FilePtr destination, OutputPointer<XrefBasePtr>& result) {
