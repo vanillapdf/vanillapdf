@@ -550,9 +550,14 @@ void FileWriter::SetIncrementalEncryptionData(FilePtr source, FilePtr destinatio
     // The key is derived in the source, from the trailer the original bytes were encrypted with.
     source->EnsureEncryptionKey();
 
-    // Possessing the key of the source means that the user is authorized to save the file
+    // Possessing the key of the source means that the user is authorized to save the file.
+    // The access and the permissions of a recipient describe what unlocked the source,
+    // the same as in a full save.
     auto source_encryption_key = source->GetEncryptionKey();
-    destination->SetEncryptionKey(source_encryption_key);
+    auto source_access_type = source->GetEncryptionAccess();
+    auto source_recipient_permissions = source->GetRecipientPermissions();
+    destination->SetRecipientPermissions(source_recipient_permissions);
+    destination->SetEncryptionKey(source_encryption_key, source_access_type);
 }
 
 void FileWriter::RecalculateXrefPrevOffset(XrefBasePtr source, XrefBasePtr prev) {
