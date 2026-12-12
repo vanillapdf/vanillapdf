@@ -133,11 +133,11 @@ public:
     bool GetMergeXrefsFlag(void) const noexcept { return m_merge_xrefs; }
     void SetMergeXrefsFlag(bool flag) noexcept { m_merge_xrefs = flag; }
 
-    bool GetRemoveDuplicitIndirectObjectsFlag(void) const noexcept { return m_remove_duplicit_indirect_objects; }
-    void SetRemoveDuplicitIndirectObjectsFlag(bool flag) noexcept { m_remove_duplicit_indirect_objects = flag; }
+    bool GetRemoveDuplicateIndirectObjectsFlag(void) const noexcept { return m_remove_duplicate_indirect_objects; }
+    void SetRemoveDuplicateIndirectObjectsFlag(bool flag) noexcept { m_remove_duplicate_indirect_objects = flag; }
 
-    bool GetExtractDuplicitDirectObjectsFlag(void) const noexcept { return m_extract_duplicit_direct_objects; }
-    void SetExtractDuplicitDirectObjectsFlag(bool flag) noexcept { m_extract_duplicit_direct_objects = flag; }
+    bool GetExtractDuplicateDirectObjectsFlag(void) const noexcept { return m_extract_duplicate_direct_objects; }
+    void SetExtractDuplicateDirectObjectsFlag(bool flag) noexcept { m_extract_duplicate_direct_objects = flag; }
 
     bool GetCompressObjectsFlag(void) const noexcept { return m_compress_objects; }
     void SetCompressObjectsFlag(bool flag) noexcept { m_compress_objects = flag; }
@@ -191,9 +191,9 @@ private:
     void RemoveFreedObjects(XrefChainPtr xref);
     void MergeXrefs(XrefChainPtr xref);
     void RemoveUnreferencedObjects(XrefChainPtr xref);
-    void ExtractDuplicitDirectObjects(XrefChainPtr xref);
-    void RemoveAllDuplicitIndirectObjects(XrefChainPtr xref);
-    bool RemoveDuplicitIndirectObjects(XrefChainPtr xref);
+    void ExtractDuplicateDirectObjects(XrefChainPtr xref);
+    void RemoveAllDuplicateIndirectObjects(XrefChainPtr xref);
+    bool RemoveDuplicateIndirectObjects(XrefChainPtr xref);
     void CompressObjects(XrefChainPtr xref);
     void SquashTableSpace(XrefChainPtr xref);
     void CompressXref(XrefChainPtr xref);
@@ -215,7 +215,7 @@ private:
         DeferredIdentityHash<Object>, DeferredIdentityEqual<Object>>;
 
     void InitializeReferences(ObjectPtr source);
-    void RedirectReferences(ObjectPtr source, const DuplicateMap& duplicit_items);
+    void RedirectReferences(ObjectPtr source, const DuplicateMap& duplicate_items);
     void FindIndirectReferences(ObjectPtr source, std::unordered_map<XrefEntryBasePtr, bool>& used_entries);
 
     // flags
@@ -229,8 +229,8 @@ private:
     bool m_merge_xrefs = true;
     bool m_remove_freed = true;
     bool m_remove_unreferenced = true;
-    bool m_extract_duplicit_direct_objects = true;
-    bool m_remove_duplicit_indirect_objects = true;
+    bool m_extract_duplicate_direct_objects = true;
+    bool m_remove_duplicate_indirect_objects = true;
     bool m_compress_objects = true;
     bool m_squash_table_space = true;
     bool m_compress_xref = true;

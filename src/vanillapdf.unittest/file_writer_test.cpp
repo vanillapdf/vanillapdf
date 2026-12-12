@@ -1,7 +1,9 @@
 #include "unittest.h"
 #include "handle_guard.h"
 
+#include <iterator>
 #include <string>
+#include <vector>
 
 namespace file_writer {
 
@@ -63,26 +65,28 @@ static void InsertStream(
     ASSERT_EQ(DictionaryObject_Insert(page_dictionary, stream_key, stream_reference_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
 }
 
-// Creates a one page document with a FlateDecode stream referenced
+// Creates a one page document with FlateDecode streams referenced
 // from the page dictionary, and saves it into the given memory stream.
-// The stream body is written compressed, so that the saved file holds
+// The stream bodies are written compressed, so that the saved file holds
 // raw data that differs from the decoded contents.
 //
-// The page also references a placeholder object, created before the stream.
-// Removing the placeholder lets a later save give the stream a lower object number.
+// The page also references a placeholder object, created before the streams.
+// Removing the placeholder lets a later save give the streams lower object numbers.
 //
 // With an encryption algorithm other than EncryptionAlgorithmType_None,
 // the document is encrypted with USER_PASSWORD.
 //
-// With second contents that are not empty, the page also references
-// a second stream with these contents under SECOND_STREAM_KEY.
-static void SaveDocumentWithStream(
-    const std::string& contents,
+// The page references one stream for each item of the contents:
+// the first under TEST_STREAM_KEY, the second under SECOND_STREAM_KEY.
+static void SaveDocumentWithStreams(
+    const std::vector<std::string>& stream_contents,
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& saved_io_stream,
-    EncryptionAlgorithmType encryption_algorithm = EncryptionAlgorithmType_None,
-    integer_type encryption_key_length = 0,
-    const std::string& second_contents = std::string()
+    EncryptionAlgorithmType encryption_algorithm,
+    integer_type encryption_key_length
 ) {
+    const char* stream_keys[] = { TEST_STREAM_KEY, SECOND_STREAM_KEY };
+    ASSERT_LE(stream_contents.size(), std::size(stream_keys));
+
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
     HandleGuard<FileHandle, File_Release> file;
     HandleGuard<DocumentHandle, Document_Release> document;
@@ -121,10 +125,8 @@ static void SaveDocumentWithStream(
     ASSERT_EQ(NameObject_CreateFromEncodedString(PLACEHOLDER_KEY, placeholder_key.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(DictionaryObject_Insert(page_dictionary, placeholder_key, placeholder_reference_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
 
-    InsertStream(file, page_dictionary, TEST_STREAM_KEY, contents);
-
-    if (!second_contents.empty()) {
-        InsertStream(file, page_dictionary, SECOND_STREAM_KEY, second_contents);
+    for (size_t index = 0; index < stream_contents.size(); index += 1) {
+        InsertStream(file, page_dictionary, stream_keys[index], stream_contents[index]);
     }
 
     if (encryption_algorithm != EncryptionAlgorithmType_None) {
@@ -150,6 +152,33 @@ static void SaveDocumentWithStream(
     ASSERT_EQ(FileWriter_Create(writer.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(FileWriter_SetRemoveDuplicateObjectsFlag(writer, VANILLAPDF_RV_FALSE), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(FileWriter_Write(writer, file, saved_file), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Saves a document whose page references one stream with the contents under TEST_STREAM_KEY
+static void SaveDocumentWithStream(
+    const std::string& contents,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& saved_io_stream,
+    EncryptionAlgorithmType encryption_algorithm = EncryptionAlgorithmType_None,
+    integer_type encryption_key_length = 0
+) {
+    std::vector<std::string> stream_contents;
+    stream_contents.push_back(contents);
+
+    SaveDocumentWithStreams(stream_contents, saved_io_stream, encryption_algorithm, encryption_key_length);
+}
+
+// Saves a document whose page references two streams,
+// the first under TEST_STREAM_KEY and the second under SECOND_STREAM_KEY
+static void SaveDocumentWithTwoStreams(
+    const std::string& first_contents,
+    const std::string& second_contents,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& saved_io_stream
+) {
+    std::vector<std::string> stream_contents;
+    stream_contents.push_back(first_contents);
+    stream_contents.push_back(second_contents);
+
+    SaveDocumentWithStreams(stream_contents, saved_io_stream, EncryptionAlgorithmType_None, 0);
 }
 
 // Opens the document in the memory stream. An encrypted document is opened with USER_PASSWORD.
@@ -649,7 +678,7 @@ TEST(FileWriter, RemoveFreedObjectsFlag) {
     const std::string contents = "BT /F1 12 Tf 72 712 Td (Stream that frees its duplicate) Tj ET";
 
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_io_stream;
-    SaveDocumentWithStream(contents, source_io_stream, EncryptionAlgorithmType_None, 0, contents);
+    SaveDocumentWithTwoStreams(contents, contents, source_io_stream);
 
     HandleGuard<FileHandle, File_Release> source_file;
     HandleGuard<DocumentHandle, Document_Release> source_document;
@@ -697,7 +726,7 @@ TEST(FileWriter, RemoveDuplicateObjectsFlag) {
     const std::string contents = "BT /F1 12 Tf 72 712 Td (Stream stored twice) Tj ET";
 
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_io_stream;
-    SaveDocumentWithStream(contents, source_io_stream, EncryptionAlgorithmType_None, 0, contents);
+    SaveDocumentWithTwoStreams(contents, contents, source_io_stream);
 
     biguint_type source_first_number = 0;
     biguint_type source_second_number = 0;
@@ -738,7 +767,7 @@ TEST(FileWriter, RemoveDuplicateObjectsComparesStreamData) {
     const std::string second_contents = "BT /F1 12 Tf 72 712 Td (Stream with the letter B) Tj ET";
 
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_io_stream;
-    SaveDocumentWithStream(first_contents, source_io_stream, EncryptionAlgorithmType_None, 0, second_contents);
+    SaveDocumentWithTwoStreams(first_contents, second_contents, source_io_stream);
 
     HandleGuard<FileHandle, File_Release> source_file;
     HandleGuard<DocumentHandle, Document_Release> source_document;

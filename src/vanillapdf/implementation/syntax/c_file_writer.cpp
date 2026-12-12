@@ -96,7 +96,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION FileWriter_GetRemoveDuplicateObject
     RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
 
     try {
-        *result = writer->GetRemoveDuplicitIndirectObjectsFlag() ? VANILLAPDF_RV_TRUE : VANILLAPDF_RV_FALSE;
+        *result = writer->GetRemoveDuplicateIndirectObjectsFlag() ? VANILLAPDF_RV_TRUE : VANILLAPDF_RV_FALSE;
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
@@ -106,7 +106,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION FileWriter_SetRemoveDuplicateObject
     RETURN_ERROR_PARAM_VALUE_IF_NULL(writer);
 
     try {
-        writer->SetRemoveDuplicitIndirectObjectsFlag(value == VANILLAPDF_RV_TRUE);
+        writer->SetRemoveDuplicateIndirectObjectsFlag(value == VANILLAPDF_RV_TRUE);
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
