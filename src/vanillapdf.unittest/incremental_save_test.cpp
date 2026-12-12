@@ -3,6 +3,8 @@
 
 #include "vanillapdf/c_vanillapdf_api.h"
 
+#include "test_fixtures.h"
+
 #include <string>
 
 namespace incremental_save {
@@ -547,6 +549,195 @@ TEST(IncrementalSave, RecoveredFileIsRefused) {
 
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
     EXPECT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_NOT_SUPPORTED);
+}
+
+// Writes fixtures/indirect-stream-filter.pdf into a memory stream: object 3 is
+// a stream whose /Filter is a reference to object 4, the name /ASCIIHexDecode
+static void CreateFileWithIndirectStreamFilter(HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& stream) {
+    auto fixture_data = reinterpret_cast<string_type>(INDIRECT_STREAM_FILTER_PDF);
+    auto fixture_size = static_cast<size_type>(INDIRECT_STREAM_FILTER_PDF_SIZE);
+
+    HandleGuard<BufferHandle, Buffer_Release> fixture_buffer;
+    ASSERT_EQ(Buffer_CreateFromData(fixture_data, fixture_size, fixture_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InputOutputStream_WriteBuffer(stream, fixture_buffer), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static void GetStreamObject(FileHandle* file, biguint_type object_number, HandleGuard<StreamObjectHandle, StreamObject_Release>& stream_object) {
+    HandleGuard<ObjectHandle, Object_Release> object;
+    ASSERT_EQ(File_GetIndirectObject(file, object_number, 0, object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StreamObject_FromObject(object, stream_object.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// The decoded body of a stream
+static void GetStreamBody(FileHandle* file, biguint_type object_number, std::string& body) {
+    HandleGuard<StreamObjectHandle, StreamObject_Release> stream_object;
+    GetStreamObject(file, object_number, stream_object);
+
+    HandleGuard<BufferHandle, Buffer_Release> body_buffer;
+    ASSERT_EQ(StreamObject_GetBody(stream_object, body_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    string_type data = nullptr;
+    size_type size = 0;
+    ASSERT_EQ(Buffer_GetData(body_buffer, &data, &size), VANILLAPDF_ERROR_SUCCESS);
+    body.assign(data, size);
+}
+
+// The update holds a copy of the changed stream, while the object its /Filter
+// refers to stays only in the original bytes. The filter is still applied
+// when the new body is encoded.
+TEST(IncrementalSave, ChangedStreamKeepsIndirectFilter) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> fixture_stream;
+    CreateFileWithIndirectStreamFilter(fixture_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(fixture_stream, "indirect-stream-filter.pdf", file, document);
+
+    std::string original_body;
+    GetStreamBody(file, 3, original_body);
+    ASSERT_EQ(original_body, "q Q");
+
+    const std::string new_body = "0 0 m";
+    HandleGuard<StreamObjectHandle, StreamObject_Release> stream_object;
+    HandleGuard<BufferHandle, Buffer_Release> new_body_buffer;
+    GetStreamObject(file, 3, stream_object);
+    ASSERT_EQ(Buffer_CreateFromData(new_body.data(), new_body.size(), new_body_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StreamObject_SetBody(stream_object, new_body_buffer), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened);
+
+    std::string reopened_body;
+    GetStreamBody(reopened_file, 3, reopened_body);
+    EXPECT_EQ(reopened_body, new_body);
+}
+
+// Saves a new one page document encrypted with the given user password
+static void CreateEncryptedDocument(
+    const std::string& user_password,
+    EncryptionAlgorithmType encryption_algorithm,
+    integer_type encryption_key_length,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& saved_stream
+) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_stream;
+    HandleGuard<FileHandle, File_Release> source_file;
+    HandleGuard<DocumentHandle, Document_Release> source_document;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(source_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(source_stream, "source.pdf", source_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(source_file, source_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    const std::string owner_password = "owner";
+    HandleGuard<BufferHandle, Buffer_Release> owner_password_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> user_password_buffer;
+    ASSERT_EQ(Buffer_CreateFromData(owner_password.data(), owner_password.size(), owner_password_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(user_password.data(), user_password.size(), user_password_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DocumentEncryptionSettingsHandle, DocumentEncryptionSettings_Release> encryption_settings;
+    ASSERT_EQ(DocumentEncryptionSettings_Create(encryption_settings.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetAlgorithm(encryption_settings, encryption_algorithm), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetKeyLength(encryption_settings, encryption_key_length), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetOwnerPassword(encryption_settings, owner_password_buffer), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetUserPassword(encryption_settings, user_password_buffer), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_AddEncryption(source_document, encryption_settings), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> saved_file;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(saved_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(saved_stream, "saved.pdf", saved_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(source_document, saved_file), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// A private string entry on the first page. Strings are encrypted, integers are not.
+static void SetPageStringMarker(DocumentHandle* document, const char* value) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    GetFirstPage(document, page_dictionary);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    HandleGuard<LiteralStringObjectHandle, LiteralStringObject_Release> literal_string;
+    HandleGuard<StringObjectHandle, StringObject_Release> string;
+    HandleGuard<ObjectHandle, Object_Release> string_object;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("VanillaStringMarker", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString(value, literal_string.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(LiteralStringObject_ToStringObject(literal_string, string.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_ToObject(string, string_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(page_dictionary, key, string_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static void GetPageStringMarker(DocumentHandle* document, std::string& value) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    GetFirstPage(document, page_dictionary);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    HandleGuard<ObjectHandle, Object_Release> marker;
+    HandleGuard<StringObjectHandle, StringObject_Release> string;
+    HandleGuard<BufferHandle, Buffer_Release> value_buffer;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("VanillaStringMarker", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Find(page_dictionary, key, marker.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_FromObject(marker, string.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_GetValue(string, value_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    string_type data = nullptr;
+    size_type size = 0;
+    ASSERT_EQ(Buffer_GetData(value_buffer, &data, &size), VANILLAPDF_ERROR_SUCCESS);
+    value.assign(data, size);
+}
+
+// The document is opened without a password and nothing in it is decrypted
+// before the save, so the source has not derived its key yet. The update is
+// still encrypted with the key of the document.
+static void ExpectEncryptedUpdateIsReadBack(
+    const std::string& user_password,
+    EncryptionAlgorithmType encryption_algorithm,
+    integer_type encryption_key_length
+) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateEncryptedDocument(user_password, encryption_algorithm, encryption_key_length, saved_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+
+    if (!user_password.empty()) {
+        ASSERT_EQ(File_SetEncryptionPassword(file, user_password.c_str()), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    SetPageStringMarker(document, "incremental");
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened);
+
+    if (!user_password.empty()) {
+        ASSERT_EQ(File_SetEncryptionPassword(reopened_file, user_password.c_str()), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    std::string marker;
+    GetPageStringMarker(reopened, marker);
+    EXPECT_EQ(marker, "incremental");
+}
+
+TEST(IncrementalSave, EncryptedUpdateWithEmptyPassword_RC4) {
+    ExpectEncryptedUpdateIsReadBack("", EncryptionAlgorithmType_RC4, 128);
+}
+
+TEST(IncrementalSave, EncryptedUpdateWithEmptyPassword_AES) {
+    ExpectEncryptedUpdateIsReadBack("", EncryptionAlgorithmType_AES, 256);
+}
+
+TEST(IncrementalSave, EncryptedUpdateWithUserPassword_RC4) {
+    ExpectEncryptedUpdateIsReadBack("user", EncryptionAlgorithmType_RC4, 128);
+}
+
+TEST(IncrementalSave, EncryptedUpdateWithUserPassword_AES) {
+    ExpectEncryptedUpdateIsReadBack("user", EncryptionAlgorithmType_AES, 256);
 }
 
 TEST(IncrementalSave, SavedFileIsNotRecovered) {

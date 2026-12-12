@@ -20,7 +20,9 @@ generate_test_certificates_header(
 # Generate test fixtures header from the files the writer cannot produce
 generate_test_fixtures_header(
     OUTPUT_FILE "${CMAKE_CURRENT_BINARY_DIR}/test_fixtures.h"
-    FIXTURES "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/indirect-stream-length.pdf"
+    FIXTURES
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/indirect-stream-length.pdf"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/indirect-stream-filter.pdf"
 )
 
 # Include directory for generated header
