@@ -767,7 +767,8 @@ void FileWriter::RecalculateIncrementalXrefSize(XrefChainPtr source_chain, XrefB
         // A malformed /Size of the source is skipped, the entries still cover the objects
         bool is_integer = ObjectUtils::IsType<IntegerObjectPtr>(*previous_size_object);
         if (!is_integer) {
-            spdlog::warn("Skipping the trailer /Size, which is not an integer: {}", previous_size_object->ToString());
+            auto previous_size_text = previous_size_object->ToString();
+            spdlog::warn("Skipping the trailer /Size, which is not an integer: {}", previous_size_text);
             continue;
         }
 
@@ -809,8 +810,10 @@ void FileWriter::RecalculateStreamLength(StreamObjectPtr obj) {
     //
     // Stamp /Length without dirtying: it is derived from the bytes being written, so
     // dirtying here would send the body-write pass down a different GetBodyEncoded()
-    // branch and the two would disagree on the size (issue #460).
+    // branch and the two would disagree on the size.
     // TODO(2.4.0): encode the body once and derive /Length from that buffer at write time.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/460
     IntegerObjectPtr new_length = make_deferred<IntegerObject>(stream_data->size());
     stream_header->ReplaceSerializationEntry(constant::Name::Length, new_length);
 }
@@ -1439,7 +1442,8 @@ bool FileWriter::AddDirtyIncrementalEntries(
             auto compressed_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefCompressedEntryPtr>(entry);
 
             // Deep clone existing object, so the source document keeps its own
-            auto obj = ObjectUtils::Clone<ObjectPtr>(compressed_entry->GetReference());
+            auto source_obj = compressed_entry->GetReference();
+            auto obj = ObjectUtils::Clone<ObjectPtr>(source_obj);
 
             // Set the destination file on the new object
             obj->SetFile(destination);
