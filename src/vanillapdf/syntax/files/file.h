@@ -204,6 +204,12 @@ private:
         _encryption_dictionary = object;
     }
 
+    // Copying an empty BufferPtr allocates an empty buffer into the member, so
+    // GetEncryptionKey would turn a missing key into an empty one, which is never derived
+    bool HasEncryptionKey() const noexcept {
+        return !_decryption_key.empty();
+    }
+
     BufferPtr GetEncryptionKey() const {
         return _decryption_key;
     }
