@@ -18,6 +18,59 @@
 */
 
 /**
+* \def VANILLAPDF_VERSION_MAJOR
+* \brief Major version of the library these headers belong to.
+*
+* The version is known at compile time, so a consumer can guard an API
+* added in a later release with
+* <tt>\#if VANILLAPDF_VERSION_NUMBER >= VANILLAPDF_VERSION_ENCODE(2, 4, 0)</tt>.
+* Releases before 2.4.0 do not define these macros, and the comparison
+* does not compile against them, so put it inside
+* <tt>\#ifdef VANILLAPDF_VERSION_ENCODE</tt> when older headers are supported.
+* Compare it with \ref LibraryInfo_GetVersionMajor and the other runtime
+* getters to detect headers that do not match the loaded library.
+* The build number is not part of the header,
+* it is available only at runtime through \ref LibraryInfo_GetVersionBuild.
+*/
+#define VANILLAPDF_VERSION_MAJOR @VANILLAPDF_VERSION_MAJOR@
+
+/**
+* \def VANILLAPDF_VERSION_MINOR
+* \brief Minor version of the library these headers belong to.
+*/
+#define VANILLAPDF_VERSION_MINOR @VANILLAPDF_VERSION_MINOR@
+
+/**
+* \def VANILLAPDF_VERSION_PATCH
+* \brief Patch version of the library these headers belong to.
+*/
+#define VANILLAPDF_VERSION_PATCH @VANILLAPDF_VERSION_PATCH@
+
+/**
+* \def VANILLAPDF_VERSION_ENCODE
+* \brief Combines a version into a single number that compares in the same order as the versions.
+*
+* The number is <tt>major * 1000000 + minor * 1000 + patch</tt>,
+* so the minor and patch versions can be up to 999.
+* For example, version 2.4.0 is <tt>2004000</tt>.
+* Compare \ref VANILLAPDF_VERSION_NUMBER with this macro
+* instead of writing the number by hand.
+*/
+#define VANILLAPDF_VERSION_ENCODE(major, minor, patch) ((major) * 1000000 + (minor) * 1000 + (patch))
+
+/**
+* \def VANILLAPDF_VERSION_NUMBER
+* \brief The version of these headers as a single number, for comparisons in the preprocessor.
+*
+* It is encoded by \ref VANILLAPDF_VERSION_ENCODE.
+* A pre-release suffix such as <tt>alpha.1</tt> or <tt>rc.1</tt> is not part of the number,
+* so a pre-release has the same number as the final release.
+* A nightly build has patch version 999 of the latest release,
+* for example <tt>2.4.999</tt>, and can already contain APIs of the next minor release.
+*/
+#define VANILLAPDF_VERSION_NUMBER VANILLAPDF_VERSION_ENCODE(VANILLAPDF_VERSION_MAJOR, VANILLAPDF_VERSION_MINOR, VANILLAPDF_VERSION_PATCH)
+
+/**
 * \def VANILLAPDF_FEATURE_ENCRYPTION
 * \brief Defined to 1 when the library supports encryption and digital signatures (OpenSSL), otherwise 0.
 */
