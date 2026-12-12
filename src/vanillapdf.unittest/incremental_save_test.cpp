@@ -551,6 +551,102 @@ TEST(IncrementalSave, RecoveredFileIsRefused) {
     EXPECT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_NOT_SUPPORTED);
 }
 
+// The first element of /ID in the newest trailer, the permanent identifier of the document (14.4)
+static void GetPermanentId(InputOutputStreamHandle* stream, const char* name, std::string& value) {
+    HandleGuard<FileHandle, File_Release> file;
+    ASSERT_EQ(File_OpenStream(stream, name, file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(file), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<XrefChainHandle, XrefChain_Release> chain;
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> iterator;
+    HandleGuard<XrefHandle, Xref_Release> xref;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> trailer;
+    ASSERT_EQ(File_XrefChain(file, chain.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChain_GetIterator(chain, iterator.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChainIterator_GetValue(iterator, xref.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Xref_GetTrailerDictionary(xref, trailer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    HandleGuard<ObjectHandle, Object_Release> id_object;
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> id_array;
+    HandleGuard<ObjectHandle, Object_Release> permanent_id_object;
+    HandleGuard<StringObjectHandle, StringObject_Release> permanent_id;
+    HandleGuard<BufferHandle, Buffer_Release> permanent_id_buffer;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("ID", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Find(trailer, key, id_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_FromObject(id_object, id_array.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_GetValue(id_array, 0, permanent_id_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_FromObject(permanent_id_object, permanent_id.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StringObject_GetValue(permanent_id, permanent_id_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    string_type data = nullptr;
+    size_type size = 0;
+    ASSERT_EQ(Buffer_GetData(permanent_id_buffer, &data, &size), VANILLAPDF_ERROR_SUCCESS);
+    value.assign(data, size);
+}
+
+// Removes an entry from the trailer of the newest section of an opened file
+static void RemoveTrailerEntry(FileHandle* file, const char* name) {
+    HandleGuard<XrefChainHandle, XrefChain_Release> chain;
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> iterator;
+    HandleGuard<XrefHandle, Xref_Release> xref;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> trailer;
+    ASSERT_EQ(File_XrefChain(file, chain.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChain_GetIterator(chain, iterator.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChainIterator_GetValue(iterator, xref.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Xref_GetTrailerDictionary(xref, trailer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    boolean_type removed = VANILLAPDF_RV_FALSE;
+    ASSERT_EQ(NameObject_CreateFromEncodedString(name, key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Remove(trailer, key, &removed), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(removed, VANILLAPDF_RV_TRUE);
+}
+
+// An update trailer can leave out document keys that an older trailer holds.
+// The update takes them from the newest trailer that has them, so the document
+// keeps its permanent identifier and its catalog.
+TEST(IncrementalSave, DocumentKeysComeFromOlderTrailer) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateSavedDocument(saved_stream);
+
+    std::string saved_permanent_id;
+    GetPermanentId(saved_stream, "saved.pdf", saved_permanent_id);
+    ASSERT_FALSE(saved_permanent_id.empty());
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+    SetPageMarker(document, 42);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> first_stream;
+    ASSERT_EQ(SaveIncremental(document, "first.pdf", first_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> first_file;
+    HandleGuard<DocumentHandle, Document_Release> first_document;
+    OpenDocument(first_stream, "first.pdf", first_file, first_document);
+    SetPageMarker(first_document, 43);
+
+    // The keys are removed after the change, which needs the catalog
+    RemoveTrailerEntry(first_file, "ID");
+    RemoveTrailerEntry(first_file, "Root");
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> second_stream;
+    ASSERT_EQ(SaveIncremental(first_document, "second.pdf", second_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    std::string second_permanent_id;
+    GetPermanentId(second_stream, "second.pdf", second_permanent_id);
+    EXPECT_EQ(second_permanent_id, saved_permanent_id);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(second_stream, "second.pdf", reopened_file, reopened);
+
+    bigint_type marker = 0;
+    GetPageMarker(reopened, &marker);
+    EXPECT_EQ(marker, 43);
+}
+
 // Writes fixtures/indirect-stream-filter.pdf into a memory stream: object 3 is
 // a stream whose /Filter is a reference to object 4, the name /ASCIIHexDecode
 static void CreateFileWithIndirectStreamFilter(HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& stream) {

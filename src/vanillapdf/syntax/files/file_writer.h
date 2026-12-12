@@ -159,8 +159,9 @@ private:
     XrefChainPtr CloneXrefChain(FilePtr source, FilePtr destination);
     XrefBasePtr CloneXref(FilePtr destination, XrefBasePtr source);
     DictionaryObjectPtr CloneTrailerDictionary(FilePtr source, XrefBasePtr xref);
-    DictionaryObjectPtr CreateIncrementalTrailerDictionary(FilePtr destination, XrefBasePtr source_xref);
-    bool TryCreateIncrementalDocumentId(DictionaryObjectPtr source_trailer, OutputPointer<MixedArrayObjectPtr>& result);
+    bool TryFindIncrementalDocumentKey(XrefChainPtr source_chain, const NameObject& name, OutputContainableObjectPtr& result);
+    DictionaryObjectPtr CreateIncrementalTrailerDictionary(FilePtr destination, XrefChainPtr source_chain);
+    bool TryCreateIncrementalDocumentId(XrefChainPtr source_chain, OutputPointer<MixedArrayObjectPtr>& result);
     bool AddDirtyIncrementalEntries(XrefChainPtr source_chain, XrefBasePtr source_xref, FilePtr destination, XrefTablePtr new_table);
     void CopyIncrementalStreamFilters(StreamObjectPtr source, StreamObjectPtr destination, FilePtr destination_file);
     void CopyIncrementalStreamEntry(DictionaryObjectPtr source_header, DictionaryObjectPtr destination_header, const NameObject& name, FilePtr destination_file);
