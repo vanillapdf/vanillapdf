@@ -201,6 +201,11 @@ extern "C"
 
     /**
     * \brief Owner password to be used for document encryption
+    *
+    * The owner password grants full access to the document, the user access permissions do not apply to it.
+    * When the owner password is empty, the user password is also the owner password,
+    * as ISO 32000 Algorithm 3 requires.
+    * Then the user password grants full access, and the user access permissions do not restrict anyone.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION DocumentEncryptionSettings_GetOwnerPassword(DocumentEncryptionSettingsHandle* handle, BufferHandle** result);
 

@@ -77,5 +77,22 @@ namespace semantics {
         return permission_value;
     }
 
+    DocumentEncryptionSettings::UserAccessPermissionFlags DocumentEncryptionSettings::GetPermissionFlags(uint32_t value) noexcept {
+
+        // Every permission bit of ISO 32000 Table 22, see GetPermissionInteger
+        const uint32_t all_permissions =
+            UserAccessPermissionFlags::PrintDegraded |
+            UserAccessPermissionFlags::ModifyContents |
+            UserAccessPermissionFlags::CopyAndExtract |
+            UserAccessPermissionFlags::AddAnnotations |
+            UserAccessPermissionFlags::FillForms |
+            UserAccessPermissionFlags::ExtractText |
+            UserAccessPermissionFlags::AssembleDocument |
+            UserAccessPermissionFlags::PrintFaithful;
+
+        uint32_t permission_flags = value & all_permissions;
+        return static_cast<UserAccessPermissionFlags>(permission_flags);
+    }
+
 } // semantics
 } // vanillapdf

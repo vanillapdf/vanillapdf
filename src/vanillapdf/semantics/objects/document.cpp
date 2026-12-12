@@ -978,10 +978,16 @@ void Document::AddEncryption(DocumentEncryptionSettingsPtr settings) {
     auto permissions_flags = settings->GetUserPermissions();
     auto permission_value = DocumentEncryptionSettings::GetPermissionInteger(permissions_flags);
 
+    auto user_password = settings->GetUserPassword();
+    auto owner_password = settings->GetOwnerPassword();
+
+    // Without an owner password, the user password is also the owner password
+    auto effective_owner_password = EncryptionUtils::GetEffectiveOwnerPassword(user_password, owner_password);
+
     auto encryption_dictionary = EncryptionUtils::CreateEncryptionDictionary(
         document_id_buffer,
-        settings->GetUserPassword(),
-        settings->GetOwnerPassword(),
+        user_password,
+        owner_password,
         settings->GetEncryptionAlgorithm(),
         settings->GetKeyLength(),
         permission_value);
@@ -1004,12 +1010,18 @@ void Document::AddEncryption(DocumentEncryptionSettingsPtr settings) {
     // The encryption dictionary needs to be set explicitly as it is only initialized during the parse process
     m_holder->SetEncryptionDictionary(encryption_dictionary);
 
-    // The document needs to have encryption/decryption key initialized
-    bool password_set = m_holder->SetEncryptionPassword(settings->GetUserPassword());
+    // The document needs to have encryption/decryption key initialized.
+    // Whoever adds the encryption knows the owner password, so the file is unlocked with owner access.
+    bool password_set = m_holder->SetEncryptionPassword(effective_owner_password);
 
     if (!password_set) {
         LOG_ERROR_AND_THROW(CryptoErrorException, "Could not verify the encryption password");
     }
+}
+
+DocumentEncryptionSettings::UserAccessPermissionFlags Document::GetUserAccessPermissions() const {
+    auto permissions = m_holder->GetUserAccessPermissions();
+    return DocumentEncryptionSettings::GetPermissionFlags(permissions);
 }
 
 void Document::RemoveEncryption() {

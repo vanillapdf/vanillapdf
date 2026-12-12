@@ -71,6 +71,10 @@ public:
 
     static int32_t GetPermissionInteger(UserAccessPermissionFlags value);
 
+    // The reverse of GetPermissionInteger: the flags of the actions the P entry grants.
+    // The reserved bits and the bits that no flag defines are left out.
+    static UserAccessPermissionFlags GetPermissionFlags(uint32_t value) noexcept;
+
 private:
     syntax::EncryptionAlgorithm m_algorithm;
     int32_t m_key_length;

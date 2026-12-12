@@ -343,13 +343,36 @@ bool File::SetEncryptionKey(IEncryptionKey& key) {
     }
 
     try {
-        _decryption_key = EncryptionUtils::GetRecipientKey(recipients, length_bits, algorithm, key);
+        uint32_t recipient_permissions = 0;
+        auto recipient_key = EncryptionUtils::GetRecipientKey(recipients, length_bits, algorithm, key, recipient_permissions);
+
+        // ISO 32000 Table 24: bit 2 permits to change the encryption and enables all other permissions,
+        // so the recipient has the same access as the owner of a password protected file
+        auto access_type = EncryptionAccess::User;
+        if (recipient_permissions & EncryptionUtils::RECIPIENT_PERMISSION_CHANGE_ENCRYPTION) {
+            access_type = EncryptionAccess::Owner;
+        }
+
+        // A later unlock with less access keeps the access and the permissions of the earlier one.
+        // The check and the two stores are not atomic together:
+        // two recipient keys set at the same time on different threads
+        // can store permissions that do not belong to the stored access.
+        // Keys are normally set once, from one thread.
+        //
+        // Copy of the atomic, another thread can change it at any time.
+        // The check reads it once.
+        EncryptionAccess current_access_type = m_encryption_access_type;
+        if (current_access_type <= access_type) {
+            SetRecipientPermissions(recipient_permissions);
+        }
+
+        SetEncryptionKey(recipient_key, access_type);
         return true;
     } catch (ExceptionBase& ex) {
-        spdlog::error("Error setting recepient encryption key: {}", ex.what());
+        spdlog::error("Error setting recipient encryption key: {}", ex.what());
         return false;
     } catch (...) {
-        spdlog::error("Error setting recepient encryption key");
+        spdlog::error("Error setting recipient encryption key");
         return false;
     }
 }
@@ -406,34 +429,15 @@ bool File::SetEncryptionPassword(const Buffer& password) {
     auto revision = dict->FindAs<IntegerObjectPtr>(constant::Name::R);
     auto version = dict->FindAs<IntegerObjectPtr>(constant::Name::V);
 
-    // The value of the P entry shall be interpreted as an unsigned 32-bit quantity
-    // containing a set of flags specifying which access permissions shall be granted
-    // when the document is opened with user access.
-
-    int64_t permissions_int64_value = permissions->GetIntegerValue();
-
-    // By default it should be sufficient to check only for positive uint32_t limit,
-    // however anything lower than FFFFFFFF00000000 = -4294967296 on 64-bit integer
-    // would not fall under this condition.
-
-    constexpr uint32_t numeric_limit_max = std::numeric_limits<uint32_t>::max();
-    int64_t numeric_limit_min = -static_cast<int64_t>(numeric_limit_max);
-
-    if (permissions_int64_value < numeric_limit_min || permissions_int64_value > numeric_limit_max) {
-        spdlog::warn("Permission field is outside specified threshold ({}), truncating", permissions_int64_value);
-    }
-
-    // This seems very dirty, however it works, so just clean hands afterwards.
-    uint32_t permissions_uint32_value = static_cast<uint32_t>(permissions_int64_value);
+    auto permissions_value = ConvertPermissionsValue(permissions);
 
     // ISO 32000 Table 22: bit positions 1 and 2 are reserved and shall be 0.
     // Some writers (including older versions of this library) leave them set;
     // we still decrypt such files, but surface the nonconformance for diagnostics.
-    if ((permissions_uint32_value & 0x1) || (permissions_uint32_value & 0x2)) {
-        spdlog::warn("Permission field has reserved bits 1-2 set ({:#x}), which is not standards-compliant", permissions_uint32_value);
+    if ((permissions_value & 0x1) || (permissions_value & 0x2)) {
+        spdlog::warn("Permission field has reserved bits 1-2 set ({:#x}), which is not standards-compliant", permissions_value);
     }
 
-    auto permissions_value = ValueConvertUtils::SafeConvert<uint32_t>(permissions_uint32_value);
     auto revision_value = ValueConvertUtils::SafeConvert<int32_t>(revision->GetIntegerValue());
 
     // R=6 uses SHA-256 based key derivation (ISO 32000-2)
@@ -476,6 +480,7 @@ bool File::SetEncryptionPassword(const Buffer& password) {
             permissions_data, EncryptionUtils::PERMISSIONS_VALUE_LENGTH_R6, "Perms", ShortValueHandling::Reject);
 
         BufferPtr temp_key;
+        EncryptionAccess access_type = EncryptionAccess::None;
         if (EncryptionUtils::CheckKeyR6(
                 truncated_password,
                 user_value_normalized,
@@ -483,8 +488,9 @@ bool File::SetEncryptionPassword(const Buffer& password) {
                 owner_value_normalized,
                 owner_encrypted_key_normalized,
                 permissions_normalized,
-                temp_key)) {
-            _decryption_key = temp_key;
+                temp_key,
+                access_type)) {
+            SetEncryptionKey(temp_key, access_type);
             return true;
         }
 
@@ -513,7 +519,7 @@ bool File::SetEncryptionPassword(const Buffer& password) {
     if (EncryptionUtils::CheckKey(
         encrypted_owner_data, document_id_buffer, owner_value_normalized, user_value_normalized,
         permissions_value, revision_value, key_length_value, temp_decryption_key)) {
-        _decryption_key = temp_decryption_key;
+        SetEncryptionKey(temp_decryption_key, EncryptionAccess::Owner);
         return true;
     }
 
@@ -521,11 +527,76 @@ bool File::SetEncryptionPassword(const Buffer& password) {
     if (EncryptionUtils::CheckKey(
         padPassword, document_id_buffer, owner_value_normalized, user_value_normalized,
         permissions_value, revision_value, key_length_value, temp_decryption_key)) {
-        _decryption_key = temp_decryption_key;
+        SetEncryptionKey(temp_decryption_key, EncryptionAccess::User);
         return true;
     }
 
     return false;
+}
+
+uint32_t File::ConvertPermissionsValue(IntegerObjectPtr permissions) {
+
+    // The value of the P entry shall be interpreted as an unsigned 32-bit quantity
+    // containing a set of flags specifying which access permissions shall be granted
+    // when the document is opened with user access.
+    // A value outside of the 32-bit range is truncated.
+
+    int64_t permissions_int64_value = permissions->GetIntegerValue();
+
+    // By default it should be sufficient to check only for positive uint32_t limit,
+    // however anything lower than FFFFFFFF00000000 = -4294967296 on 64-bit integer
+    // would not fall under this condition.
+
+    constexpr uint32_t numeric_limit_max = std::numeric_limits<uint32_t>::max();
+    int64_t numeric_limit_min = -static_cast<int64_t>(numeric_limit_max);
+
+    if (permissions_int64_value < numeric_limit_min || permissions_int64_value > numeric_limit_max) {
+        spdlog::warn("Permission field is outside specified threshold ({}), truncating", permissions_int64_value);
+    }
+
+    return static_cast<uint32_t>(permissions_int64_value);
+}
+
+EncryptionAccess File::GetEncryptionAccess(void) const {
+
+    // The access type outlives the encryption, which can be removed from the document
+    if (!IsEncrypted()) {
+        return EncryptionAccess::None;
+    }
+
+    return m_encryption_access_type;
+}
+
+uint32_t File::GetUserAccessPermissions(void) const {
+    if (!IsEncrypted()) {
+        LOG_ERROR_AND_THROW(InvalidOperationException, "File {} is not encrypted", GetFilenameString());
+    }
+
+    auto dict = ObjectUtils::ConvertTo<DictionaryObjectPtr>(_encryption_dictionary);
+
+    // A missing entry is a parse error, an entry of another type is a conversion error
+    if (!dict->Contains(constant::Name::Filter)) {
+        LOG_ERROR_AND_THROW(ParseException, "Encryption dictionary is missing required /Filter entry, file {}", GetFilenameString());
+    }
+
+    auto filter = dict->FindAs<NameObjectPtr>(constant::Name::Filter);
+
+    // The public-key security handler stores the permissions in the enveloped data of each recipient,
+    // they are known after the file is unlocked with the key of a recipient
+    if (filter != constant::Name::Standard) {
+        if (m_encryption_access_type == EncryptionAccess::None) {
+            LOG_ERROR_AND_THROW(InvalidOperationException, "User access permissions of the public-key security handler are known after the file is unlocked, file {}", GetFilenameString());
+        }
+
+        return GetRecipientPermissions();
+    }
+
+    if (!dict->Contains(constant::Name::P)) {
+        LOG_ERROR_AND_THROW(ParseException, "Encryption dictionary is missing required /P entry, file {}", GetFilenameString());
+    }
+
+    auto permissions = dict->FindAs<IntegerObjectPtr>(constant::Name::P);
+    return ConvertPermissionsValue(permissions);
 }
 
 bool File::IsEncrypted(void) const {

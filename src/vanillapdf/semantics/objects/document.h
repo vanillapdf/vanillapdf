@@ -78,6 +78,9 @@ public:
     void AddEncryption(DocumentEncryptionSettingsPtr settings);
     void RemoveEncryption();
 
+    // The user access permissions of the encrypted file, see File::GetUserAccessPermissions
+    DocumentEncryptionSettings::UserAccessPermissionFlags GetUserAccessPermissions() const;
+
 private:
     syntax::FilePtr m_holder;
 
