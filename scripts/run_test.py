@@ -3,24 +3,16 @@
 # Runs a single test fixture through vanillapdf.test.
 #
 # Expectations (passwords, skip flags, merge/signing fixtures) come from the
-# vanillapdf-testdata manifest.json, keyed by the fixture's repo-relative path.
-# Every path in the manifest resolves against the extracted testdata root, so
-# the fixture, the merge file, the signing certificate and any decryption
-# certificate all live inside the fetched corpus.
+# vanillapdf-testdata manifest.json, keyed by the fixture's repo-relative path,
+# see testdata_manifest.py. Every path in the manifest resolves against the
+# extracted testdata root, so the fixture, the merge file, the signing
+# certificate and any decryption certificate all live inside the fetched corpus.
 
 import argparse
-import io
-import json
-import os
-import posixpath
 import subprocess
 import sys
 
-USER_PASSWORD_KEY = "user_password"
-OWNER_PASSWORD_KEY = "owner_password"
-CERTIFICATE_KEY = "certificate"
-MERGE_KEY = "merge_file"
-SIGNING_KEY = "signing_certificate"
+import testdata_manifest
 
 LICENSE_OPTION = "-l"
 PASSWORD_OPTION = "-p"
@@ -49,27 +41,23 @@ def parse_arguments():
     return parser.parse_args()
 
 
-def build_base_parameters(args, config, entry):
-    # posixpath keeps the joined separators forward slashes on every host:
-    # these paths are consumed by the test binary, which may run on a remote
-    # device (Android via the adb launcher) where only POSIX paths are valid.
+def build_base_parameters(args, fixture):
     # Common parameters for every invocation of this fixture
-    test_file = posixpath.join(args.testdata_root, args.key)
-    parameters = [args.exe, test_file, LICENSE_OPTION, args.license, QUIET_OPTION]
+    parameters = [args.exe, fixture.path, LICENSE_OPTION, args.license, QUIET_OPTION]
 
     if (args.launcher):
         parameters = args.launcher + parameters
 
-    if (MERGE_KEY in config):
+    if (fixture.merge_file is not None):
         parameters.append(MERGE_OPTION)
-        parameters.append(posixpath.join(args.testdata_root, config[MERGE_KEY]))
+        parameters.append(fixture.merge_file)
 
-    for skip in entry.get("skip", []):
+    for skip in fixture.skip:
         parameters.append(SKIP_OPTIONS[skip])
 
-    if (SIGNING_KEY in config):
+    if (fixture.signing_certificate is not None):
         parameters.append(SIGNING_CERTIFICATE_OPTION)
-        parameters.append(posixpath.join(args.testdata_root, config[SIGNING_KEY]))
+        parameters.append(fixture.signing_certificate)
 
     return parameters
 
@@ -83,36 +71,28 @@ def run(parameters):
 def main():
     args = parse_arguments()
 
-    with io.open(args.manifest, encoding='utf8') as manifest_file:
-        manifest = json.load(manifest_file)
-
-    config = manifest.get("config", {})
-    entry = manifest["files"][args.key]
-
-    base_parameters = build_base_parameters(args, config, entry)
+    fixture = testdata_manifest.load_fixture(args.manifest, args.testdata_root, args.key)
+    base_parameters = build_base_parameters(args, fixture)
 
     # Encrypted fixtures carry their credentials in the manifest entry
-    if (USER_PASSWORD_KEY in entry or OWNER_PASSWORD_KEY in entry):
+    if (fixture.user_password is not None or fixture.owner_password is not None):
         rv = -1
 
-        if (USER_PASSWORD_KEY in entry):
-            user_password = entry[USER_PASSWORD_KEY]
-            rv = run(base_parameters + [PASSWORD_OPTION, user_password])
+        if (fixture.user_password is not None):
+            rv = run(base_parameters + [PASSWORD_OPTION, fixture.user_password])
             if (rv != 0):
                 return rv
 
-        if (OWNER_PASSWORD_KEY in entry):
-            owner_password = entry[OWNER_PASSWORD_KEY]
-            rv = run(base_parameters + [PASSWORD_OPTION, owner_password])
+        if (fixture.owner_password is not None):
+            rv = run(base_parameters + [PASSWORD_OPTION, fixture.owner_password])
             if (rv != 0):
                 return rv
 
         return rv
 
     # Authentication using a certificate (path resolves inside the testdata root)
-    if (CERTIFICATE_KEY in entry):
-        certificate_path = posixpath.join(args.testdata_root, entry[CERTIFICATE_KEY])
-        return run(base_parameters + [CERTIFICATE_OPTION, certificate_path])
+    if (fixture.certificate is not None):
+        return run(base_parameters + [CERTIFICATE_OPTION, fixture.certificate])
 
     # Unencrypted fixture: default behavior
     return run(base_parameters)

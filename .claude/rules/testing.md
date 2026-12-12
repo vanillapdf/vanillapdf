@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/vanillapdf.unittest/**"
+- "src/vanillapdf.faulttest/**"
   - "src/vanillapdf.test/**"
   - "src/vanillapdf.benchmark/**"
 ---
@@ -10,6 +11,7 @@ paths:
 ## Test Organization
 
 - Unit tests in `src/vanillapdf.unittest/`
+- Fault injection tests in `src/vanillapdf.faulttest/` (only with `VANILLAPDF_ENABLE_FAULT_INJECTION`; run with `ctest -L fault_injection`; a sweep of any PDF: `vanillapdf.faulttest --gtest_filter=CorpusSweep.* --document=<pdf>`)
 - Integration tests in `src/vanillapdf.test/`
 - Benchmarks in `src/vanillapdf.benchmark/`
 

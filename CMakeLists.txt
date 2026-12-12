@@ -226,6 +226,11 @@ endif()
 if(VANILLAPDF_ENABLE_TESTS)
   add_subdirectory(src/vanillapdf.test)
   add_subdirectory(src/vanillapdf.unittest)
+
+  # Testing only, see VANILLAPDF_ENABLE_FAULT_INJECTION
+  if(VANILLAPDF_ENABLE_FAULT_INJECTION)
+    add_subdirectory(src/vanillapdf.faulttest)
+  endif()
 endif()
 
 if(VANILLAPDF_ENABLE_BENCHMARK)

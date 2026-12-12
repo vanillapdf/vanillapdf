@@ -25,14 +25,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import unicodedata
 
-
-def normalize_string(s):
-    """Match the normalisation used by run_test.py."""
-    normalized = unicodedata.normalize("NFC", s)
-    encoded = normalized.encode("utf8")
-    return encoded.decode("latin-1")
+import testdata_manifest
 
 
 def load_config(config_path):
@@ -40,15 +34,20 @@ def load_config(config_path):
         return json.load(fh)
 
 
-def password_for(rel_path, manifest_files):
-    """Return a password for corpus file *rel_path* from the manifest, or None."""
-    entry = manifest_files.get("corpus/" + rel_path)
-    if entry is None:
+def password_for(rel_path, manifest, testdata_root):
+    """Return a password for corpus file *rel_path* from the manifest, or None.
+
+    The owner password when the file has one, otherwise the user password.
+    """
+    key = "corpus/" + rel_path
+    if key not in manifest.get("files", {}):
         return None
-    for key in ("owner_password", "user_password"):
-        if key in entry:
-            return normalize_string(entry[key])
-    return None
+
+    fixture = testdata_manifest.Fixture(manifest, testdata_root, key)
+    if fixture.owner_password is not None:
+        return fixture.owner_password
+
+    return fixture.user_password
 
 
 def _collect_output(result):
@@ -180,7 +179,10 @@ def main():
     if not os.path.isfile(manifest_path):
         print(f"ERROR: manifest not found: {manifest_path}")
         return 1
-    manifest_files = load_config(manifest_path).get("files", {})
+    manifest = testdata_manifest.load(manifest_path)
+
+    # The manifest keys are relative to the testdata root, the parent of the corpus
+    testdata_root = os.path.dirname(os.path.normpath(args.source_dir))
 
     # Prepare output directory
     tmp_created = False
@@ -208,7 +210,7 @@ def main():
             print(f"  MISS  {rel_path} (file not found)")
             continue
 
-        password = password_for(rel_path, manifest_files)
+        password = password_for(rel_path, manifest, testdata_root)
 
         # Build output path preserving relative structure
         out_path = os.path.join(output_dir, rel_path)

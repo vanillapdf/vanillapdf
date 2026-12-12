@@ -2,15 +2,14 @@ name: Fault injection
 
 # Builds the library with VANILLAPDF_ENABLE_FAULT_INJECTION and runs the fault
 # injection tests: the sweeps fail every allocation, read, write and seek of a
-# document round trip in turn, each in its own process, and check that the
+# round trip of a generated document and of some corpus documents in turn,
+# each in its own process, and check that the
 # library reports an error or recovers, without crashing or leaking objects.
 #
 # Not a required check. The sweeps keep failing until the bugs they found are
 # fixed, and are expected to find new ones as the code changes, so a red run
 # here is a finding to look into, not a broken build.
 #
-# See also: https://github.com/vanillapdf/vanillapdf/issues/723
-# See also: https://github.com/vanillapdf/vanillapdf/issues/724
 # See also: https://github.com/vanillapdf/vanillapdf/issues/725
 
 on:
@@ -21,13 +20,17 @@ on:
     branches: [main]
     paths:
       - 'src/vanillapdf/testing/**'
-      - 'src/vanillapdf.unittest/testing/**'
+      - 'src/vanillapdf.faulttest/**'
+      - 'scripts/run_faulttest.py'
+      - 'scripts/testdata_manifest.py'
       - '.github/workflows/fault-injection.yml'
   pull_request:
     branches: [main]
     paths:
       - 'src/vanillapdf/testing/**'
-      - 'src/vanillapdf.unittest/testing/**'
+      - 'src/vanillapdf.faulttest/**'
+      - 'scripts/run_faulttest.py'
+      - 'scripts/testdata_manifest.py'
       - '.github/workflows/fault-injection.yml'
 
 permissions:
@@ -63,14 +66,29 @@ jobs:
       - name: Configure
         run: cmake --preset ${{ env.BUILD_PRESET }} -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} -DVANILLAPDF_ENABLE_TESTS=ON -DVANILLAPDF_ENABLE_FAULT_INJECTION=ON
 
-      # The fault injection tests are part of the unit tests, nothing else is needed
+      # The fault injection tests have their own program, nothing else is needed
       - name: Build
-        run: cmake --build --preset ${{ env.BUILD_PRESET }} --config ${{ env.BUILD_TYPE }} --target vanillapdf.unittest
+        run: cmake --build --preset ${{ env.BUILD_PRESET }} --config ${{ env.BUILD_TYPE }} --target vanillapdf.faulttest
 
-      # Each failing hit prints the call stack of the injected fault and a
-      # summary of the failing hits per point
+      # The sweeps of the generated document and of the corpus documents. Each
+      # failing hit prints the call stack of the injected fault, and each sweep
+      # a summary of the failing hits per point.
+      #
+      # A sweep over more than 200 hits runs a sample of them, chosen by the
+      # offset. The scheduled run picks a random sample, so that over the runs
+      # every hit gets tested. The other runs keep offset 0, so that their
+      # result can be compared
       - name: Test
-        run: ctest --preset ${{ env.BUILD_PRESET }} -C ${{ env.BUILD_TYPE }} -R "FaultInjection" --output-on-failure
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          OFFSET=0
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            OFFSET=$(( (RANDOM << 15) | RANDOM ))
+          fi
+          echo "Sweep offset: $OFFSET (VANILLAPDF_FAULTTEST_OFFSET=$OFFSET repeats it)"
+          VANILLAPDF_FAULTTEST_OFFSET=$OFFSET ctest --preset ${{ env.BUILD_PRESET }} -C ${{ env.BUILD_TYPE }} -L fault_injection --parallel 4 --output-on-failure
 
       - name: Upload test log
         if: failure()
