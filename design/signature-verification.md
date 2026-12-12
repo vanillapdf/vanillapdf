@@ -208,6 +208,9 @@ public:
     bool GetAllowWeakAlgorithmsFlag() const;        // Default: false (reject weak)
     void SetAllowWeakAlgorithmsFlag(bool value);
 
+    bool GetAllowPartialChainFlag() const;          // Default: false (require a trusted root)
+    void SetAllowPartialChainFlag(bool value);
+
     // Future: CRL/OCSP settings (GitHub #157)
     // bool GetCheckRevocationFlag() const;  // Commented out - not implemented
 };
@@ -388,6 +391,9 @@ vanillapdf-tools verify -s signed.pdf --check-signing-time
 # Allow weak algorithms (not recommended)
 vanillapdf-tools verify -s signed.pdf --allow-weak-algorithms
 
+# Accept a trusted intermediate CA without its root
+vanillapdf-tools verify -s signed.pdf -c trusted-cas/ --allow-partial-chain
+
 # Verbose output with details
 vanillapdf-tools verify -s signed.pdf --verbose
 ```
@@ -453,6 +459,7 @@ The implementation detects and flags these weak algorithms:
 | `SkipCertificateValidationFlag` | `false` | Bypass X.509 chain validation | Testing self-signed certificates |
 | `CheckSigningTimeFlag` | `false` | Validate certificate at signing time | Compliance requirements |
 | `AllowWeakAlgorithmsFlag` | `false` | Accept MD5, SHA-1, small keys | Legacy document support |
+| `AllowPartialChainFlag` | `false` | Any certificate in the store ends the chain (OpenSSL `X509_V_FLAG_PARTIAL_CHAIN`) | Trust anchors that are issuing CAs, e.g. the EU trusted lists |
 
 #### API Coverage
 

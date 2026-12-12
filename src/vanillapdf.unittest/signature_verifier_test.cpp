@@ -910,6 +910,166 @@ INSTANTIATE_TEST_SUITE_P(
     }
 );
 
+// AllowPartialChainFlag tests
+//
+// The chain is Test_Chain_Root -> Test_Chain_Intermediate -> Test_Chain_Leaf
+// (scripts/generate_chain_certificates.py). The leaf PKCS#12 bag holds the
+// intermediate, so the signature embeds it. The root is never embedded.
+
+TEST(SignatureVerificationSettings, SetAndGetAllowPartialChainFlag) {
+    HandleGuard<SignatureVerificationSettingsHandle, SignatureVerificationSettings_Release> settings;
+
+    ASSERT_EQ(SignatureVerificationSettings_Create(settings.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NE(settings.get(), nullptr);
+
+    // Disabled by default, the same as OpenSSL
+    boolean_type allow_partial_chain = VANILLAPDF_RV_TRUE;
+    ASSERT_EQ(SignatureVerificationSettings_GetAllowPartialChainFlag(settings, &allow_partial_chain),
+              VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(allow_partial_chain, VANILLAPDF_RV_FALSE);
+
+    ASSERT_EQ(SignatureVerificationSettings_SetAllowPartialChainFlag(settings, VANILLAPDF_RV_TRUE),
+              VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureVerificationSettings_GetAllowPartialChainFlag(settings, &allow_partial_chain),
+              VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(allow_partial_chain, VANILLAPDF_RV_TRUE);
+
+    ASSERT_EQ(SignatureVerificationSettings_SetAllowPartialChainFlag(settings, VANILLAPDF_RV_FALSE),
+              VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureVerificationSettings_GetAllowPartialChainFlag(settings, &allow_partial_chain),
+              VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(allow_partial_chain, VANILLAPDF_RV_FALSE);
+}
+
+TEST(SignatureVerificationSettings, AllowPartialChainFlag_NullChecks) {
+    HandleGuard<SignatureVerificationSettingsHandle, SignatureVerificationSettings_Release> settings;
+    ASSERT_EQ(SignatureVerificationSettings_Create(settings.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    boolean_type allow_partial_chain = VANILLAPDF_RV_FALSE;
+    EXPECT_EQ(SignatureVerificationSettings_GetAllowPartialChainFlag(nullptr, &allow_partial_chain),
+              VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(SignatureVerificationSettings_GetAllowPartialChainFlag(settings, nullptr),
+              VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(SignatureVerificationSettings_SetAllowPartialChainFlag(nullptr, VANILLAPDF_RV_TRUE),
+              VANILLAPDF_ERROR_PARAMETER_VALUE);
+}
+
+class PartialChainTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        const char* test_message = "Test message for partial chain verification";
+        const size_t test_message_len = strlen(test_message);
+
+        HandleGuard<BufferHandle, Buffer_Release> pkcs12_buffer;
+        HandleGuard<PKCS12KeyHandle, PKCS12Key_Release> pkcs12_key;
+        HandleGuard<SigningKeyHandle, SigningKey_Release> signing_key;
+
+        ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(TEST_CHAIN_LEAF_CERTIFICATE),
+                                         TEST_CHAIN_LEAF_CERTIFICATE_SIZE, pkcs12_buffer.out()),
+                  VANILLAPDF_ERROR_SUCCESS);
+
+        ASSERT_EQ(PKCS12Key_CreateFromBuffer(pkcs12_buffer, "test", pkcs12_key.out()),
+                  VANILLAPDF_ERROR_SUCCESS);
+
+        ASSERT_EQ(PKCS12Key_ToSigningKey(pkcs12_key, signing_key.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        ASSERT_EQ(SigningKey_SignInitialize(signing_key, MessageDigestAlgorithmType_SHA256),
+                  VANILLAPDF_ERROR_SUCCESS);
+
+        ASSERT_EQ(Buffer_CreateFromData(test_message, test_message_len, m_message.out()),
+                  VANILLAPDF_ERROR_SUCCESS);
+
+        ASSERT_EQ(SigningKey_SignUpdate(signing_key, m_message), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(SigningKey_SignFinal(signing_key, m_signature.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(SigningKey_SignCleanup(signing_key), VANILLAPDF_ERROR_SUCCESS);
+
+        ASSERT_EQ(TrustedCertificateStore_Create(m_trust_store.out()), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    void Trust(const unsigned char* certificate, size_t certificate_size) {
+        HandleGuard<BufferHandle, Buffer_Release> certificate_buffer;
+        ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(certificate),
+                                         certificate_size, certificate_buffer.out()),
+                  VANILLAPDF_ERROR_SUCCESS);
+
+        ASSERT_EQ(TrustedCertificateStore_AddCertificateFromDER(m_trust_store, certificate_buffer),
+                  VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    void Verify(boolean_type allow_partial_chain,
+                SignatureVerificationStatusType expected_status,
+                boolean_type expected_trusted) {
+        HandleGuard<SignatureVerificationSettingsHandle, SignatureVerificationSettings_Release> settings;
+        HandleGuard<SignatureVerificationResultHandle, SignatureVerificationResult_Release> verify_result;
+
+        ASSERT_EQ(SignatureVerificationSettings_Create(settings.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(SignatureVerificationSettings_SetAllowPartialChainFlag(settings, allow_partial_chain),
+                  VANILLAPDF_ERROR_SUCCESS);
+
+        ASSERT_EQ(SignatureVerifier_Verify(m_message, m_signature, m_trust_store,
+                  settings, verify_result.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_NE(verify_result.get(), nullptr);
+
+        SignatureVerificationStatusType status = SignatureStatus_Undefined;
+        ASSERT_EQ(SignatureVerificationResult_GetStatus(verify_result, &status), VANILLAPDF_ERROR_SUCCESS);
+        EXPECT_EQ(status, expected_status);
+
+        boolean_type is_signature_valid = VANILLAPDF_RV_FALSE;
+        ASSERT_EQ(SignatureVerificationResult_IsSignatureValid(verify_result, &is_signature_valid),
+                  VANILLAPDF_ERROR_SUCCESS);
+        EXPECT_EQ(is_signature_valid, VANILLAPDF_RV_TRUE);
+
+        boolean_type is_certificate_trusted = VANILLAPDF_RV_FALSE;
+        ASSERT_EQ(SignatureVerificationResult_IsCertificateTrusted(verify_result, &is_certificate_trusted),
+                  VANILLAPDF_ERROR_SUCCESS);
+        EXPECT_EQ(is_certificate_trusted, expected_trusted);
+    }
+
+    HandleGuard<BufferHandle, Buffer_Release> m_message;
+    HandleGuard<BufferHandle, Buffer_Release> m_signature;
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> m_trust_store;
+};
+
+TEST_F(PartialChainTest, IntermediateOnly_FlagOff_Untrusted) {
+    Trust(TEST_CHAIN_INTERMEDIATE_CERTIFICATE, TEST_CHAIN_INTERMEDIATE_CERTIFICATE_SIZE);
+    Verify(VANILLAPDF_RV_FALSE, SignatureStatus_CertificateUntrusted, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(PartialChainTest, IntermediateOnly_FlagOn_Trusted) {
+    Trust(TEST_CHAIN_INTERMEDIATE_CERTIFICATE, TEST_CHAIN_INTERMEDIATE_CERTIFICATE_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_Valid, VANILLAPDF_RV_TRUE);
+}
+
+TEST_F(PartialChainTest, IssuerNotInStore_FlagOn_Untrusted) {
+    // Trust only an unrelated self-signed certificate: the flag must not
+    // trust a chain that never reaches a certificate in the store
+    HandleGuard<BufferHandle, Buffer_Release> pkcs12_buffer;
+    HandleGuard<PKCS12KeyHandle, PKCS12Key_Release> pkcs12_key;
+    HandleGuard<BufferHandle, Buffer_Release> unrelated_certificate;
+
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(SIGNING_CERTIFICATE),
+                                     SIGNING_CERTIFICATE_SIZE, pkcs12_buffer.out()),
+              VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PKCS12Key_CreateFromBuffer(pkcs12_buffer, nullptr, pkcs12_key.out()),
+              VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PKCS12Key_GetCertificate(pkcs12_key, unrelated_certificate.out()),
+              VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(TrustedCertificateStore_AddCertificateFromDER(m_trust_store, unrelated_certificate),
+              VANILLAPDF_ERROR_SUCCESS);
+
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_CertificateUntrusted, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(PartialChainTest, RootInStore_FlagOff_Trusted) {
+    Trust(TEST_CHAIN_ROOT_CERTIFICATE, TEST_CHAIN_ROOT_CERTIFICATE_SIZE);
+    Verify(VANILLAPDF_RV_FALSE, SignatureStatus_Valid, VANILLAPDF_RV_TRUE);
+}
+
+TEST_F(PartialChainTest, RootInStore_FlagOn_Trusted) {
+    Trust(TEST_CHAIN_ROOT_CERTIFICATE, TEST_CHAIN_ROOT_CERTIFICATE_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_Valid, VANILLAPDF_RV_TRUE);
+}
+
 // Real Certificate Tests
 
 TEST(TrustedCertificateStore, AddCertificateFromPEM_Master) {

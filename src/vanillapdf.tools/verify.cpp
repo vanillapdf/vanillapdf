@@ -9,6 +9,7 @@ struct VerifyOptions {
     bool skip_certificate_validation = false;
     bool allow_weak_algorithms = false;
     bool check_signing_time = false;
+    bool allow_partial_chain = false;
     /* TODO: CRL/OCSP revocation checking (https://github.com/vanillapdf/vanillapdf/issues/157) */
     /* bool check_revocation = false; */
 };
@@ -96,6 +97,11 @@ int process_verify(const VerifyOptions& options) {
     if (options.check_signing_time) {
         printf("Checking certificate validity at signing time\n");
         RETURN_ERROR_IF_NOT_SUCCESS(SignatureVerificationSettings_SetCheckSigningTimeFlag(settings, VANILLAPDF_RV_TRUE));
+    }
+
+    if (options.allow_partial_chain) {
+        printf("Accepting trusted intermediate certificates as trust anchors\n");
+        RETURN_ERROR_IF_NOT_SUCCESS(SignatureVerificationSettings_SetAllowPartialChainFlag(settings, VANILLAPDF_RV_TRUE));
     }
     //! [Configure verification settings]
 
@@ -249,6 +255,7 @@ void register_verify(CLI::App& app, int& exit_code) {
     command->add_flag("--skip-certificate-validation", options->skip_certificate_validation, "Skip X509 certificate chain validation (insecure, for testing only)");
     command->add_flag("--allow-weak-algorithms", options->allow_weak_algorithms, "Allow weak cryptographic algorithms (MD5, SHA-1, RSA < 2048 bits)");
     command->add_flag("--check-signing-time", options->check_signing_time, "Validate certificate at signing time instead of current time");
+    command->add_flag("--allow-partial-chain", options->allow_partial_chain, "Accept any trusted certificate, also an intermediate CA, as the end of the chain");
     /* TODO: CRL/OCSP revocation checking (https://github.com/vanillapdf/vanillapdf/issues/157)
     command->add_flag("--check-revocation", options->check_revocation, "Check certificate revocation (CRL/OCSP)");
     */
