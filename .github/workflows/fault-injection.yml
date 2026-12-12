@@ -21,12 +21,16 @@ on:
     paths:
       - 'src/vanillapdf/testing/**'
       - 'src/vanillapdf.faulttest/**'
+      - 'scripts/run_faulttest.py'
+      - 'scripts/testdata_manifest.py'
       - '.github/workflows/fault-injection.yml'
   pull_request:
     branches: [main]
     paths:
       - 'src/vanillapdf/testing/**'
       - 'src/vanillapdf.faulttest/**'
+      - 'scripts/run_faulttest.py'
+      - 'scripts/testdata_manifest.py'
       - '.github/workflows/fault-injection.yml'
 
 permissions:
@@ -66,21 +70,25 @@ jobs:
       - name: Build
         run: cmake --build --preset ${{ env.BUILD_PRESET }} --config ${{ env.BUILD_TYPE }} --target vanillapdf.faulttest
 
-      # A large sweep runs only a sample of its hits. The weekly run moves the
-      # sample by the week number, so that over the weeks every hit gets its
-      # turn. The other runs keep offset 0, so that their result can be compared
-      - name: Set the sweep offset
-        if: github.event_name == 'schedule'
-        shell: pwsh
-        run: |
-          $week = [System.Globalization.ISOWeek]::GetWeekOfYear((Get-Date))
-          "VANILLAPDF_FAULTTEST_OFFSET=$week" >> $env:GITHUB_ENV
-
       # The sweeps of the generated document and of the corpus documents. Each
       # failing hit prints the call stack of the injected fault, and each sweep
-      # a summary of the failing hits per point
+      # a summary of the failing hits per point.
+      #
+      # A sweep over more than 200 hits runs a sample of them, chosen by the
+      # offset. The scheduled run picks a random sample, so that over the runs
+      # every hit gets tested. The other runs keep offset 0, so that their
+      # result can be compared
       - name: Test
-        run: ctest --preset ${{ env.BUILD_PRESET }} -C ${{ env.BUILD_TYPE }} -L fault_injection --parallel 4 --output-on-failure
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          OFFSET=0
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            OFFSET=$(( (RANDOM << 15) | RANDOM ))
+          fi
+          echo "Sweep offset: $OFFSET (VANILLAPDF_FAULTTEST_OFFSET=$OFFSET repeats it)"
+          VANILLAPDF_FAULTTEST_OFFSET=$OFFSET ctest --preset ${{ env.BUILD_PRESET }} -C ${{ env.BUILD_TYPE }} -L fault_injection --parallel 4 --output-on-failure
 
       - name: Upload test log
         if: failure()

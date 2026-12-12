@@ -96,8 +96,13 @@ gtest_discover_tests(vanillapdf.faulttest DISCOVERY_MODE PRE_TEST NO_PRETTY_VALU
         ENVIRONMENT_MODIFICATION "${VANILLAPDF_TEST_ENVIRONMENT}"
 )
 
-# One ctest per corpus document, with the options from the manifest.
-# Small documents, chosen by the feature they cover
+# Python for running the corpus sweeps
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+# One ctest per corpus document. Small documents, chosen by the feature they
+# cover. scripts/run_faulttest.py reads the password, the certificate and the
+# skip flags of the document from the manifest, like scripts/run_test.py does
+# for the integration tests
 set(VANILLAPDF_FAULTTEST_CORPUS_DOCUMENTS
     corpus/pdftest2.pdf                                 # xref stream, object streams
     corpus/custom/xref_recovery_reentry.pdf             # xref rebuild
@@ -114,48 +119,21 @@ file(READ "${VANILLAPDF_MANIFEST_FILE}" VANILLAPDF_FAULTTEST_MANIFEST)
 string(JSON VANILLAPDF_FAULTTEST_MANIFEST_FILES GET "${VANILLAPDF_FAULTTEST_MANIFEST}" files)
 
 foreach(CORPUS_KEY IN LISTS VANILLAPDF_FAULTTEST_CORPUS_DOCUMENTS)
-    set(CORPUS_ARGUMENTS "--document=${VANILLAPDF_TESTDATA_ROOT}/${CORPUS_KEY}")
 
-    # Fails the configuration when the document is not in the manifest
+    # Fails the configuration when the document is not in the manifest, instead of the test
     string(JSON CORPUS_ENTRY GET "${VANILLAPDF_FAULTTEST_MANIFEST_FILES}" "${CORPUS_KEY}")
-
-    string(JSON CORPUS_PASSWORD ERROR_VARIABLE CORPUS_ERROR GET "${CORPUS_ENTRY}" user_password)
-    if(NOT CORPUS_ERROR)
-        list(APPEND CORPUS_ARGUMENTS "--password=${CORPUS_PASSWORD}")
-    endif()
-
-    string(JSON CORPUS_CERTIFICATE ERROR_VARIABLE CORPUS_ERROR GET "${CORPUS_ENTRY}" certificate)
-    if(NOT CORPUS_ERROR)
-        list(APPEND CORPUS_ARGUMENTS "--certificate=${VANILLAPDF_TESTDATA_ROOT}/${CORPUS_CERTIFICATE}")
-    endif()
-
-    string(JSON CORPUS_SKIP_COUNT ERROR_VARIABLE CORPUS_ERROR LENGTH "${CORPUS_ENTRY}" skip)
-    if(NOT CORPUS_ERROR AND 0 LESS CORPUS_SKIP_COUNT)
-        math(EXPR CORPUS_SKIP_LAST "${CORPUS_SKIP_COUNT} - 1")
-        foreach(CORPUS_SKIP_INDEX RANGE ${CORPUS_SKIP_LAST})
-            string(JSON CORPUS_SKIP GET "${CORPUS_ENTRY}" skip ${CORPUS_SKIP_INDEX})
-
-            # The other steps of the integration tests (edit) are not part of the sweep
-            if(CORPUS_SKIP STREQUAL "process")
-                list(APPEND CORPUS_ARGUMENTS "--skip-process")
-            elseif(CORPUS_SKIP STREQUAL "save")
-                list(APPEND CORPUS_ARGUMENTS "--skip-save")
-            elseif(CORPUS_SKIP STREQUAL "incremental_save")
-                list(APPEND CORPUS_ARGUMENTS "--skip-incremental-save")
-            endif()
-        endforeach()
-    endif()
-
-    # The incremental save is not finished yet, so the sweep skips it for every document
-    list(APPEND CORPUS_ARGUMENTS "--skip-incremental-save")
-    list(REMOVE_DUPLICATES CORPUS_ARGUMENTS)
 
     get_filename_component(CORPUS_NAME "${CORPUS_KEY}" NAME)
     set(CORPUS_TEST_NAME "FaultInjection.Corpus.${CORPUS_NAME}")
 
     add_test(
         NAME ${CORPUS_TEST_NAME}
-        COMMAND vanillapdf.faulttest "--gtest_filter=CorpusSweep.*" ${CORPUS_ARGUMENTS}
+        COMMAND ${Python3_EXECUTABLE}
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/scripts/run_faulttest.py"
+        --exe            "$<TARGET_FILE:vanillapdf.faulttest>"
+        --testdata-root  "${VANILLAPDF_TESTDATA_ROOT}"
+        --key            "${CORPUS_KEY}"
+        --manifest       "${VANILLAPDF_MANIFEST_FILE}"
     )
 
     set_tests_properties(${CORPUS_TEST_NAME} PROPERTIES

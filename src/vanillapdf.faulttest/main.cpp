@@ -5,11 +5,6 @@
 
 #include <CLI/CLI.hpp>
 
-#ifdef _WIN32
-#include <crtdbg.h>
-#include <stdlib.h>
-#endif
-
 #include <iostream>
 #include <string>
 
@@ -34,17 +29,6 @@ void FaultTestEnvironment::TearDown() {
 }
 
 int main(int argc, char *argv[]) {
-#ifdef _WIN32
-    // A failed assert or abort() prints to stderr and ends the process, instead of
-    // a dialog that waits for a click. The death test then fails that hit
-    _set_error_mode(_OUT_TO_STDERR);
-    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
-    _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
-    _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
-    _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE);
-    _CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
-#endif
-
     fault_injection::CorpusDocument document;
     bigint_type offset = 0;
 
