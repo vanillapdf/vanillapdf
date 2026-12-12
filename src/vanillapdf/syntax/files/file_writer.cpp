@@ -510,6 +510,11 @@ void FileWriter::SetEncryptionData(FilePtr source, FilePtr destination) {
     // If the source encryption key is set, the user does have the password
     // Possessing the password to the original file means that the user is authorized to save the file
     // Although it seems to be safe I am not going to expose the functionality on the DLL border
+    //
+    // Cloning usually decrypts something in the source, which derives its key, but a
+    // document opened with the default empty password does not have to be decrypted at all.
+    source->EnsureEncryptionKey();
+
     auto source_encryption_key = source->GetEncryptionKey();
     auto source_access_type = source->GetEncryptionAccess();
     auto source_recipient_permissions = source->GetRecipientPermissions();
@@ -543,14 +548,7 @@ void FileWriter::SetIncrementalEncryptionData(FilePtr source, FilePtr destinatio
     //   -> the destination would derive its own, from a chain that holds only the new section
     //
     // The key is derived in the source, from the trailer the original bytes were encrypted with.
-    // HasEncryptionKey and not GetEncryptionKey, which would store an empty key into the source.
-    bool has_source_encryption_key = source->HasEncryptionKey();
-    if (!has_source_encryption_key) {
-        bool passed = source->SetEncryptionPassword("");
-        if (!passed) {
-            LOG_ERROR_AND_THROW(InvalidPasswordException, "Could not derive the encryption key using default password");
-        }
-    }
+    source->EnsureEncryptionKey();
 
     // Possessing the key of the source means that the user is authorized to save the file
     auto source_encryption_key = source->GetEncryptionKey();
