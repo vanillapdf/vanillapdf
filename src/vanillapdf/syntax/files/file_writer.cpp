@@ -535,6 +535,23 @@ void FileWriter::SetIncrementalEncryptionData(FilePtr source, FilePtr destinatio
     // Not SetEncryptionDictionary, which would mark the encryption as changed
     destination->SetEncryptionDictionaryInternal(source_encryption_dictionary);
 
+    // A document opened with the default empty password derives its key only
+    // when it decrypts something for the first time:
+    //
+    //   open -> change an object -> save before anything was decrypted
+    //   -> the source has no key yet
+    //   -> the destination would derive its own, from a chain that holds only the new section
+    //
+    // The key is derived in the source, from the trailer the original bytes were encrypted with.
+    // HasEncryptionKey and not GetEncryptionKey, which would store an empty key into the source.
+    bool has_source_encryption_key = source->HasEncryptionKey();
+    if (!has_source_encryption_key) {
+        bool passed = source->SetEncryptionPassword("");
+        if (!passed) {
+            LOG_ERROR_AND_THROW(InvalidPasswordException, "Could not derive the encryption key using default password");
+        }
+    }
+
     // Possessing the key of the source means that the user is authorized to save the file
     auto source_encryption_key = source->GetEncryptionKey();
     destination->SetEncryptionKey(source_encryption_key);
