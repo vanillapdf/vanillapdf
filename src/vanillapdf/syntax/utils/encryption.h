@@ -26,6 +26,15 @@ enum class ShortValueHandling {
     Reject
 };
 
+// The access that unlocking an encrypted file grants.
+// The user access permissions apply to User, Owner has full access.
+// The values are ordered from the least to the most access, File::SetEncryptionKey compares them.
+enum class EncryptionAccess {
+    None = 0,
+    User,
+    Owner
+};
+
 class EncryptionUtils {
 public:
     // Lengths of the string entries of the standard security handler (ISO 32000-2, Table 21)
@@ -33,6 +42,16 @@ public:
     static constexpr types::size_type VALIDATION_VALUE_LENGTH_R6 = 48;  // /O and /U, revision 6
     static constexpr types::size_type ENCRYPTED_KEY_LENGTH_R6 = 32;     // /OE and /UE, revision 6
     static constexpr types::size_type PERMISSIONS_VALUE_LENGTH_R6 = 16; // /Perms, revision 6
+
+    // Lengths of the enveloped data of a recipient of the public-key security handler:
+    // a 20-byte seed, followed by the 4 bytes of the user access permissions of the recipient
+    static constexpr types::size_type RECIPIENT_SEED_LENGTH = 20;
+    static constexpr types::size_type RECIPIENT_PERMISSIONS_LENGTH = 4;
+    static constexpr types::size_type RECIPIENT_ENVELOPED_DATA_LENGTH = RECIPIENT_SEED_LENGTH + RECIPIENT_PERMISSIONS_LENGTH;
+
+    // ISO 32000-2 Table 24: bit 2 of the permissions of a recipient
+    // permits to change the encryption and enables all other permissions
+    static constexpr uint32_t RECIPIENT_PERMISSION_CHANGE_ENCRYPTION = 0x2;
 
     // Brings a string entry of the standard security handler to the length that the specification requires.
     // A longer value is truncated: Acrobat writes /O and /U longer than 48 bytes for revision 6.
@@ -131,16 +150,25 @@ public:
         const Buffer& pad_password,
         const syntax::DictionaryObject& encryption_dictionary,
         int32_t key_length);
+
+    // Also returns the user access permissions of the recipient,
+    // which follow the seed in the enveloped data
     static BufferPtr GetRecipientKey(
         const syntax::ArrayObject<syntax::StringObjectPtr>& recipients,
         const syntax::IntegerObject& length_bits,
         EncryptionAlgorithm algorithm,
-        IEncryptionKey& key);
+        IEncryptionKey& key,
+        uint32_t& recipient_permissions);
+
+    // ISO 32000 Algorithm 3, step (a): the owner password, or the user password when there is no owner password.
+    // An empty owner password would unlock the document with owner access without knowing the user password.
+    static BufferPtr GetEffectiveOwnerPassword(const Buffer& user_password, const Buffer& owner_password);
 
     // Builds a complete standard security handler dictionary for the requested algorithm and
     // key length, deriving the /O, /U (and for revision 6 the /OE, /UE, /Perms) entries and
     // declaring a crypt filter where the algorithm requires one. Throws InvalidParameterException
     // for algorithm and key length combinations the standard security handler cannot express.
+    // An empty owner password is replaced with the user password, see GetEffectiveOwnerPassword.
     static syntax::DictionaryObjectPtr CreateEncryptionDictionary(
         const Buffer& document_id,
         const Buffer& user_password,
@@ -217,7 +245,8 @@ public:
         const Buffer& o_value,
         const Buffer& oe_value,
         const Buffer& perms_value,
-        Buffer& decryption_key);
+        Buffer& decryption_key,
+        EncryptionAccess& access_type);
 };
 
 } // syntax
