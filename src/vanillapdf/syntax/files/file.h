@@ -204,15 +204,13 @@ private:
         _encryption_dictionary = object;
     }
 
-    // Copying an empty BufferPtr allocates an empty buffer into the member, so
-    // GetEncryptionKey would turn a missing key into an empty one, which is never derived
-    bool HasEncryptionKey() const noexcept {
-        return !_decryption_key.empty();
-    }
+    // Derives the key from the default empty password, unless a key is already set.
+    // Encrypted documents shall be opened with the default empty password.
+    void EnsureEncryptionKey();
 
-    BufferPtr GetEncryptionKey() const {
-        return _decryption_key;
-    }
+    // Throws when no key is set. A copy of an empty BufferPtr allocates an empty
+    // buffer into the member, which would then pass for a key and never be derived.
+    BufferPtr GetEncryptionKey() const;
 
     // Each password and each recipient key of a file derive the same encryption key,
     // so only the access depends on what unlocked the file.
