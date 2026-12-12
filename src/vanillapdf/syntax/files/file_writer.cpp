@@ -1378,8 +1378,15 @@ bool FileWriter::AddDirtyIncrementalEntries(
         //   -> writing the older entry would make the previous revision current
         //
         // The chain tells which entry is current. Any other entry is a previous
-        // revision and is skipped.
-        if (!source_chain->IsCurrentEntry(entry)) {
+        // revision and is skipped, and the caller is told that its change is not saved.
+        bool is_current_entry = source_chain->IsCurrentEntry(entry);
+        if (!is_current_entry) {
+            auto previous_object_number = entry->GetObjectNumber();
+            auto previous_generation_number = entry->GetGenerationNumber();
+            spdlog::warn("Object {} {} was changed in a previous revision, the change is not written into the incremental update",
+                previous_object_number,
+                previous_generation_number);
+
             continue;
         }
 
