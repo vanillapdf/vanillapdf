@@ -92,6 +92,14 @@ public:
     bool SetEncryptionPassword(const std::string& password);
     bool SetEncryptionKey(IEncryptionKey& key);
 
+    // Returns None until the file is unlocked, and for files that are not encrypted
+    EncryptionAccess GetEncryptionAccess(void) const;
+
+    // The user access permissions, as an unsigned 32-bit set of flags.
+    // The standard security handler: the P entry, available before the file is unlocked.
+    // The public-key security handler: the permissions of the recipient, available after the file is unlocked.
+    uint32_t GetUserAccessPermissions(void) const;
+
     BufferPtr DecryptStream(const Buffer& data,
         types::big_uint objNumber,
         types::ushort genNumber);
@@ -143,6 +151,15 @@ private:
     BufferPtr _decryption_key;
     ObjectPtr _encryption_dictionary;
 
+    // Set right after _decryption_key, which is not synchronized on its own.
+    // The atomic lets GetEncryptionAccess race with the lazy unlock in DecryptData without undefined behavior,
+    // it does not make the pair of values change at once.
+    std::atomic<EncryptionAccess> m_encryption_access_type = EncryptionAccess::None;
+
+    // The public-key security handler stores the permissions of each recipient in its enveloped data,
+    // they are known after the file is unlocked with the key of a recipient
+    std::atomic<uint32_t> m_recipient_permissions = 0;
+
     types::stream_offset GetLastXrefOffset(types::stream_size file_size);
     void ReadXref(types::stream_offset offset);
     EncryptionAlgorithm GetEncryptionAlgorithmForFilter(const NameObject& filter_name);
@@ -182,9 +199,27 @@ private:
         return _decryption_key;
     }
 
-    void SetEncryptionKey(BufferPtr data) {
+    // Each password and each recipient key of a file derive the same encryption key,
+    // so only the access depends on what unlocked the file.
+    // A later unlock with less access does not lower it: None < User < Owner.
+    void SetEncryptionKey(BufferPtr data, EncryptionAccess access_type) {
         _decryption_key = data;
+
+        EncryptionAccess current_access_type = m_encryption_access_type;
+        if (current_access_type < access_type) {
+            m_encryption_access_type = access_type;
+        }
     }
+
+    uint32_t GetRecipientPermissions() const noexcept {
+        return m_recipient_permissions;
+    }
+
+    void SetRecipientPermissions(uint32_t permissions) noexcept {
+        m_recipient_permissions = permissions;
+    }
+
+    static uint32_t ConvertPermissionsValue(IntegerObjectPtr permissions);
 
     // FileWriter might need to access some private functions such as encryption key
     friend class FileWriter;

@@ -124,18 +124,45 @@ int main(int argc, char *argv[]) {
         }
 
         if (password != NULL) {
+            EncryptionAccessType access = EncryptionAccessType_None;
+
             RETURN_ERROR_IF_NOT_SUCCESS(File_SetEncryptionPassword(file, password));
+
+            // A password unlocks the file either as the user or as the owner
+            RETURN_ERROR_IF_NOT_SUCCESS(File_GetEncryptionAccess(file, &access));
+            if (access != EncryptionAccessType_User && access != EncryptionAccessType_Owner) {
+                return VANILLAPDF_TEST_ERROR_FAILURE;
+            }
         }
 
         if (cert_path != NULL) {
             PKCS12KeyHandle* pkcs12_key = NULL;
             EncryptionKeyHandle* encryption_key = NULL;
+            EncryptionAccessType access = EncryptionAccessType_None;
+            integer_type permissions = 0;
+
+            // The public-key security handler stores the permissions in the enveloped data of each recipient,
+            // they are known after the file is unlocked
+            if (File_GetUserAccessPermissions(file, &permissions) != VANILLAPDF_ERROR_INVALID_OPERATION) {
+                return VANILLAPDF_TEST_ERROR_FAILURE;
+            }
 
             RETURN_ERROR_IF_NOT_SUCCESS(PKCS12Key_CreateFromFile(cert_path, cert_password, &pkcs12_key));
             RETURN_ERROR_IF_NOT_SUCCESS(PKCS12Key_ToEncryptionKey(pkcs12_key, &encryption_key));
             RETURN_ERROR_IF_NOT_SUCCESS(File_SetEncryptionKey(file, encryption_key));
             RETURN_ERROR_IF_NOT_SUCCESS(EncryptionKey_Release(encryption_key));
             RETURN_ERROR_IF_NOT_SUCCESS(PKCS12Key_Release(pkcs12_key));
+
+            RETURN_ERROR_IF_NOT_SUCCESS(File_GetUserAccessPermissions(file, &permissions));
+            RETURN_ERROR_IF_NOT_SUCCESS(File_GetEncryptionAccess(file, &access));
+            // ISO 32000 Table 24: bit 2 enables all permissions, which is the access of the owner
+            if ((permissions & 0x2) && access != EncryptionAccessType_Owner) {
+                return VANILLAPDF_TEST_ERROR_FAILURE;
+            }
+
+            if (!(permissions & 0x2) && access != EncryptionAccessType_User) {
+                return VANILLAPDF_TEST_ERROR_FAILURE;
+            }
         }
     } else {
         // Password for un-encrypted file

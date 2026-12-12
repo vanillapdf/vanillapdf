@@ -6,6 +6,7 @@
 #include "vanillapdf/c_values.h"
 
 #include "vanillapdf/utils/c_io_strategy.h"
+#include "vanillapdf/semantics/c_document_encryption_settings.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -163,6 +164,21 @@ extern "C"
     * \see \ref FileHandle::File_SetEncryptionKey
     */
     VANILLAPDF_API error_type CALLING_CONVENTION Document_RemoveEncryption(DocumentHandle* handle);
+
+    /**
+    * \brief Get the user access permissions of the encrypted document.
+    *
+    * The same permissions as \ref FileHandle::File_GetUserAccessPermissions,
+    * as the flags that \ref DocumentEncryptionSettingsHandle::DocumentEncryptionSettings_SetUserAccessPermissions takes.
+    * So the permissions can be read and passed to \ref Document_AddEncryption again.
+    * Each flag that is set grants its action.
+    * The reserved bits, and the bits that \ref UserAccessPermissionFlags does not define, are left out.
+    * This includes bit 2 of a recipient of the public-key security handler,
+    * which \ref FileHandle::File_GetEncryptionAccess reports as \ref EncryptionAccessType_Owner.
+    *
+    * The function fails with the same error codes as \ref FileHandle::File_GetUserAccessPermissions.
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION Document_GetUserAccessPermissions(DocumentHandle* handle, UserAccessPermissionFlags* result);
 
     /**
     * \brief Reinterpret current object as \ref IUnknownHandle

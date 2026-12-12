@@ -276,6 +276,21 @@ VANILLAPDF_API error_type CALLING_CONVENTION Document_RemoveEncryption(DocumentH
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
+VANILLAPDF_API error_type CALLING_CONVENTION Document_GetUserAccessPermissions(DocumentHandle* handle, UserAccessPermissionFlags* result) {
+
+    Document* document = reinterpret_cast<Document*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(document);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try {
+        auto permissions = document->GetUserAccessPermissions();
+
+        // The values between internal and public enum match exactly allowing to make this conversion
+        *result = static_cast<UserAccessPermissionFlags>(permissions);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION Document_ToUnknown(DocumentHandle* handle, IUnknownHandle** result) {
     return SafeObjectConvert<Document, IUnknown, DocumentHandle, IUnknownHandle>(handle, result);
 }
