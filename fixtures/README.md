@@ -19,6 +19,7 @@ corpus with per-file provenance instead.
 | `nested-pages.pdf` | vanillapdf-authored, a tiny valid PDF with a nested page tree (root → two intermediate nodes holding 3 + 2 pages), for page-tree tests where flat page numbers diverge from per-node Kids indices | hand-authored |
 | `indirect-stream-length.pdf` | vanillapdf-authored, a tiny valid PDF whose only stream has an indirect `/Length`, for the lock order test of [#696](https://github.com/vanillapdf/vanillapdf/issues/696). The writer always writes a direct `/Length`, so it cannot produce this file | hand-authored |
 | `indirect-stream-filter.pdf` | vanillapdf-authored, a tiny valid PDF whose only stream has an indirect `/Filter` (`ASCIIHexDecode`), for the incremental update tests. The writer always writes the filter of a stream it created as a direct name, so it cannot produce this file | hand-authored |
+| `indirect-stream-filter-array.pdf` | vanillapdf-authored, a tiny valid PDF whose only stream has references inside its filter arrays (`/Filter [4 0 R]`, `/DecodeParms [5 0 R]`), for the incremental update tests. The writer cannot produce this file, and qpdf does not decode the stream | hand-authored (offsets computed by a script) |
 | `objstm-self-contained.pdf` | vanillapdf-authored, a deliberately broken PDF whose cross-reference stream (ASCIIHex encoded, so the file stays readable) places object stream 3 inside itself, for the object stream cycle tests | hand-authored |
 | `flat-pages.pdf` | 1,450 empty pages in a flat `/Pages` tree, for the page-tree benchmark | `vanillapdf.tools generate -d fixtures/flat-pages.pdf -p 1450` |
 | `sample-document.pdf` | A feature-rich document: standard PDF fonts (not embedded), a procedurally drawn image, an underline, internal + external links, and a table | `python scripts/generate_sample_documents.py` |
@@ -31,8 +32,8 @@ corpus with per-file provenance instead.
 - `vanillapdf.benchmark` — `flat-pages.pdf` (page tree), `sample-document.pdf`
   (content stream), and all three PDFs for the IO-strategy size range.
 - `vanillapdf.unittest` — `certificates/*.pfx`, `certificates/*.der`,
-  `indirect-stream-length.pdf` and `indirect-stream-filter.pdf`, compiled into
-  headers.
+  `indirect-stream-length.pdf`, `indirect-stream-filter.pdf` and
+  `indirect-stream-filter-array.pdf`, compiled into headers.
 - `vanillapdf.tools` ctests — all five PDFs for the `remove_page` sanity tests,
   `objstm-self-contained.pdf` for the `validate` structural error test, and
   `certificate-encrypted/*.pdf` for the `decrypt` tests (the RC2 envelopes only

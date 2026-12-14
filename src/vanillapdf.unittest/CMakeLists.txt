@@ -23,6 +23,7 @@ generate_test_fixtures_header(
     FIXTURES
         "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/indirect-stream-length.pdf"
         "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/indirect-stream-filter.pdf"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/indirect-stream-filter-array.pdf"
 )
 
 # Include directory for generated header

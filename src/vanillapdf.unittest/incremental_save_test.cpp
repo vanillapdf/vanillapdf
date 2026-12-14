@@ -715,11 +715,14 @@ TEST(IncrementalSave, TrailerHoldsOnlyDocumentKeys) {
     EXPECT_EQ(marker, 42);
 }
 
-// Writes fixtures/indirect-stream-filter.pdf into a memory stream: object 3 is
-// a stream whose /Filter is a reference to object 4, the name /ASCIIHexDecode
-static void CreateFileWithIndirectStreamFilter(HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& stream) {
-    auto fixture_data = reinterpret_cast<string_type>(INDIRECT_STREAM_FILTER_PDF);
-    auto fixture_size = static_cast<size_type>(INDIRECT_STREAM_FILTER_PDF_SIZE);
+// Writes a fixture into a memory stream
+static void CreateFileFromFixture(
+    const unsigned char* fixture_bytes,
+    size_t fixture_length,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& stream
+) {
+    auto fixture_data = reinterpret_cast<string_type>(fixture_bytes);
+    auto fixture_size = static_cast<size_type>(fixture_length);
 
     HandleGuard<BufferHandle, Buffer_Release> fixture_buffer;
     ASSERT_EQ(Buffer_CreateFromData(fixture_data, fixture_size, fixture_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
@@ -748,16 +751,21 @@ static void GetStreamBody(FileHandle* file, biguint_type object_number, std::str
     body.assign(data, size);
 }
 
-// The update holds a copy of the changed stream, while the object its /Filter
-// refers to stays only in the original bytes. The filter is still applied
-// when the new body is encoded.
-TEST(IncrementalSave, ChangedStreamKeepsIndirectFilter) {
+// The update holds a copy of the changed stream, while the objects its /Filter
+// and /DecodeParms refer to stay only in the original bytes. The filter is
+// still applied when the new body is encoded. Object 3 of the fixture is the
+// stream, its body is "q Q" encoded with /ASCIIHexDecode.
+static void ExpectChangedStreamIsReadBack(
+    const unsigned char* fixture_bytes,
+    size_t fixture_length,
+    const char* fixture_name
+) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> fixture_stream;
-    CreateFileWithIndirectStreamFilter(fixture_stream);
+    CreateFileFromFixture(fixture_bytes, fixture_length, fixture_stream);
 
     HandleGuard<FileHandle, File_Release> file;
     HandleGuard<DocumentHandle, Document_Release> document;
-    OpenDocument(fixture_stream, "indirect-stream-filter.pdf", file, document);
+    OpenDocument(fixture_stream, fixture_name, file, document);
 
     std::string original_body;
     GetStreamBody(file, 3, original_body);
@@ -780,6 +788,17 @@ TEST(IncrementalSave, ChangedStreamKeepsIndirectFilter) {
     std::string reopened_body;
     GetStreamBody(reopened_file, 3, reopened_body);
     EXPECT_EQ(reopened_body, new_body);
+}
+
+// /Filter 4 0 R, object 4 is the name /ASCIIHexDecode
+TEST(IncrementalSave, ChangedStreamKeepsIndirectFilter) {
+    ExpectChangedStreamIsReadBack(INDIRECT_STREAM_FILTER_PDF, INDIRECT_STREAM_FILTER_PDF_SIZE, "indirect-stream-filter.pdf");
+}
+
+// /Filter [4 0 R] /DecodeParms [5 0 R], object 4 is the name /ASCIIHexDecode
+// and object 5 an empty dictionary
+TEST(IncrementalSave, ChangedStreamKeepsIndirectFilterArrayEntries) {
+    ExpectChangedStreamIsReadBack(INDIRECT_STREAM_FILTER_ARRAY_PDF, INDIRECT_STREAM_FILTER_ARRAY_PDF_SIZE, "indirect-stream-filter-array.pdf");
 }
 
 // Saves a new one page document encrypted with the given user password
