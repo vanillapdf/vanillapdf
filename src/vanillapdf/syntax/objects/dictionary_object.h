@@ -142,6 +142,9 @@ public:
     bool Remove(const NameObjectPtr name);
     bool Remove(const NameObject& name);
 
+    // Inserts the entries of other whose keys are not present yet. The inserted
+    // keys and values are the same objects as in other, and their owner becomes
+    // this dictionary.
     void Merge(const DictionaryObject& other);
     void Clear();
 
