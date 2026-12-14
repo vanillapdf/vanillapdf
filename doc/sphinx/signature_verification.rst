@@ -127,6 +127,7 @@ Available settings:
 - :cpp:func:`SetSkipCertificateValidation <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetSkipCertificateValidation>` - Skip X509 chain validation (testing only)
 - :cpp:func:`SetAllowWeakAlgorithmsFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetAllowWeakAlgorithmsFlag>` - Allow MD5, SHA-1, small keys
 - :cpp:func:`SetCheckSigningTimeFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckSigningTimeFlag>` - Validate cert at signing time instead of current time
+- :cpp:func:`SetAllowPartialChainFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetAllowPartialChainFlag>` - Accept a trusted intermediate CA as the end of the chain, without its root (for example the qualified CAs of the EU trusted lists)
 
 Verifying a signature
 ---------------------
@@ -147,6 +148,7 @@ Security recommendations
 3. **Avoid** :cpp:func:`SetAllowWeakAlgorithmsFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetAllowWeakAlgorithmsFlag>` — Only enable when absolutely necessary for legacy documents
 4. **Use** :cpp:func:`SetCheckSigningTimeFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckSigningTimeFlag>` — For old documents where certificates may have expired
 5. **Keep certificates updated** — Ensure your system's certificate store is current
+6. **Use** :cpp:func:`SetAllowPartialChainFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetAllowPartialChainFlag>` **only with a store you control** — With the flag, every certificate in the store is a trust anchor
 
 For a complete working example, see `verify.cpp
 <https://github.com/vanillapdf/vanillapdf/blob/main/src/vanillapdf.tools/verify.cpp>`_.

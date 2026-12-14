@@ -106,6 +106,32 @@ public:
     */
     void SetAllowWeakAlgorithmsFlag(bool flag) noexcept { m_allow_weak_algorithms = flag; }
 
+    /**
+    * \brief Check if a trusted certificate that is not a self-signed root can end the chain
+    * \return true if partial chains are allowed, false otherwise
+    */
+    bool GetAllowPartialChainFlag(void) const noexcept {
+        return m_allow_partial_chain;
+    }
+
+    /**
+    * \brief Accept any certificate in the trust store as a trust anchor
+    * \param flag true to accept a trusted intermediate as the end of the chain, false to require a trusted root (default)
+    *
+    * By default, the certificate chain must end at a self-signed root in the trust store.
+    * A trusted intermediate certificate alone is not enough, which is also the OpenSSL default.
+    *
+    * When set to true, the chain is complete as soon as it reaches any certificate
+    * in the trust store (OpenSSL X509_V_FLAG_PARTIAL_CHAIN). This is required for
+    * trust anchors that are issuing CAs, such as the qualified CAs of the EU trusted lists.
+    *
+    * \warning With this flag, every certificate in the trust store is a trust anchor.
+    * Add only certificates that you trust as issuers.
+    */
+    void SetAllowPartialChainFlag(bool flag) noexcept {
+        m_allow_partial_chain = flag;
+    }
+
 private:
     /* TODO: CRL/OCSP revocation checking (https://github.com/vanillapdf/vanillapdf/issues/157)
     bool m_check_revocation = false;            ///< Check CRL/OCSP for certificate revocation
@@ -113,6 +139,7 @@ private:
     bool m_skip_certificate_validation = false; ///< Skip X509 certificate chain validation
     bool m_check_signing_time = false;          ///< Validate certificate was valid at signing time
     bool m_allow_weak_algorithms = false;       ///< Allow weak signature algorithms and key sizes
+    bool m_allow_partial_chain = false;         ///< Accept a trusted non-root certificate as the end of the chain
 };
 
 } // vanillapdf
