@@ -133,6 +133,33 @@ VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationSettings_SetAl
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
+VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationSettings_GetAllowPartialChainFlag(
+    SignatureVerificationSettingsHandle* handle,
+    boolean_type* result) {
+
+    SignatureVerificationSettings* settings = reinterpret_cast<SignatureVerificationSettings*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(settings);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try {
+        *result = settings->GetAllowPartialChainFlag() ? VANILLAPDF_RV_TRUE : VANILLAPDF_RV_FALSE;
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationSettings_SetAllowPartialChainFlag(
+    SignatureVerificationSettingsHandle* handle,
+    boolean_type value) {
+
+    SignatureVerificationSettings* settings = reinterpret_cast<SignatureVerificationSettings*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(settings);
+
+    try {
+        settings->SetAllowPartialChainFlag(value == VANILLAPDF_RV_TRUE);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationSettings_ToUnknown(
     SignatureVerificationSettingsHandle* handle,
     IUnknownHandle** result) {

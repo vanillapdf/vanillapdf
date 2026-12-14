@@ -16,4 +16,6 @@
 
 # Denote all files that are truly binary and should not be modified.
 *.pdf binary
+*.pfx binary
+*.der binary
 *.smproj binary
