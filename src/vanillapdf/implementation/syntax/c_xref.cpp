@@ -105,6 +105,19 @@ VANILLAPDF_API error_type CALLING_CONVENTION Xref_GetLastXrefOffset(XrefHandle* 
     return VANILLAPDF_ERROR_SUCCESS;
 }
 
+VANILLAPDF_API error_type CALLING_CONVENTION Xref_GetOffset(XrefHandle* handle, offset_type* result)
+{
+    XrefBase* xref = reinterpret_cast<XrefBase*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(xref);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        *result = xref->GetOffset();
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION Xref_GetIterator(XrefHandle* handle, XrefIteratorHandle** result)
 {
     XrefBase* xref = reinterpret_cast<XrefBase*>(handle);

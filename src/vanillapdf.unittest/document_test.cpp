@@ -1257,4 +1257,147 @@ TEST(Document, NonTerminalFieldCreation) {
     ASSERT_EQ(field_type, FieldType_NonTerminal);
 }
 
+// Cross-reference section offsets
+
+// Reads the number after the last startxref keyword of the saved bytes
+static void ReadStartXref(InputOutputStreamHandle* io_stream, offset_type* result) {
+    HandleGuard<InputStreamHandle, InputStream_Release> input_stream;
+    HandleGuard<BufferHandle, Buffer_Release> buffer;
+    string_type data = nullptr;
+    size_type size = 0;
+
+    ASSERT_EQ(InputOutputStream_ToInputStream(io_stream, input_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InputStream_SetInputPosition(input_stream, 0), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InputStream_ToBuffer(input_stream, buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_GetData(buffer, &data, &size), VANILLAPDF_ERROR_SUCCESS);
+
+    std::string content(data, size);
+    auto keyword_position = content.rfind("startxref");
+    ASSERT_NE(keyword_position, std::string::npos);
+
+    auto number_position = content.find_first_of("0123456789", keyword_position);
+    ASSERT_NE(number_position, std::string::npos);
+
+    *result = std::stoll(content.substr(number_position));
+}
+
+// Collects the offsets of all sections, the newest first
+static void ReadSectionOffsets(InputOutputStreamHandle* io_stream, std::vector<offset_type>& offsets) {
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<XrefChainHandle, XrefChain_Release> chain;
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> iterator;
+
+    ASSERT_EQ(File_OpenStream(io_stream, "xref_offsets", file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(file), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_XrefChain(file, chain.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChain_GetIterator(chain, iterator.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    for (;;) {
+        boolean_type valid = VANILLAPDF_RV_FALSE;
+        ASSERT_EQ(XrefChainIterator_IsValid(iterator, &valid), VANILLAPDF_ERROR_SUCCESS);
+        if (valid != VANILLAPDF_RV_TRUE) {
+            break;
+        }
+
+        HandleGuard<XrefHandle, Xref_Release> xref;
+        ASSERT_EQ(XrefChainIterator_GetValue(iterator, xref.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        offset_type offset = -1;
+        ASSERT_EQ(Xref_GetOffset(xref, &offset), VANILLAPDF_ERROR_SUCCESS);
+        offsets.push_back(offset);
+
+        ASSERT_EQ(XrefChainIterator_Next(iterator), VANILLAPDF_ERROR_SUCCESS);
+    }
+}
+
+// A parsed section knows where it starts, while the startxref value is not
+// recorded for it. The offset matches the startxref of the saved file.
+TEST(Xref, OffsetOfParsedSectionMatchesStartXref) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_stream;
+    HandleGuard<FileHandle, File_Release> source_file;
+    HandleGuard<DocumentHandle, Document_Release> source_document;
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    HandleGuard<FileHandle, File_Release> saved_file;
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(source_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(source_stream, "xref_source", source_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(source_file, source_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(saved_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(saved_stream, "xref_saved", saved_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(source_document, saved_file), VANILLAPDF_ERROR_SUCCESS);
+
+    offset_type start_xref = -1;
+    ASSERT_NO_FATAL_FAILURE(ReadStartXref(saved_stream, &start_xref));
+
+    std::vector<offset_type> offsets;
+    ASSERT_NO_FATAL_FAILURE(ReadSectionOffsets(saved_stream, offsets));
+
+    ASSERT_EQ(offsets.size(), 1u);
+    EXPECT_GT(start_xref, 0);
+    EXPECT_EQ(offsets[0], start_xref);
+}
+
+// Each section of an incrementally updated file has its own offset: the newest
+// one matches the last startxref, the older one the startxref of the original file
+TEST(Xref, EachSectionOfIncrementalUpdateHasItsOwnOffset) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_stream;
+    HandleGuard<FileHandle, File_Release> source_file;
+    HandleGuard<DocumentHandle, Document_Release> source_document;
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> original_stream;
+    HandleGuard<FileHandle, File_Release> original_save_file;
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(source_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(source_stream, "xref_source", source_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(source_file, source_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(original_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(original_stream, "xref_original", original_save_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(source_document, original_save_file), VANILLAPDF_ERROR_SUCCESS);
+
+    offset_type original_start_xref = -1;
+    ASSERT_NO_FATAL_FAILURE(ReadStartXref(original_stream, &original_start_xref));
+
+    // Open the original, add a page and append the change as a new section
+    HandleGuard<FileHandle, File_Release> original_file;
+    HandleGuard<DocumentHandle, Document_Release> original_document;
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> pages;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> updated_stream;
+    HandleGuard<FileHandle, File_Release> updated_save_file;
+
+    ASSERT_EQ(File_OpenStream(original_stream, "xref_original", original_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(original_file), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_OpenFile(original_file, original_document.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_GetCatalog(original_document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(catalog, pages.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_CreateFromDocument(original_document, page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageTree_AppendPage(pages, page), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(updated_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(updated_stream, "xref_updated", updated_save_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveIncrementalFile(original_document, updated_save_file), VANILLAPDF_ERROR_SUCCESS);
+
+    offset_type updated_start_xref = -1;
+    ASSERT_NO_FATAL_FAILURE(ReadStartXref(updated_stream, &updated_start_xref));
+
+    std::vector<offset_type> offsets;
+    ASSERT_NO_FATAL_FAILURE(ReadSectionOffsets(updated_stream, offsets));
+
+    ASSERT_EQ(offsets.size(), 2u);
+    EXPECT_EQ(offsets[0], updated_start_xref);
+    EXPECT_EQ(offsets[1], original_start_xref);
+    EXPECT_LT(offsets[1], offsets[0]);
+}
+
+TEST(Xref, GetOffsetNullChecks) {
+    offset_type offset = 0;
+    EXPECT_EQ(Xref_GetOffset(nullptr, &offset), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    HandleGuard<XrefHandle, Xref_Release> xref;
+    ASSERT_EQ(Xref_Create(xref.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(Xref_GetOffset(xref, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+}
+
 } /* documents */
