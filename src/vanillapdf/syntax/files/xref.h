@@ -80,6 +80,11 @@ public:
     std::vector<XrefEntryBasePtr> Entries(void) const;
     void Clear(void) noexcept;
 
+    // Re-key the entries whose object number changed after their object was parsed.
+    // Iterators to the other entries stay valid.
+    // Returns true when an entry was re-keyed.
+    bool RebuildIndex(void);
+
     template <typename T>
     T FindAs(types::big_uint obj_number) const {
         auto found = Find(obj_number);

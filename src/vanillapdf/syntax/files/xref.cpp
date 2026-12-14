@@ -291,6 +291,74 @@ void XrefBase::Clear(void) noexcept {
     _entries.clear();
 }
 
+bool XrefBase::RebuildIndex(void) {
+
+    // The map key is the object number from the cross-reference section.
+    // Parsing the object can change the object number of the entry.
+    // Such an entry can no longer be found under its key.
+    //
+    // Re-key only these entries, without Clear, so that iterators of the caller stay valid:
+    // extract the stale nodes -> correct their keys -> insert the nodes back.
+    //
+    // Extract invalidates only the iterators to the extracted node.
+    // Insert does not rehash, because the size does not grow above the original size.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/737
+    std::vector<map_type::node_type> stale_nodes;
+
+    // Extract all of the stale nodes first.
+    // The corrected key of one entry can be the stale key of another entry.
+    for (auto it = _entries.begin(); it != _entries.end();) {
+        auto current = it;
+        ++it;
+
+        auto object_number = current->second->GetObjectNumber();
+        if (object_number == current->first) {
+            continue;
+        }
+
+        auto node = _entries.extract(current);
+        stale_nodes.push_back(std::move(node));
+    }
+
+    if (stale_nodes.empty()) {
+        return false;
+    }
+
+    for (auto& node : stale_nodes) {
+        auto entry = node.mapped();
+        auto object_number = entry->GetObjectNumber();
+
+        // The key of an extracted node can be changed through key()
+        node.key() = object_number;
+
+        auto inserted = _entries.insert(std::move(node));
+        if (inserted.inserted) {
+            continue;
+        }
+
+        // Another entry already has this object number.
+        // A free or null entry has no object behind it, so the re-keyed entry replaces it.
+        // This is the case of a section that starts one number too high:
+        // the free entry 0 is listed as 1, and the used entry for object 1 is listed as 2.
+        auto existing_entry = inserted.position->second;
+        auto existing_usage = existing_entry->GetUsage();
+        if (existing_usage == XrefEntryBase::Usage::Free || existing_usage == XrefEntryBase::Usage::Null) {
+            inserted.position->second = entry;
+            continue;
+        }
+
+        // Two objects with the same object number.
+        // Keep the existing entry, its object number in the section and in the object header match.
+        // The re-keyed entry is dropped, and its object can no longer be found in this section.
+        spdlog::warn("Cross-reference section contains two objects with number {}, the misnumbered entry is dropped", object_number);
+    }
+
+    IncrementVersion();
+
+    return true;
+}
+
 XrefBase::iterator XrefBase::begin() {
     return _entries.begin();
 }
