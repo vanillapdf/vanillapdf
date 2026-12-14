@@ -5,6 +5,7 @@
 #include "semantics/objects/page_tree.h"
 #include "semantics/objects/outline.h"
 #include "semantics/objects/name_dictionary.h"
+#include "semantics/objects/digital_signature.h"
 
 #include "syntax/exceptions/syntax_exceptions.h"
 #include "syntax/objects/dictionary_object.h"
@@ -73,6 +74,21 @@ bool Catalog::PageLabels(OutputPageLabelsPtr& result) const {
 
     auto labels_dictionary = _obj->FindAs<syntax::DictionaryObjectPtr>(constant::Name::PageLabels);
     result = make_deferred<semantics::PageLabels>(labels_dictionary);
+    return true;
+}
+
+bool Catalog::CertificationSignature(OuputDigitalSignaturePtr& result) const {
+    if (!_obj->Contains(constant::Name::Perms)) {
+        return false;
+    }
+
+    auto permissions_dictionary = _obj->FindAs<syntax::DictionaryObjectPtr>(constant::Name::Perms);
+    if (!permissions_dictionary->Contains(constant::Name::DocMDP)) {
+        return false;
+    }
+
+    auto signature_dictionary = permissions_dictionary->FindAs<syntax::DictionaryObjectPtr>(constant::Name::DocMDP);
+    result = make_deferred<DigitalSignature>(signature_dictionary);
     return true;
 }
 

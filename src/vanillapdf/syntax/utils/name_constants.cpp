@@ -275,6 +275,13 @@ DECLARE_CONST_NAME(Location);
 DECLARE_CONST_NAME(M);
 DECLARE_CONST_NAME(ContactInfo);
 DECLARE_CONST_NAME(Cert);
+
+// Signature references and permissions, see Tables 253, 254 and 258
+DECLARE_CONST_NAME(Reference);
+DECLARE_CONST_NAME(TransformMethod);
+DECLARE_CONST_NAME(TransformParams);
+DECLARE_CONST_NAME(DocMDP);
+
 DECLARE_CONST_NAME(BaseFont);
 DECLARE_CONST_NAME(Width);
 DECLARE_CONST_NAME(Height);

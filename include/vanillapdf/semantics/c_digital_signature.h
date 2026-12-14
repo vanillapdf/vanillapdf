@@ -25,6 +25,40 @@ extern "C"
     */
 
     /**
+    * \brief The changes a certification signature permits
+    * \ingroup group_documents
+    *
+    * The access permissions (P entry) of the DocMDP transform parameters.
+    *
+    * For more details please visit [section 12.8.2.2 - DocMDP](PDF32000_2008.pdf#G11.2002055).
+    */
+    typedef enum {
+        /**
+        * \brief Undefined unitialized default value, triggers error when used
+        */
+        CertificationLevel_Undefined = 0,
+
+        /**
+        * \brief No changes to the document are permitted (P 1)
+        */
+        CertificationLevel_NoChanges,
+
+        /**
+        * \brief
+        * Permitted changes are filling in forms, instantiating
+        * page templates, and signing (P 2).
+        */
+        CertificationLevel_FormFillingAndSigning,
+
+        /**
+        * \brief
+        * Permitted changes are those of \ref CertificationLevel_FormFillingAndSigning,
+        * and annotation creation, deletion, and modification (P 3).
+        */
+        CertificationLevel_FormFillingSigningAndAnnotations
+    } CertificationLevel;
+
+    /**
     * \memberof DigitalSignatureHandle
     * @{
     */
@@ -115,6 +149,24 @@ extern "C"
     * and \ref NameConstant_EtsiRfc3161, the last one marking a document timestamp.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION DigitalSignature_GetSubFilter(DigitalSignatureHandle* handle, NameObjectHandle** result);
+
+    /**
+    * \brief
+    * The changes a certification signature permits.
+    *
+    * Reads the access permissions (P entry) of the DocMDP signature reference
+    * (Reference entry). A DocMDP reference without P has the default
+    * \ref CertificationLevel_FormFillingAndSigning.
+    *
+    * The certification signature of a document is returned by
+    * \ref CatalogHandle::Catalog_GetCertificationSignature "Catalog_GetCertificationSignature".
+    * A certification is only valid when the signature verifies.
+    * \param handle a handle to the signature
+    * \param result a pointer to variable that will contain the certification level upon success
+    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the signature has no DocMDP reference, so it is not a certification signature
+    * \returns \ref VANILLAPDF_ERROR_PARSE_EXCEPTION if P is not 1, 2 or 3
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION DigitalSignature_GetCertificationLevel(DigitalSignatureHandle* handle, CertificationLevel* result);
 
     /**
     * \brief Reinterpret current object as \ref IUnknownHandle

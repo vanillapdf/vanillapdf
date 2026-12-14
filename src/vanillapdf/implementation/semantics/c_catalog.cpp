@@ -3,6 +3,7 @@
 #include "semantics/objects/catalog.h"
 #include "semantics/objects/name_dictionary.h"
 #include "semantics/objects/interactive_forms.h"
+#include "semantics/objects/digital_signature.h"
 
 #include "vanillapdf/semantics/c_catalog.h"
 #include "implementation/c_helper.h"
@@ -107,6 +108,26 @@ VANILLAPDF_API error_type CALLING_CONVENTION Catalog_GetPageLabels(CatalogHandle
 
         auto ptr = labels.AddRefGet();
         *result = reinterpret_cast<PageLabelsHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION Catalog_GetCertificationSignature(CatalogHandle* handle, DigitalSignatureHandle** result)
+{
+    Catalog* obj = reinterpret_cast<Catalog*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        OuputDigitalSignaturePtr signature;
+        auto contains = obj->CertificationSignature(signature);
+        if (!contains) {
+            return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
+        }
+
+        auto ptr = signature.AddRefGet();
+        *result = reinterpret_cast<DigitalSignatureHandle*>(ptr);
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS
 }

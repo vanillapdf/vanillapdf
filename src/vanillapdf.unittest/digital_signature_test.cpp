@@ -355,4 +355,265 @@ TEST(EncryptionKey, FromUnknown_NullChecks) {
     EXPECT_EQ(EncryptionKey_FromUnknown(nullptr, &key), VANILLAPDF_ERROR_PARAMETER_VALUE);
 }
 
+// ---- Certification: the permissions dictionary and DocMDP ----
+
+// The in-memory document of a certification test
+struct CertificationDocument {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+};
+
+static void CreateCertificationDocument(CertificationDocument& result) {
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(result.io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(result.io_stream, "temp", result.file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(result.file, result.document.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_GetCatalog(result.document, result.catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static void InsertEntry(DictionaryObjectHandle* dictionary, const char* key, ObjectHandle* value) {
+    HandleGuard<NameObjectHandle, NameObject_Release> key_name;
+    ASSERT_EQ(NameObject_CreateFromDecodedString(key, key_name.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(dictionary, key_name, value, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static void InsertNameEntry(DictionaryObjectHandle* dictionary, const char* key, const char* value) {
+    HandleGuard<NameObjectHandle, NameObject_Release> value_name;
+    ASSERT_EQ(NameObject_CreateFromDecodedString(value, value_name.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> value_object;
+    ASSERT_EQ(NameObject_ToObject(value_name, value_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(InsertEntry(dictionary, key, value_object));
+}
+
+static void InsertDictionaryEntry(DictionaryObjectHandle* dictionary, const char* key, DictionaryObjectHandle* value) {
+    HandleGuard<ObjectHandle, Object_Release> value_object;
+    ASSERT_EQ(DictionaryObject_ToObject(value, value_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(InsertEntry(dictionary, key, value_object));
+}
+
+// The P entry of the transform parameters of a signature reference
+enum class TransformPermissions {
+    Undefined = 0,
+
+    // The reference has no TransformParams
+    NoTransformParams,
+
+    // The TransformParams have no P
+    NoPermissions,
+
+    // P with the value of the permissions_value parameter
+    Value
+};
+
+// Finds the catalog dictionary through the /Root entry of the trailer
+static void GetCatalogDictionary(FileHandle* file, HandleGuard<DictionaryObjectHandle, DictionaryObject_Release>& result) {
+    HandleGuard<XrefChainHandle, XrefChain_Release> xref_chain;
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> xref_iterator;
+    HandleGuard<XrefHandle, Xref_Release> xref;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> trailer;
+    HandleGuard<NameObjectHandle, NameObject_Release> root_name;
+    HandleGuard<ObjectHandle, Object_Release> root_object;
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> root_reference;
+    HandleGuard<ObjectHandle, Object_Release> catalog_object;
+
+    ASSERT_EQ(File_XrefChain(file, xref_chain.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChain_GetIterator(xref_chain, xref_iterator.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChainIterator_GetValue(xref_iterator, xref.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Xref_GetTrailerDictionary(xref, trailer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(NameObject_CreateFromDecodedString("Root", root_name.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Find(trailer, root_name, root_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_FromObject(root_object, root_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_GetReferencedObject(root_reference, catalog_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_FromObject(catalog_object, result.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Adds /Perms << /DocMDP << /Type /Sig /Reference [<< /Type /SigRef /TransformMethod method ... >>] >> >>
+// to the catalog
+static void CertifyDocument(
+    FileHandle* file,
+    const char* transform_method,
+    TransformPermissions transform_permissions,
+    bigint_type permissions_value
+) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> reference;
+    ASSERT_EQ(DictionaryObject_Create(reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(InsertNameEntry(reference, "Type", "SigRef"));
+    ASSERT_NO_FATAL_FAILURE(InsertNameEntry(reference, "TransformMethod", transform_method));
+
+    if (transform_permissions != TransformPermissions::NoTransformParams) {
+        HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> transform_params;
+        ASSERT_EQ(DictionaryObject_Create(transform_params.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_NO_FATAL_FAILURE(InsertNameEntry(transform_params, "Type", "TransformParams"));
+        ASSERT_NO_FATAL_FAILURE(InsertNameEntry(transform_params, "V", "1.2"));
+
+        if (transform_permissions == TransformPermissions::Value) {
+            HandleGuard<IntegerObjectHandle, IntegerObject_Release> permissions;
+            ASSERT_EQ(IntegerObject_CreateFromIntegerValue(permissions_value, permissions.out()), VANILLAPDF_ERROR_SUCCESS);
+
+            HandleGuard<ObjectHandle, Object_Release> permissions_object;
+            ASSERT_EQ(IntegerObject_ToObject(permissions, permissions_object.out()), VANILLAPDF_ERROR_SUCCESS);
+            ASSERT_NO_FATAL_FAILURE(InsertEntry(transform_params, "P", permissions_object));
+        }
+
+        ASSERT_NO_FATAL_FAILURE(InsertDictionaryEntry(reference, "TransformParams", transform_params));
+    }
+
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> references;
+    ASSERT_EQ(ArrayObject_Create(references.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> reference_object;
+    ASSERT_EQ(DictionaryObject_ToObject(reference, reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_Append(references, reference_object), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> signature;
+    ASSERT_EQ(DictionaryObject_Create(signature.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(InsertNameEntry(signature, "Type", "Sig"));
+
+    HandleGuard<ObjectHandle, Object_Release> references_object;
+    ASSERT_EQ(ArrayObject_ToObject(references, references_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(InsertEntry(signature, "Reference", references_object));
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> permissions_dictionary;
+    ASSERT_EQ(DictionaryObject_Create(permissions_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(InsertDictionaryEntry(permissions_dictionary, "DocMDP", signature));
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> catalog_dictionary;
+    ASSERT_NO_FATAL_FAILURE(GetCatalogDictionary(file, catalog_dictionary));
+    ASSERT_NO_FATAL_FAILURE(InsertDictionaryEntry(catalog_dictionary, "Perms", permissions_dictionary));
+}
+
+// Reads the access permissions of the certification signature of the document
+static error_type ReadCertification(CatalogHandle* catalog, CertificationLevel* result) {
+    DigitalSignatureHandle* signature = nullptr;
+    error_type signature_result = Catalog_GetCertificationSignature(catalog, &signature);
+    if (signature_result != VANILLAPDF_ERROR_SUCCESS) {
+        return signature_result;
+    }
+
+    error_type level_result = DigitalSignature_GetCertificationLevel(signature, result);
+    DigitalSignature_Release(signature);
+    return level_result;
+}
+
+TEST(Certification, NotCertified) {
+    CertificationDocument certification_document;
+    ASSERT_NO_FATAL_FAILURE(CreateCertificationDocument(certification_document));
+
+    DigitalSignatureHandle* signature = nullptr;
+    EXPECT_EQ(Catalog_GetCertificationSignature(certification_document.catalog, &signature), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(signature, nullptr);
+
+    // A permissions dictionary without DocMDP
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> permissions_dictionary;
+    ASSERT_EQ(DictionaryObject_Create(permissions_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> catalog_dictionary;
+    ASSERT_NO_FATAL_FAILURE(GetCatalogDictionary(certification_document.file, catalog_dictionary));
+    ASSERT_NO_FATAL_FAILURE(InsertDictionaryEntry(catalog_dictionary, "Perms", permissions_dictionary));
+
+    EXPECT_EQ(Catalog_GetCertificationSignature(certification_document.catalog, &signature), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(signature, nullptr);
+}
+
+TEST(Certification, CertificationLevels) {
+    struct Case {
+        const char* name;
+        TransformPermissions transform_permissions;
+        bigint_type value;
+        CertificationLevel expected;
+    };
+
+    const Case cases[] = {
+        { "P 1", TransformPermissions::Value, 1, CertificationLevel_NoChanges },
+        { "P 2", TransformPermissions::Value, 2, CertificationLevel_FormFillingAndSigning },
+        { "P 3", TransformPermissions::Value, 3, CertificationLevel_FormFillingSigningAndAnnotations },
+
+        // The default is 2 (Table 254)
+        { "no P", TransformPermissions::NoPermissions, 0, CertificationLevel_FormFillingAndSigning },
+        { "no TransformParams", TransformPermissions::NoTransformParams, 0, CertificationLevel_FormFillingAndSigning },
+    };
+
+    for (const auto& test_case : cases) {
+        SCOPED_TRACE(test_case.name);
+
+        CertificationDocument certification_document;
+        ASSERT_NO_FATAL_FAILURE(CreateCertificationDocument(certification_document));
+        ASSERT_NO_FATAL_FAILURE(CertifyDocument(certification_document.file, "DocMDP", test_case.transform_permissions, test_case.value));
+
+        CertificationLevel level = CertificationLevel_Undefined;
+        ASSERT_EQ(ReadCertification(certification_document.catalog, &level), VANILLAPDF_ERROR_SUCCESS);
+        EXPECT_EQ(level, test_case.expected);
+    }
+}
+
+TEST(Certification, CertificationSurvivesSave) {
+    CertificationDocument certification_document;
+    ASSERT_NO_FATAL_FAILURE(CreateCertificationDocument(certification_document));
+    ASSERT_NO_FATAL_FAILURE(CertifyDocument(certification_document.file, "DocMDP", TransformPermissions::Value, 1));
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(output_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> output_file;
+    ASSERT_EQ(File_CreateStream(output_stream, "output", output_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(certification_document.document, output_file), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> reload_file;
+    ASSERT_EQ(File_OpenStream(output_stream, "output", reload_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(reload_file), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DocumentHandle, Document_Release> reload_document;
+    ASSERT_EQ(Document_OpenFile(reload_file, reload_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<CatalogHandle, Catalog_Release> reload_catalog;
+    ASSERT_EQ(Document_GetCatalog(reload_document, reload_catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    CertificationLevel level = CertificationLevel_Undefined;
+    ASSERT_EQ(ReadCertification(reload_catalog, &level), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(level, CertificationLevel_NoChanges);
+}
+
+// A signature with a reference of another transform method is not a
+// certification signature
+TEST(Certification, OtherTransformMethodIsNotCertification) {
+    CertificationDocument certification_document;
+    ASSERT_NO_FATAL_FAILURE(CreateCertificationDocument(certification_document));
+    ASSERT_NO_FATAL_FAILURE(CertifyDocument(certification_document.file, "FieldMDP", TransformPermissions::Value, 1));
+
+    CertificationLevel level = CertificationLevel_Undefined;
+    EXPECT_EQ(ReadCertification(certification_document.catalog, &level), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(level, CertificationLevel_Undefined);
+}
+
+TEST(Certification, UnknownPermissionsAreRejected) {
+    CertificationDocument certification_document;
+    ASSERT_NO_FATAL_FAILURE(CreateCertificationDocument(certification_document));
+    ASSERT_NO_FATAL_FAILURE(CertifyDocument(certification_document.file, "DocMDP", TransformPermissions::Value, 4));
+
+    CertificationLevel level = CertificationLevel_Undefined;
+    EXPECT_EQ(ReadCertification(certification_document.catalog, &level), VANILLAPDF_ERROR_PARSE_EXCEPTION);
+    EXPECT_EQ(level, CertificationLevel_Undefined);
+}
+
+TEST(Certification, NullChecks) {
+    CertificationDocument certification_document;
+    ASSERT_NO_FATAL_FAILURE(CreateCertificationDocument(certification_document));
+
+    DigitalSignatureHandle* signature = nullptr;
+    CertificationLevel level = CertificationLevel_Undefined;
+
+    EXPECT_EQ(Catalog_GetCertificationSignature(nullptr, &signature), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(Catalog_GetCertificationSignature(certification_document.catalog, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(DigitalSignature_GetCertificationLevel(nullptr, &level), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    ASSERT_NO_FATAL_FAILURE(CertifyDocument(certification_document.file, "DocMDP", TransformPermissions::Value, 2));
+
+    HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> certification_signature;
+    ASSERT_EQ(Catalog_GetCertificationSignature(certification_document.catalog, certification_signature.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(DigitalSignature_GetCertificationLevel(certification_signature, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+}
+
 } // namespace digital_signature_objects
