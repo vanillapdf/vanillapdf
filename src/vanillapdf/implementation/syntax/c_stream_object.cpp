@@ -92,6 +92,20 @@ VANILLAPDF_API error_type CALLING_CONVENTION StreamObject_SetBody(StreamObjectHa
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
+VANILLAPDF_API error_type CALLING_CONVENTION StreamObject_SetBodyEncoded(StreamObjectHandle* handle, BufferHandle* value)
+{
+    StreamObject* obj = reinterpret_cast<StreamObject*>(handle);
+    Buffer* buffer = reinterpret_cast<Buffer*>(value);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(buffer);
+
+    try
+    {
+        obj->SetBodyEncoded(buffer);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION StreamObject_ToObject(StreamObjectHandle* handle, ObjectHandle** result) {
     return SafeObjectConvert<StreamObject, Object, StreamObjectHandle, ObjectHandle>(handle, result);
 }

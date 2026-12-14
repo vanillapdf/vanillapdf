@@ -154,6 +154,23 @@ Detailed coding style preferences for C++ code in this project. This file is con
   - `operator[]` → fast, no lock, returns `T&`
   - `GetValue()` → thread-safe, holds lock, returns `T` by value
 
+## Enums
+
+- Every enum starts with `Undefined = 0`, not only the `Type` enums of the type hierarchies. A member or a variable is initialized to `Undefined`, so a function that forgets to set the value fails loudly instead of silently passing with a valid looking default
+- A `switch` over the enum handles `Undefined` in its `default:` case, which throws
+  - Good:
+    ```cpp
+    enum class BodySource {
+        Undefined = 0,
+        File,
+        Encoded,
+        Decoded
+    };
+
+    mutable BodySource m_body_source = BodySource::Undefined;
+    ```
+  - Avoid: `enum class BodySource { File, Encoded, Decoded };` with `BodySource m_body_source = BodySource::Decoded;`
+
 ## Cross-Platform Compiler Behavior
 
 - Clang with `-Werror,-Wswitch` requires every enum value to be handled in `switch` statements (including `Undefined`); MSVC does not warn. Always add a `default:` case when switching on enums.
