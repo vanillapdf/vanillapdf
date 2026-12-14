@@ -49,7 +49,8 @@ extern "C"
     * and encrypted when the file is encrypted.
     * This function is useful when the library cannot decode or decrypt the stream data.
     *
-    * After \ref StreamObject_SetBodyEncoded, it returns the data that a write stores.
+    * For a body set with \ref StreamObject_SetBody or \ref StreamObject_SetBodyEncoded,
+    * it returns the data that a write stores.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION StreamObject_GetBodyRaw(StreamObjectHandle* handle, BufferHandle** result);
 
