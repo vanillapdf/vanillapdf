@@ -1022,20 +1022,9 @@ ObjectPtr File::GetIndirectObjectInternal(
                         used_entry->GetReference();
                     }
 
-                    // After all of the objects have been initialized, we need to rebuild xref map indexes.
-                    // The issue was observed when using unordered_set, that the object could not be found.
-                    // Chaning the object key is not a way to go, so we remove and reinsert all entries.
-
-                    // Store entries before removal
-                    auto entries = xref_table->Entries();
-
-                    // Remove all xref entries
-                    xref_table->Clear();
-
-                    // Reinsert all of them once again to rebuild the hash buckets
-                    for (auto& entry : entries) {
-                        xref_table->Add(entry);
-                    }
+                    // After all of the objects have been initialized, re-key the misnumbered entries.
+                    // A caller can iterate the sections at the same time, so do not clear them.
+                    xref_table->RebuildIndex();
                 }
 
                 // Find the item once again after the object reinitialization has finished
