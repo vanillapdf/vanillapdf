@@ -90,7 +90,8 @@ class JavaScriptAction; using JavaScriptActionPtr = Deferred<JavaScriptAction>;
 class LaunchAction; using LaunchActionPtr = Deferred<LaunchAction>;
 
 // Annotations
-class AnnotationBase; using AnnotationPtr = Deferred<AnnotationBase>;
+class AnnotationBase; using AnnotationPtr = Deferred<AnnotationBase>; using OutputAnnotationPtr = OutputPointer<AnnotationPtr>;
+class MarkupAnnotationBase; using MarkupAnnotationPtr = Deferred<MarkupAnnotationBase>;
 class LinkAnnotation; using LinkAnnotationPtr = Deferred<LinkAnnotation>;
 class TextAnnotation; using TextAnnotationPtr = Deferred<TextAnnotation>;
 class HighlightAnnotation; using HighlightAnnotationPtr = Deferred<HighlightAnnotation>;

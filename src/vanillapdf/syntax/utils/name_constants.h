@@ -294,6 +294,14 @@ extern const syntax::NameObject Matrix;
 extern const syntax::NameObject MK;
 extern const syntax::NameObject DR;
 
+// Markup annotation entries, see Table 170
+extern const syntax::NameObject IRT;
+extern const syntax::NameObject RT;
+
+// Text annotation entries, see Table 172
+extern const syntax::NameObject State;
+extern const syntax::NameObject StateModel;
+
 // Appearance characteristics dictionary entries, see Table 189
 extern const syntax::NameObject BC;
 extern const syntax::NameObject BG;

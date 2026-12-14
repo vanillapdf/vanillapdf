@@ -490,6 +490,207 @@ VANILLAPDF_API error_type CALLING_CONVENTION Annotation_GetBaseObject(Annotation
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
+// MarkupAnnotation
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_GetAuthor(MarkupAnnotationHandle* handle, StringObjectHandle** result)
+{
+    MarkupAnnotationBase* obj = reinterpret_cast<MarkupAnnotationBase*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        OutputStringObjectPtr author;
+        bool contains = obj->GetAuthor(author);
+        if (!contains) {
+            return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
+        }
+
+        auto ptr = author.AddRefGet();
+        *result = reinterpret_cast<StringObjectHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_SetAuthor(MarkupAnnotationHandle* handle, StringObjectHandle* value)
+{
+    MarkupAnnotationBase* obj = reinterpret_cast<MarkupAnnotationBase*>(handle);
+    StringObjectBase* author = reinterpret_cast<StringObjectBase*>(value);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(author);
+
+    try
+    {
+        obj->SetAuthor(author);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_GetModificationDate(MarkupAnnotationHandle* handle, DateHandle** result)
+{
+    MarkupAnnotationBase* obj = reinterpret_cast<MarkupAnnotationBase*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        OutputDatePtr date;
+        bool contains = obj->GetModificationDate(date);
+        if (!contains) {
+            return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
+        }
+
+        auto ptr = date.AddRefGet();
+        *result = reinterpret_cast<DateHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_SetModificationDate(MarkupAnnotationHandle* handle, DateHandle* value)
+{
+    MarkupAnnotationBase* obj = reinterpret_cast<MarkupAnnotationBase*>(handle);
+    Date* date = reinterpret_cast<Date*>(value);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(date);
+
+    try
+    {
+        obj->SetModificationDate(date);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_GetCreationDate(MarkupAnnotationHandle* handle, DateHandle** result)
+{
+    MarkupAnnotationBase* obj = reinterpret_cast<MarkupAnnotationBase*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        OutputDatePtr date;
+        bool contains = obj->GetCreationDate(date);
+        if (!contains) {
+            return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
+        }
+
+        auto ptr = date.AddRefGet();
+        *result = reinterpret_cast<DateHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_SetCreationDate(MarkupAnnotationHandle* handle, DateHandle* value)
+{
+    MarkupAnnotationBase* obj = reinterpret_cast<MarkupAnnotationBase*>(handle);
+    Date* date = reinterpret_cast<Date*>(value);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(date);
+
+    try
+    {
+        obj->SetCreationDate(date);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_GetInReplyTo(MarkupAnnotationHandle* handle, AnnotationHandle** result)
+{
+    MarkupAnnotationBase* obj = reinterpret_cast<MarkupAnnotationBase*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        OutputAnnotationPtr parent;
+        bool contains = obj->GetInReplyTo(parent);
+        if (!contains) {
+            return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
+        }
+
+        auto ptr = parent.AddRefGet();
+        *result = reinterpret_cast<AnnotationHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_SetInReplyTo(MarkupAnnotationHandle* handle, AnnotationHandle* value)
+{
+    MarkupAnnotationBase* obj = reinterpret_cast<MarkupAnnotationBase*>(handle);
+    AnnotationBase* parent = reinterpret_cast<AnnotationBase*>(value);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(parent);
+
+    try
+    {
+        obj->SetInReplyTo(parent);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_GetReplyType(MarkupAnnotationHandle* handle, ReplyType* result)
+{
+    MarkupAnnotationBase* obj = reinterpret_cast<MarkupAnnotationBase*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        MarkupAnnotationBase::ReplyType reply_type = MarkupAnnotationBase::ReplyType::Undefined;
+        bool contains = obj->GetReplyType(reply_type);
+        if (!contains) {
+            return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
+        }
+
+        switch (reply_type) {
+            case MarkupAnnotationBase::ReplyType::Reply:
+                *result = ReplyType_Reply; break;
+            case MarkupAnnotationBase::ReplyType::Group:
+                *result = ReplyType_Group; break;
+            case MarkupAnnotationBase::ReplyType::Undefined:
+            default:
+                return Errors::SetLastError(VANILLAPDF_ERROR_GENERAL, "Unknown annotation reply type");
+        }
+
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_SetReplyType(MarkupAnnotationHandle* handle, ReplyType value)
+{
+    MarkupAnnotationBase* obj = reinterpret_cast<MarkupAnnotationBase*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+
+    try
+    {
+        MarkupAnnotationBase::ReplyType reply_type = MarkupAnnotationBase::ReplyType::Undefined;
+        switch (value) {
+            case ReplyType_Reply:
+                reply_type = MarkupAnnotationBase::ReplyType::Reply; break;
+            case ReplyType_Group:
+                reply_type = MarkupAnnotationBase::ReplyType::Group; break;
+            case ReplyType_Undefined:
+            default:
+                return Errors::SetLastError(VANILLAPDF_ERROR_PARAMETER_VALUE, "Unknown annotation reply type");
+        }
+
+        obj->SetReplyType(reply_type);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_ToBaseAnnotation(MarkupAnnotationHandle* handle, AnnotationHandle** result) {
+    return SafeObjectConvert<MarkupAnnotationBase, AnnotationBase, MarkupAnnotationHandle, AnnotationHandle>(handle, result);
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_FromBaseAnnotation(AnnotationHandle* handle, MarkupAnnotationHandle** result) {
+    return SafeObjectConvert<AnnotationBase, MarkupAnnotationBase, AnnotationHandle, MarkupAnnotationHandle>(handle, result);
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_Release(MarkupAnnotationHandle* handle) {
+    return ObjectRelease<MarkupAnnotationBase, MarkupAnnotationHandle>(handle);
+}
+
 // TextAnnotation
 
 VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_CreateFromDocument(DocumentHandle* handle, TextAnnotationHandle** result)
@@ -654,6 +855,74 @@ VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_SetCreationDate(Text
     try
     {
         obj->SetCreationDate(date);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_GetState(TextAnnotationHandle* handle, StringObjectHandle** result)
+{
+    TextAnnotation* obj = reinterpret_cast<TextAnnotation*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        OutputStringObjectPtr state;
+        bool contains = obj->GetState(state);
+        if (!contains) {
+            return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
+        }
+
+        auto ptr = state.AddRefGet();
+        *result = reinterpret_cast<StringObjectHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_SetState(TextAnnotationHandle* handle, StringObjectHandle* value)
+{
+    TextAnnotation* obj = reinterpret_cast<TextAnnotation*>(handle);
+    StringObjectBase* state = reinterpret_cast<StringObjectBase*>(value);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(state);
+
+    try
+    {
+        obj->SetState(state);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_GetStateModel(TextAnnotationHandle* handle, StringObjectHandle** result)
+{
+    TextAnnotation* obj = reinterpret_cast<TextAnnotation*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        OutputStringObjectPtr state_model;
+        bool contains = obj->GetStateModel(state_model);
+        if (!contains) {
+            return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
+        }
+
+        auto ptr = state_model.AddRefGet();
+        *result = reinterpret_cast<StringObjectHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_SetStateModel(TextAnnotationHandle* handle, StringObjectHandle* value)
+{
+    TextAnnotation* obj = reinterpret_cast<TextAnnotation*>(handle);
+    StringObjectBase* state_model = reinterpret_cast<StringObjectBase*>(value);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(state_model);
+
+    try
+    {
+        obj->SetStateModel(state_model);
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS
 }

@@ -36,6 +36,26 @@ extern "C"
     */
 
     /**
+    * \class MarkupAnnotationHandle
+    * \extends AnnotationHandle
+    * \ingroup group_annotations
+    * \brief
+    * Markup annotations are the annotation types used primarily to mark up
+    * the content of a document: text, free text, line, square, circle, polygon,
+    * polyline, highlight, underline, squiggly, strikeout, rubber stamp, caret,
+    * ink, file attachment, sound and redaction annotations.
+    *
+    * They share the entries of Table 170: the author, the dates, and the
+    * relationship to another annotation, which makes them a reply or a group.
+    *
+    * Convert an \ref AnnotationHandle with \ref MarkupAnnotation_FromBaseAnnotation.
+    * The conversion fails with \ref VANILLAPDF_ERROR_PARAMETER_VALUE for the annotation
+    * types that are not markup annotations, such as links, popups and widgets.
+    *
+    * For more details please visit [section 12.5.6.2 - Markup Annotations](PDF32000_2008.pdf#G11.1999818).
+    */
+
+    /**
     * \class LinkAnnotationHandle
     * \extends AnnotationHandle
     * \ingroup group_annotations
@@ -48,7 +68,7 @@ extern "C"
 
     /**
     * \class TextAnnotationHandle
-    * \extends AnnotationHandle
+    * \extends MarkupAnnotationHandle
     * \ingroup group_annotations
     * \brief
     * A text annotation represents a "sticky note" attached to a point in the PDF document.
@@ -59,7 +79,7 @@ extern "C"
 
     /**
     * \class HighlightAnnotationHandle
-    * \extends AnnotationHandle
+    * \extends MarkupAnnotationHandle
     * \ingroup group_annotations
     * \brief
     * A highlight annotation appears as a highlight over a region of text in the document.
@@ -68,7 +88,7 @@ extern "C"
 
     /**
     * \class FreeTextAnnotationHandle
-    * \extends AnnotationHandle
+    * \extends MarkupAnnotationHandle
     * \ingroup group_annotations
     * \brief
     * A free text annotation (PDF 1.3) displays text directly on the page.
@@ -339,6 +359,31 @@ extern "C"
     } AnnotationFlags;
 
     /**
+    * \brief Relationship of a markup annotation to the annotation it refers to (RT entry)
+    * \ingroup group_annotations
+    *
+    * See \ref MarkupAnnotation_GetInReplyTo.
+    */
+    typedef enum {
+        /**
+        * \brief Undefined unitialized default value, triggers error when used
+        */
+        ReplyType_Undefined = 0,
+
+        /**
+        * \brief The annotation is a reply to the annotation it refers to (R)
+        */
+        ReplyType_Reply,
+
+        /**
+        * \brief
+        * The annotation is grouped with the annotation it refers to (Group).
+        * The group is shown and handled as a single unit.
+        */
+        ReplyType_Group
+    } ReplyType;
+
+    /**
     * \memberof AnnotationHandle
     * @{
     */
@@ -510,6 +555,121 @@ extern "C"
     /** @} */
 
     /**
+    * \memberof MarkupAnnotationHandle
+    * @{
+    */
+
+    /**
+    * \brief Get the annotation author (T entry)
+    * \param handle a handle to the markup annotation
+    * \param result a pointer to variable that will contain the author upon success
+    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the annotation has no author
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_GetAuthor(MarkupAnnotationHandle* handle, StringObjectHandle** result);
+
+    /**
+    * \brief Set the annotation author (T entry)
+    * \param handle a handle to the markup annotation
+    * \param value the author, a literal or a hexadecimal string
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_SetAuthor(MarkupAnnotationHandle* handle, StringObjectHandle* value);
+
+    /**
+    * \brief Get the date and time the annotation was last modified (M entry)
+    * \param handle a handle to the markup annotation
+    * \param result a pointer to variable that will contain the date upon success
+    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the annotation has no modification date
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_GetModificationDate(MarkupAnnotationHandle* handle, DateHandle** result);
+
+    /**
+    * \brief Set the date and time the annotation was last modified (M entry)
+    * \param handle a handle to the markup annotation
+    * \param value the modification date
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_SetModificationDate(MarkupAnnotationHandle* handle, DateHandle* value);
+
+    /**
+    * \brief Get the date and time the annotation was created (CreationDate entry)
+    * \param handle a handle to the markup annotation
+    * \param result a pointer to variable that will contain the date upon success
+    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the annotation has no creation date
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_GetCreationDate(MarkupAnnotationHandle* handle, DateHandle** result);
+
+    /**
+    * \brief Set the date and time the annotation was created (CreationDate entry)
+    * \param handle a handle to the markup annotation
+    * \param value the creation date
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_SetCreationDate(MarkupAnnotationHandle* handle, DateHandle* value);
+
+    /**
+    * \brief Get the annotation this annotation refers to (IRT entry)
+    *
+    * The annotation is a reply to the returned annotation, or is grouped
+    * with it; see \ref MarkupAnnotation_GetReplyType.
+    * \param handle a handle to the markup annotation
+    * \param result a pointer to variable that will contain the annotation upon success
+    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the annotation does not refer to another annotation
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_GetInReplyTo(MarkupAnnotationHandle* handle, AnnotationHandle** result);
+
+    /**
+    * \brief Set the annotation this annotation refers to (IRT entry)
+    *
+    * The entry stores an indirect reference, so \p value has to be registered
+    * within the document, for example with \ref TextAnnotation_CreateFromDocument.
+    * \param handle a handle to the markup annotation
+    * \param value the annotation to refer to
+    * \returns \ref VANILLAPDF_ERROR_PARAMETER_VALUE if \p value is not an indirect object of the document
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_SetInReplyTo(MarkupAnnotationHandle* handle, AnnotationHandle* value);
+
+    /**
+    * \brief Get the relationship to the annotation of the IRT entry (RT entry)
+    *
+    * When the entry is absent, the specification defines the relationship
+    * as \ref ReplyType_Reply. The entry is meaningful only together with the
+    * IRT entry, see \ref MarkupAnnotation_GetInReplyTo.
+    * \param handle a handle to the markup annotation
+    * \param result a pointer to variable that will contain the reply type upon success
+    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the entry is absent
+    * \returns \ref VANILLAPDF_ERROR_PARSE_EXCEPTION if the entry holds an unknown value
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_GetReplyType(MarkupAnnotationHandle* handle, ReplyType* result);
+
+    /**
+    * \brief Set the relationship to the annotation of the IRT entry (RT entry)
+    * \param handle a handle to the markup annotation
+    * \param value the reply type
+    * \returns \ref VANILLAPDF_ERROR_PARAMETER_VALUE if \p value is \ref ReplyType_Undefined or not a member of the enumeration
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_SetReplyType(MarkupAnnotationHandle* handle, ReplyType value);
+
+    /**
+    * \brief Reinterpret current object as \ref AnnotationHandle
+    * \trivial
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_ToBaseAnnotation(MarkupAnnotationHandle* handle, AnnotationHandle** result);
+
+    /**
+    * \brief Convert \ref AnnotationHandle to \ref MarkupAnnotationHandle
+    *
+    * Fails with \ref VANILLAPDF_ERROR_PARAMETER_VALUE when the annotation is not
+    * a markup annotation, the same as the other conversions.
+    * \trivial
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_FromBaseAnnotation(AnnotationHandle* handle, MarkupAnnotationHandle** result);
+
+    /**
+    * \copydoc Annotation_Release
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_Release(MarkupAnnotationHandle* handle);
+
+    /** @} */
+
+    /**
     * \memberof TextAnnotationHandle
     * @{
     */
@@ -583,6 +743,49 @@ extern "C"
     * \brief Set the annotation creation date (CreationDate entry, markup annotations)
     */
     VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_SetCreationDate(TextAnnotationHandle* handle, DateHandle* value);
+
+    /**
+    * \brief Get the state of the annotation (State entry)
+    *
+    * A text annotation that is a reply (see \ref MarkupAnnotation_GetInReplyTo)
+    * may carry a state of the annotation it refers to, set by one user. The
+    * state belongs to a state model (see \ref TextAnnotation_GetStateModel):
+    * \c Marked and \c Unmarked in the \c Marked model, \c Accepted, \c Rejected,
+    * \c Cancelled, \c Completed and \c None in the \c Review model.
+    *
+    * For more details please visit [section 12.5.6.3 - Annotation States](PDF32000_2008.pdf#G11.2015538).
+    * \param handle a handle to the text annotation
+    * \param result a pointer to variable that will contain the state upon success
+    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the annotation has no state
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_GetState(TextAnnotationHandle* handle, StringObjectHandle** result);
+
+    /**
+    * \brief Set the state of the annotation (State entry)
+    *
+    * Set the state model as well, see \ref TextAnnotation_SetStateModel.
+    * \param handle a handle to the text annotation
+    * \param value the state, a literal or a hexadecimal string
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_SetState(TextAnnotationHandle* handle, StringObjectHandle* value);
+
+    /**
+    * \brief Get the state model of the annotation state (StateModel entry)
+    *
+    * The models defined by the specification are \c Marked and \c Review,
+    * see \ref TextAnnotation_GetState.
+    * \param handle a handle to the text annotation
+    * \param result a pointer to variable that will contain the state model upon success
+    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the annotation has no state model
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_GetStateModel(TextAnnotationHandle* handle, StringObjectHandle** result);
+
+    /**
+    * \brief Set the state model of the annotation state (StateModel entry)
+    * \param handle a handle to the text annotation
+    * \param value the state model, a literal or a hexadecimal string
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION TextAnnotation_SetStateModel(TextAnnotationHandle* handle, StringObjectHandle* value);
 
     /**
     * \brief Reinterpret current object as \ref AnnotationHandle
@@ -825,7 +1028,7 @@ extern "C"
 
     /**
     * \class UnderlineAnnotationHandle
-    * \extends AnnotationHandle
+    * \extends MarkupAnnotationHandle
     * \ingroup group_annotations
     * \brief
     * An underline annotation appears as an underline beneath text in the document.
@@ -930,7 +1133,7 @@ extern "C"
 
     /**
     * \class StrikeOutAnnotationHandle
-    * \extends AnnotationHandle
+    * \extends MarkupAnnotationHandle
     * \ingroup group_annotations
     * \brief
     * A strikeout annotation appears as a strikethrough line across text in the document.
@@ -1035,7 +1238,7 @@ extern "C"
 
     /**
     * \class SquigglyAnnotationHandle
-    * \extends AnnotationHandle
+    * \extends MarkupAnnotationHandle
     * \ingroup group_annotations
     * \brief
     * A squiggly annotation appears as a jagged underline beneath text in the document.
@@ -1140,7 +1343,7 @@ extern "C"
 
     /**
     * \class InkAnnotationHandle
-    * \extends AnnotationHandle
+    * \extends MarkupAnnotationHandle
     * \ingroup group_annotations
     * \brief
     * An ink annotation (PDF 1.3) represents a freehand "scribble" composed of

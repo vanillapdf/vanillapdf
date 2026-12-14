@@ -191,6 +191,7 @@ extern "C"
 
     DECLARE_OBJECT_HANDLE(PageAnnotations);
     DECLARE_OBJECT_HANDLE(Annotation);
+    DECLARE_OBJECT_HANDLE(MarkupAnnotation);
     DECLARE_OBJECT_HANDLE(LinkAnnotation);
     DECLARE_OBJECT_HANDLE(TextAnnotation);
     DECLARE_OBJECT_HANDLE(HighlightAnnotation);
