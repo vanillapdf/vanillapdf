@@ -37,6 +37,7 @@ StreamObject::StreamObject(DictionaryObjectPtr header, types::stream_offset offs
 
     // The stored bytes are encoded with the filters the header has now.
     // Keep a copy, because the caller can change the header later, also in place.
+    // An indirect entry cannot be resolved during the parse, so the copy holds the reference.
     OutputContainableObjectPtr filter_found;
     if (_header->TryFind(constant::Name::Filter, filter_found)) {
         ContainableObjectPtr filter = *filter_found;
@@ -63,6 +64,9 @@ bool StreamObject::IsDirty() const {
 }
 
 DictionaryObjectPtr StreamObject::GetHeader() const {
+    ACCESS_LOCK_GUARD(_access_lock);
+
+    // SetHeader can replace the header from another thread
     return _header;
 }
 
@@ -83,7 +87,11 @@ StreamObject::BodySource StreamObject::GetBodySource() const {
 void StreamObject::SetBody(BufferPtr value) {
     ACCESS_LOCK_GUARD(_access_lock);
 
-    // Assign into the existing buffer, so a buffer from an earlier GetBody shows the new body
+    // TODO: a buffer from an earlier GetBody is this buffer. Passing it back copies it into itself,
+    // which is undefined behavior. Decide with the read-only buffers whether SetBody keeps assign
+    // or replaces the buffer, as SetBodyEncoded does.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/751
     _body_decoded->assign(value.begin(), value.end());
     _body_decoded->SetInitialized();
 
@@ -139,8 +147,10 @@ void StreamObject::PromoteChangedBody() const {
 }
 
 ObjectPtr StreamObject::GetHeaderFilter() const {
+    auto header = GetHeader();
+
     OutputContainableObjectPtr filter_found;
-    if (_header->TryFind(constant::Name::Filter, filter_found)) {
+    if (header->TryFind(constant::Name::Filter, filter_found)) {
         ContainableObjectPtr filter = *filter_found;
         return filter;
     }
@@ -149,8 +159,10 @@ ObjectPtr StreamObject::GetHeaderFilter() const {
 }
 
 ObjectPtr StreamObject::GetHeaderDecodeParameters() const {
+    auto header = GetHeader();
+
     OutputContainableObjectPtr decode_parameters_found;
-    if (_header->TryFind(constant::Name::DecodeParms, decode_parameters_found)) {
+    if (header->TryFind(constant::Name::DecodeParms, decode_parameters_found)) {
         ContainableObjectPtr decode_parameters = *decode_parameters_found;
         return decode_parameters;
     }
@@ -159,11 +171,25 @@ ObjectPtr StreamObject::GetHeaderDecodeParameters() const {
 }
 
 bool StreamObject::IsFilterChanged() const {
-    auto header_filter = GetHeaderFilter();
-    auto header_decode_parameters = GetHeaderDecodeParameters();
+    ObjectPtr header_filter;
+    ObjectPtr header_decode_parameters;
+    ObjectPtr source_filter;
+    ObjectPtr source_decode_parameters;
 
-    bool is_filter_equal = m_source_filter->Equals(header_filter);
-    bool is_decode_parameters_equal = m_source_decode_parameters->Equals(header_decode_parameters);
+    {
+        // Only the copies are taken under the lock
+        ACCESS_LOCK_GUARD(_access_lock);
+
+        header_filter = GetHeaderFilter();
+        header_decode_parameters = GetHeaderDecodeParameters();
+        source_filter = m_source_filter;
+        source_decode_parameters = m_source_decode_parameters;
+    }
+
+    // Compare without _access_lock: Equals can resolve an indirect reference,
+    // which may trigger file I/O. See GetBodyRaw() for the lock-ordering rationale.
+    bool is_filter_equal = source_filter->Equals(header_filter);
+    bool is_decode_parameters_equal = source_decode_parameters->Equals(header_decode_parameters);
 
     return !is_filter_equal || !is_decode_parameters_equal;
 }
@@ -171,24 +197,34 @@ bool StreamObject::IsFilterChanged() const {
 StreamObject* StreamObject::Clone(void) const {
     std::unique_ptr<StreamObject> result(pdf_new StreamObject());
 
-    // The clone is usually attached to a different file and cannot load the body
-    // from this offset later, so load it now. Do it before taking the
-    // recursive _access_lock: otherwise the unlock in GetBodyRaw() would not
-    // release it around the file I/O, and the I/O could deadlock with parsing.
+    // The stored bytes belong to this file. They are encrypted with its key and the object number
+    // of this stream, and an indirect /Filter or /DecodeParms of the parse-time copy refers to its objects.
+    // The clone is usually attached to a different file, so it gets the body in a form without them:
+    //   filters not changed -> the stored bytes decrypted with the key of this file, as the encoded body
+    //   filters changed     -> the decoded body
+    // The writer encrypts the body for the file and the object number of the clone.
+    //
+    // Load the body before taking the recursive _access_lock: otherwise the unlock in GetBodyRaw()
+    // would not release it around the file I/O, and the I/O could deadlock with parsing.
+    //
     // See also: https://github.com/vanillapdf/vanillapdf/issues/662
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/714
+    BodySource file_body_source = BodySource::Undefined;
+    BufferPtr file_body;
+
     if (GetBodySource() == BodySource::File) {
-        GetBodyRaw();
+        bool is_filter_changed = IsFilterChanged();
 
-        // An encrypted body can be decrypted only with the key of the object number
-        // it was written with, and the clone may get a different object number.
-        // Decrypt it now; the writer encrypts it again for the object number of the clone.
-        //
-        // See also: https://github.com/vanillapdf/vanillapdf/issues/714
-        auto locked_file = m_file.GetReference();
-        bool is_file_encrypted = locked_file->IsInitialized() && locked_file->IsEncrypted();
+        if (is_filter_changed) {
+            file_body_source = BodySource::Decoded;
+            file_body = GetBody();
+        } else {
+            auto locked_file = m_file.GetReference();
+            bool is_file_encrypted = locked_file->IsInitialized() && locked_file->IsEncrypted();
 
-        if (is_file_encrypted) {
-            GetBodyEncoded();
+            // Without encryption the stored bytes are the encoded body, do not cache a second copy
+            file_body_source = BodySource::Encoded;
+            file_body = is_file_encrypted ? GetBodyEncoded() : GetBodyRaw();
         }
     }
 
@@ -202,29 +238,53 @@ StreamObject* StreamObject::Clone(void) const {
 
     result->_raw_data_offset = _raw_data_offset;
 
-    result->m_body_source = m_body_source;
-    result->m_source_filter = m_source_filter->Clone();
-    result->m_source_decode_parameters = m_source_decode_parameters->Clone();
-
-    // The new stream starts with an empty decoded body.
-    // A form that this stream did not load yet is not loaded in the clone either.
+    // The clone never holds the stored bytes, so it does not copy the parse-time filters.
+    // It starts with empty forms, and gets the body below.
     result->_body_raw = make_deferred_container<Buffer>();
     result->_body_encoded = make_deferred_container<Buffer>();
     result->_body_decoded = make_deferred_container<Buffer>();
 
-    if (_body_raw->IsInitialized()) {
-        result->_body_raw = _body_raw->Clone();
-        result->_body_raw->SetInitialized();
-    }
+    switch (m_body_source) {
 
-    if (_body_encoded->IsInitialized()) {
-        result->_body_encoded = _body_encoded->Clone();
-        result->_body_encoded->SetInitialized();
-    }
+        // The body loaded above. The source never changes back to File, so it was loaded.
+        case BodySource::File:
+            result->m_body_source = file_body_source;
 
-    if (_body_decoded->IsInitialized()) {
-        result->_body_decoded = _body_decoded->Clone();
-        result->_body_decoded->SetInitialized();
+            if (file_body_source == BodySource::Encoded) {
+                result->_body_encoded = file_body->Clone();
+                result->_body_encoded->SetInitialized();
+            }
+
+            if (file_body_source == BodySource::Decoded) {
+                result->_body_decoded = file_body->Clone();
+                result->_body_decoded->SetInitialized();
+            }
+
+            break;
+
+        // The encoded body, and the decoded body when it was already decoded
+        case BodySource::Encoded:
+            result->m_body_source = BodySource::Encoded;
+
+            result->_body_encoded = _body_encoded->Clone();
+            result->_body_encoded->SetInitialized();
+
+            if (_body_decoded->IsInitialized()) {
+                result->_body_decoded = _body_decoded->Clone();
+                result->_body_decoded->SetInitialized();
+            }
+
+            break;
+
+        case BodySource::Decoded:
+            result->m_body_source = BodySource::Decoded;
+
+            result->_body_decoded = _body_decoded->Clone();
+            result->_body_decoded->SetInitialized();
+            break;
+
+        default:
+            LOG_ERROR_AND_THROW(GeneralException, "Stream body source is not set: {}", static_cast<int>(m_body_source));
     }
 
     result->SetInitialized();
@@ -285,7 +345,8 @@ BufferPtr StreamObject::LoadBody(types::stream_offset offset) const {
 
     input->SetInputPosition(offset);
 
-    auto size = _header->FindAs<IntegerObjectPtr>(constant::Name::Length);
+    auto header = GetHeader();
+    auto size = header->FindAs<IntegerObjectPtr>(constant::Name::Length);
     auto size_converted = size->SafeConvert<types::size_type>();
     auto body = input->Read(size_converted);
 
@@ -442,7 +503,6 @@ BufferPtr StreamObject::GetBodySerialized() const {
     PromoteChangedBody();
 
     auto body_source = m_body_source;
-    bool is_filter_changed = (body_source == BodySource::File) && IsFilterChanged();
 
     lock.unlock();
 
@@ -470,6 +530,7 @@ BufferPtr StreamObject::GetBodySerialized() const {
 
     // The stored bytes, whose filters were changed in the header, are decoded
     // with the filters they were stored with, and encoded with the new filters.
+    bool is_filter_changed = IsFilterChanged();
     if (is_filter_changed) {
         auto body_decoded = GetBody();
         auto body_encoded = EncodeBody(body_decoded);
@@ -655,7 +716,8 @@ BufferPtr StreamObject::EncryptBody(BufferPtr data) const {
     if (is_filter_name) {
         auto filter_name = ObjectUtils::ConvertTo<NameObjectPtr>(filter_obj);
         if (filter_name == constant::Name::Crypt) {
-            auto params = _header->FindAs<DictionaryObjectPtr>(constant::Name::DecodeParms);
+            auto decode_parameters_obj = GetHeaderDecodeParameters();
+            auto params = ObjectUtils::ConvertTo<DictionaryObjectPtr>(decode_parameters_obj);
             auto handler_name = params->FindAs<NameObjectPtr>(constant::Name::Name);
             return EncryptData(data, GetRootObjectNumber(), GetRootGenerationNumber(), handler_name);
         }
@@ -797,13 +859,13 @@ bool StreamObject::Equals(ObjectPtr other) const {
 
     auto other_obj = ObjectUtils::ConvertTo<StreamObjectPtr>(other);
 
-    // Call GetBodySerialized() before taking _access_lock, because it may trigger file I/O.
+    // GetBodySerialized() may trigger file I/O, call it without _access_lock.
     // See GetBodyRaw() for the lock-ordering rationale (avoids M_stream -> M0 inversion).
     auto first_body = GetBodySerialized();
     auto second_body = other_obj->GetBodySerialized();
 
-    ACCESS_LOCK_GUARD(_access_lock);
-
+    // GetHeader takes the lock. The comparison of the headers can resolve
+    // indirect references, so it runs without _access_lock as well.
     auto first_header = GetHeader();
     auto second_header = other_obj->GetHeader();
     if (!first_header->Equals(second_header)) {

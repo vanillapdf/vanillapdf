@@ -87,6 +87,7 @@ private:
     // The /Filter and /DecodeParms of the header when the stream was parsed.
     // The stored bytes are encoded with them, even after the caller changed the header.
     // A null object, when the header has no such entry.
+    // An indirect entry is copied as the reference: a later change of the referenced object is not seen.
     ObjectPtr m_source_filter;
     ObjectPtr m_source_decode_parameters;
 
@@ -99,10 +100,13 @@ private:
 
     BufferPtr LoadBody(types::stream_offset offset) const;
 
-    // Call with _access_lock held.
-    // IsFilterChanged: the /Filter or /DecodeParms of the header differs from the copy taken when the stream was parsed.
+    // Call with _access_lock held
     void PromoteChangedBody() const;
+
+    // Call without _access_lock held, the comparison can resolve indirect references.
+    // The /Filter or /DecodeParms of the header differs from the copy taken when the stream was parsed.
     bool IsFilterChanged() const;
+
     ObjectPtr GetHeaderFilter() const;
     ObjectPtr GetHeaderDecodeParameters() const;
 

@@ -343,13 +343,17 @@ static std::string EncodeHexLowercase(const std::string& data) {
 
 // Creates a document with a stream that holds the encoded body, saves it, and opens the saved document.
 // The stream of the opened document is loaded from the file and was not changed.
+// With an encryption algorithm other than EncryptionAlgorithmType_None,
+// the document is encrypted with USER_PASSWORD.
 static void OpenSavedDocumentWithStream(
     const char* filter_name,
     const std::string& encoded_contents,
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& saved_io_stream,
     HandleGuard<FileHandle, File_Release>& saved_file,
     HandleGuard<DocumentHandle, Document_Release>& saved_document,
-    HandleGuard<StreamObjectHandle, StreamObject_Release>& saved_stream
+    HandleGuard<StreamObjectHandle, StreamObject_Release>& saved_stream,
+    EncryptionAlgorithmType encryption_algorithm,
+    integer_type encryption_key_length
 ) {
     HandleGuard<BufferHandle, Buffer_Release> encoded_body;
     CreateBuffer(encoded_contents, encoded_body);
@@ -359,6 +363,10 @@ static void OpenSavedDocumentWithStream(
     HandleGuard<DocumentHandle, Document_Release> document;
     HandleGuard<StreamObjectHandle, StreamObject_Release> stream;
     CreateDocumentWithStream(filter_name, encoded_body, io_stream, file, document, stream);
+
+    if (encryption_algorithm != EncryptionAlgorithmType_None) {
+        AddEncryption(document, encryption_algorithm, encryption_key_length);
+    }
 
     SaveDocument(document, saved_io_stream);
 
@@ -373,7 +381,7 @@ TEST(StreamBody, FileStreamWithReplacedFilterIsEncodedAgain) {
     HandleGuard<FileHandle, File_Release> saved_file;
     HandleGuard<DocumentHandle, Document_Release> saved_document;
     HandleGuard<StreamObjectHandle, StreamObject_Release> saved_stream;
-    OpenSavedDocumentWithStream("ASCIIHexDecode", EncodeHexLowercase(FIRST_CONTENTS), saved_io_stream, saved_file, saved_document, saved_stream);
+    OpenSavedDocumentWithStream("ASCIIHexDecode", EncodeHexLowercase(FIRST_CONTENTS), saved_io_stream, saved_file, saved_document, saved_stream, EncryptionAlgorithmType_None, 0);
 
     SetFilter(saved_stream, "FlateDecode");
 
@@ -389,7 +397,7 @@ TEST(StreamBody, FileStreamWithFilterChangedInPlaceIsEncodedAgain) {
     HandleGuard<FileHandle, File_Release> saved_file;
     HandleGuard<DocumentHandle, Document_Release> saved_document;
     HandleGuard<StreamObjectHandle, StreamObject_Release> saved_stream;
-    OpenSavedDocumentWithStream("ASCIIHexDecode", EncodeHexLowercase(FIRST_CONTENTS), saved_io_stream, saved_file, saved_document, saved_stream);
+    OpenSavedDocumentWithStream("ASCIIHexDecode", EncodeHexLowercase(FIRST_CONTENTS), saved_io_stream, saved_file, saved_document, saved_stream, EncryptionAlgorithmType_None, 0);
 
     HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> stream_header;
     HandleGuard<NameObjectHandle, NameObject_Release> filter_key;
@@ -416,7 +424,7 @@ TEST(StreamBody, FileStreamWithRemovedFilterIsWrittenDecoded) {
     HandleGuard<FileHandle, File_Release> saved_file;
     HandleGuard<DocumentHandle, Document_Release> saved_document;
     HandleGuard<StreamObjectHandle, StreamObject_Release> saved_stream;
-    OpenSavedDocumentWithStream("ASCIIHexDecode", EncodeHexLowercase(FIRST_CONTENTS), saved_io_stream, saved_file, saved_document, saved_stream);
+    OpenSavedDocumentWithStream("ASCIIHexDecode", EncodeHexLowercase(FIRST_CONTENTS), saved_io_stream, saved_file, saved_document, saved_stream, EncryptionAlgorithmType_None, 0);
 
     HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> stream_header;
     HandleGuard<NameObjectHandle, NameObject_Release> filter_key;
@@ -442,7 +450,7 @@ TEST(StreamBody, FileStreamWithOtherHeaderChangeKeepsStoredBytes) {
     HandleGuard<FileHandle, File_Release> saved_file;
     HandleGuard<DocumentHandle, Document_Release> saved_document;
     HandleGuard<StreamObjectHandle, StreamObject_Release> saved_stream;
-    OpenSavedDocumentWithStream("ASCIIHexDecode", encoded_contents, saved_io_stream, saved_file, saved_document, saved_stream);
+    OpenSavedDocumentWithStream("ASCIIHexDecode", encoded_contents, saved_io_stream, saved_file, saved_document, saved_stream, EncryptionAlgorithmType_None, 0);
 
     HandleGuard<BufferHandle, Buffer_Release> decoded_body;
     ASSERT_EQ(StreamObject_GetBody(saved_stream, decoded_body.out()), VANILLAPDF_ERROR_SUCCESS);
@@ -483,6 +491,111 @@ TEST(StreamBody, SetBodyEncodedWithChangedFilterIsWrittenAsGiven) {
     SaveDocument(document, saved_io_stream);
 
     ExpectStoredBody(saved_io_stream, FIRST_DCT_DATA);
+}
+
+// Appends a document with an untouched stream to a document with a different encryption,
+// and saves the target document. The stored bytes of the appended stream are encrypted
+// with the key of its own file. The copy decrypts them with that key,
+// and the write encrypts them with the key of the target file, or not at all.
+static void ExpectAppendedStream(EncryptionAlgorithmType target_encryption_algorithm, EncryptionAlgorithmType appended_encryption_algorithm) {
+    const std::string encoded_contents = EncodeHexLowercase(FIRST_CONTENTS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> target_io_stream;
+    HandleGuard<FileHandle, File_Release> target_file;
+    HandleGuard<DocumentHandle, Document_Release> target_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> target_stream;
+    OpenSavedDocumentWithStream("ASCIIHexDecode", EncodeHexLowercase(SECOND_CONTENTS), target_io_stream, target_file, target_document, target_stream, target_encryption_algorithm, 128);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> appended_io_stream;
+    HandleGuard<FileHandle, File_Release> appended_file;
+    HandleGuard<DocumentHandle, Document_Release> appended_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> appended_stream;
+    OpenSavedDocumentWithStream("ASCIIHexDecode", encoded_contents, appended_io_stream, appended_file, appended_document, appended_stream, appended_encryption_algorithm, 128);
+
+    ASSERT_EQ(Document_AppendDocument(target_document, appended_document), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_io_stream;
+    SaveDocument(target_document, destination_io_stream);
+
+    ExpectLastPageStream(destination_io_stream, FIRST_CONTENTS);
+
+    // Without encryption the stored bytes are written as they are, not encoded again
+    if (target_encryption_algorithm == EncryptionAlgorithmType_None) {
+        ExpectStoredBody(destination_io_stream, encoded_contents);
+    }
+}
+
+TEST(StreamBody, AppendedEncryptedStreamIsDecrypted_RC4) {
+    ExpectAppendedStream(EncryptionAlgorithmType_None, EncryptionAlgorithmType_RC4);
+}
+
+TEST(StreamBody, AppendedEncryptedStreamIsDecrypted_AES) {
+    ExpectAppendedStream(EncryptionAlgorithmType_None, EncryptionAlgorithmType_AES);
+}
+
+TEST(StreamBody, AppendedPlainStreamIsEncrypted_RC4) {
+    ExpectAppendedStream(EncryptionAlgorithmType_RC4, EncryptionAlgorithmType_None);
+}
+
+TEST(StreamBody, AppendedPlainStreamIsEncrypted_AES) {
+    ExpectAppendedStream(EncryptionAlgorithmType_AES, EncryptionAlgorithmType_None);
+}
+
+// The /DecodeParms of an untouched stream is an indirect reference. The appended document
+// gets new object numbers in the target document, also for the referenced dictionary.
+// The renumbered reference is not a change of the filters, and the stored bytes are kept.
+TEST(StreamBody, AppendedStreamWithIndirectDecodeParametersKeepsStoredBytes) {
+    const std::string encoded_contents = EncodeHexLowercase(FIRST_CONTENTS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> target_io_stream;
+    HandleGuard<FileHandle, File_Release> target_file;
+    HandleGuard<DocumentHandle, Document_Release> target_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> target_stream;
+    OpenSavedDocumentWithStream("ASCIIHexDecode", EncodeHexLowercase(SECOND_CONTENTS), target_io_stream, target_file, target_document, target_stream, EncryptionAlgorithmType_None, 0);
+
+    // The appended document references an empty dictionary from the /DecodeParms of its stream
+    HandleGuard<BufferHandle, Buffer_Release> encoded_body;
+    CreateBuffer(encoded_contents, encoded_body);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> stream;
+    CreateDocumentWithStream("ASCIIHexDecode", encoded_body, io_stream, file, document, stream);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> decode_parameters;
+    HandleGuard<ObjectHandle, Object_Release> decode_parameters_object;
+    HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release> decode_parameters_entry;
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> decode_parameters_reference;
+    HandleGuard<ObjectHandle, Object_Release> decode_parameters_reference_object;
+    HandleGuard<NameObjectHandle, NameObject_Release> decode_parameters_key;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> stream_header;
+
+    ASSERT_EQ(DictionaryObject_Create(decode_parameters.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_ToObject(decode_parameters, decode_parameters_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_AllocateNewEntry(file, decode_parameters_entry.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefUsedEntry_SetReference(decode_parameters_entry, decode_parameters_object), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(IndirectReferenceObject_Create(decode_parameters_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(decode_parameters_reference, decode_parameters_object), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_ToObject(decode_parameters_reference, decode_parameters_reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_CreateFromEncodedString("DecodeParms", decode_parameters_key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StreamObject_GetHeader(stream, stream_header.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(stream_header, decode_parameters_key, decode_parameters_reference_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> appended_io_stream;
+    SaveDocument(document, appended_io_stream);
+
+    HandleGuard<FileHandle, File_Release> appended_file;
+    HandleGuard<DocumentHandle, Document_Release> appended_document;
+    OpenDocument(appended_io_stream, "appended", appended_file, appended_document);
+
+    ASSERT_EQ(Document_AppendDocument(target_document, appended_document), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_io_stream;
+    SaveDocument(target_document, destination_io_stream);
+
+    ExpectStoredBody(destination_io_stream, encoded_contents);
 }
 
 } // stream_body
