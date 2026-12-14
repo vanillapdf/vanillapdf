@@ -82,7 +82,8 @@ extern "C"
     * The Filter and DecodeParms entries of the header must describe the data.
     * The library does not check them. A later change of these entries
     * does not change the data, keep them in sync with the data.
-    * The library sets the Length entry on write.
+    * The library sets the Length entry on write, unless the file writer
+    * is set not to recalculate the stream length.
     *
     * When the file is encrypted, the data is encrypted when the file is written.
     * Do not encrypt the data before this call.
