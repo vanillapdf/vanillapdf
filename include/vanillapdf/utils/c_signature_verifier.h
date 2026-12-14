@@ -46,7 +46,8 @@ extern "C"
         SignatureStatus_WeakAlgorithm,          /**< Weak digest algorithm (MD5, SHA1) */
         SignatureStatus_MissingCertificate,     /**< Signature missing certificate */
         SignatureStatus_Unknown,                /**< Unable to determine status */
-        SignatureStatus_MalformedSignature      /**< Signature value or byte range cannot be read, so tampering is neither proven nor excluded */
+        SignatureStatus_MalformedSignature,     /**< Signature value or byte range cannot be read, so tampering is neither proven nor excluded */
+        SignatureStatus_UnsupportedSignatureFormat /**< Signature encoding (/SubFilter) is not supported */
     } SignatureVerificationStatusType;
 
     /**
@@ -175,6 +176,11 @@ extern "C"
     * - \ref SignatureStatus_MalformedSignature: the /Contents is not a CMS
     *   SignedData with at least one signer, a signature dictionary has no
     *   /ByteRange or /Contents, or a /ByteRange lies outside of the file.
+    * - \ref SignatureStatus_UnsupportedSignatureFormat: the /SubFilter is not
+    *   `adbe.pkcs7.detached` or `ETSI.CAdES.detached`, or the CMS
+    *   encapsulates its content instead of signing the document bytes detached.
+    *   Examples are `adbe.pkcs7.sha1`, `adbe.x509.rsa_sha1` and the
+    *   `ETSI.RFC3161` document timestamps.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationResult_GetStatus(
         SignatureVerificationResultHandle* handle,

@@ -79,6 +79,8 @@ The verification result includes a status code indicating the outcome:
      - Document modified after signing
    * - :cpp:enumerator:`SignatureStatus_MalformedSignature <SignatureVerificationStatusType::SignatureStatus_MalformedSignature>`
      - The signature cannot be read: /Contents is not a CMS SignedData, /ByteRange or /Contents is missing, or /ByteRange lies outside of the file. Tampering is neither proven nor excluded
+   * - :cpp:enumerator:`SignatureStatus_UnsupportedSignatureFormat <SignatureVerificationStatusType::SignatureStatus_UnsupportedSignatureFormat>`
+     - The signature encoding is not supported: a /SubFilter other than ``adbe.pkcs7.detached`` or ``ETSI.CAdES.detached`` (for example ``adbe.pkcs7.sha1``, ``adbe.x509.rsa_sha1`` or an ``ETSI.RFC3161`` document timestamp), or a CMS that encapsulates its content
 
 Only ``SignatureStatus_Invalid`` proves that the signed bytes do not match the signature.
 

@@ -481,6 +481,17 @@ SignatureVerificationResultPtr SignatureVerifier::Verify(
         return result;
     }
 
+    // A detached signature has no encapsulated content. The encapsulated forms
+    // (adbe.pkcs7.sha1 signs a digest, ETSI.RFC3161 a TSTInfo) are not supported.
+    ASN1_OCTET_STRING** encapsulated_content = CMS_get0_content(cms);
+    if (encapsulated_content != nullptr && *encapsulated_content != nullptr) {
+        spdlog::error("CMS signature encapsulates its content, only detached signatures are supported");
+
+        result->SetStatus(SignatureVerificationStatus::UnsupportedSignatureFormat);
+        result->SetMessage("CMS signature encapsulates its content, only detached signatures are supported");
+        return result;
+    }
+
     // Create BIO from signed data
     BIO* data_bio = BIO_new_mem_buf(signed_data.data(), static_cast<int>(signed_data.size()));
     if (!data_bio) {

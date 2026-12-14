@@ -199,6 +199,9 @@ int process_verify(const VerifyOptions& options) {
             case SignatureStatus_MalformedSignature:
                 printf("MALFORMED SIGNATURE\n");
                 break;
+            case SignatureStatus_UnsupportedSignatureFormat:
+                printf("UNSUPPORTED SIGNATURE FORMAT\n");
+                break;
             default:
                 printf("UNKNOWN (%d)\n", status);
                 break;
