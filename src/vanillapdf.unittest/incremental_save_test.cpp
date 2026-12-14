@@ -801,6 +801,55 @@ TEST(IncrementalSave, ChangedStreamKeepsIndirectFilterArrayEntries) {
     ExpectChangedStreamIsReadBack(INDIRECT_STREAM_FILTER_ARRAY_PDF, INDIRECT_STREAM_FILTER_ARRAY_PDF_SIZE, "indirect-stream-filter-array.pdf");
 }
 
+// Only the header of the stream changes, and its body is never read before
+// the save. The update carries the new header and keeps the body.
+TEST(IncrementalSave, ChangedHeaderOfUnreadStreamKeepsBody) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> fixture_stream;
+    CreateFileFromFixture(INDIRECT_STREAM_FILTER_PDF, INDIRECT_STREAM_FILTER_PDF_SIZE, fixture_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(fixture_stream, "indirect-stream-filter.pdf", file, document);
+
+    HandleGuard<StreamObjectHandle, StreamObject_Release> stream_object;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> stream_header;
+    GetStreamObject(file, 3, stream_object);
+    ASSERT_EQ(StreamObject_GetHeader(stream_object, stream_header.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer;
+    HandleGuard<ObjectHandle, Object_Release> integer_object;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("VanillaMarker", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_CreateFromIntegerValue(42, integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_ToObject(integer, integer_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(stream_header, key, integer_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened);
+
+    std::string reopened_body;
+    GetStreamBody(reopened_file, 3, reopened_body);
+    EXPECT_EQ(reopened_body, "q Q");
+
+    // The update carries the changed header, not only the original object
+    HandleGuard<StreamObjectHandle, StreamObject_Release> reopened_stream_object;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> reopened_stream_header;
+    HandleGuard<ObjectHandle, Object_Release> marker;
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> marker_integer;
+    GetStreamObject(reopened_file, 3, reopened_stream_object);
+    ASSERT_EQ(StreamObject_GetHeader(reopened_stream_object, reopened_stream_header.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Find(reopened_stream_header, key, marker.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_FromObject(marker, marker_integer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    bigint_type marker_value = 0;
+    ASSERT_EQ(IntegerObject_GetIntegerValue(marker_integer, &marker_value), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(marker_value, 42);
+}
+
 // Saves a new one page document encrypted with the given user password
 static void CreateEncryptedDocument(
     const std::string& user_password,
