@@ -32,8 +32,11 @@ extern "C"
     * 4. Calls SignatureVerifier_Verify with the extracted data
     * 5. Returns comprehensive verification result
     *
-    * \note The signature must contain valid ByteRange and Contents entries.
-    *       The document must be the same document from which the signature was obtained.
+    * A signature without /ByteRange or /Contents, or with a /ByteRange that lies
+    * outside of the file, returns \ref SignatureStatus_MalformedSignature with
+    * \ref VANILLAPDF_ERROR_SUCCESS, so the caller can tell it from tampering.
+    *
+    * \note The document must be the same document from which the signature was obtained.
     *       If settings is NULL, default settings are used (all flags disabled).
     *
     * \see SignatureVerifier_Verify for low-level signature verification

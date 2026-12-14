@@ -451,12 +451,35 @@ SignatureVerificationResultPtr SignatureVerifier::Verify(
         std::string error = CryptoUtils::GetLastOpensslError();
         spdlog::error("Failed to parse CMS signature: {}", error);
 
-        result->SetStatus(SignatureVerificationStatus::Invalid);
+        // A value that cannot be read proves nothing about the signed bytes
+        result->SetStatus(SignatureVerificationStatus::MalformedSignature);
         result->SetMessage(fmt::format("Failed to parse CMS signature: {}", error));
         return result;
     }
 
     SCOPE_GUARD([cms]() { CMS_ContentInfo_free(cms); });
+
+    // Check the structure before the cryptographic verification, so that
+    // only a real mismatch of the signed bytes is reported as Invalid
+    const ASN1_OBJECT* content_type = CMS_get0_type(cms);
+    int content_type_nid = OBJ_obj2nid(content_type);
+    if (content_type_nid != NID_pkcs7_signed) {
+        spdlog::error("CMS signature is not a SignedData, content type: {}", content_type_nid);
+
+        result->SetStatus(SignatureVerificationStatus::MalformedSignature);
+        result->SetMessage("CMS signature is not a SignedData");
+        return result;
+    }
+
+    STACK_OF(CMS_SignerInfo)* signer_infos = CMS_get0_SignerInfos(cms);
+    int signer_info_count = sk_CMS_SignerInfo_num(signer_infos);
+    if (signer_info_count <= 0) {
+        spdlog::error("CMS signature contains no signer");
+
+        result->SetStatus(SignatureVerificationStatus::MalformedSignature);
+        result->SetMessage("CMS signature contains no signer");
+        return result;
+    }
 
     // Create BIO from signed data
     BIO* data_bio = BIO_new_mem_buf(signed_data.data(), static_cast<int>(signed_data.size()));

@@ -1237,6 +1237,65 @@ TEST(SignatureVerifier, CreateAndVerifySignature) {
     EXPECT_EQ(is_cert_trusted, VANILLAPDF_RV_TRUE);
 }
 
+// Only a mismatch of the signed bytes is Invalid. A value that is no CMS
+// proves nothing about the signed bytes and is reported separately.
+TEST(SignatureVerifier, MalformedValueAndChangedDataAreReportedSeparately) {
+    const std::string signed_message = "Hello, World!";
+    const std::string changed_message = "Hello, World?";
+
+    HandleGuard<BufferHandle, Buffer_Release> pkcs12_buffer;
+    HandleGuard<PKCS12KeyHandle, PKCS12Key_Release> pkcs12_key;
+    HandleGuard<SigningKeyHandle, SigningKey_Release> signing_key;
+    HandleGuard<BufferHandle, Buffer_Release> signed_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> changed_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> signature_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> malformed_buffer;
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> trust_store;
+
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(SIGNING_CERTIFICATE),
+                                     SIGNING_CERTIFICATE_SIZE, pkcs12_buffer.out()),
+              VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PKCS12Key_CreateFromBuffer(pkcs12_buffer, nullptr, pkcs12_key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PKCS12Key_ToSigningKey(pkcs12_key, signing_key.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Buffer_CreateFromData(signed_message.data(), signed_message.size(), signed_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(changed_message.data(), changed_message.size(), changed_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(SigningKey_SignInitialize(signing_key, MessageDigestAlgorithmType_SHA256), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SigningKey_SignUpdate(signing_key, signed_buffer), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SigningKey_SignFinal(signing_key, signature_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SigningKey_SignCleanup(signing_key), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(TrustedCertificateStore_Create(trust_store.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // 16 zero bytes are no CMS
+    const std::string zero_bytes(16, '\0');
+    ASSERT_EQ(Buffer_CreateFromData(zero_bytes.data(), zero_bytes.size(), malformed_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<SignatureVerificationResultHandle, SignatureVerificationResult_Release> malformed_result;
+    ASSERT_EQ(SignatureVerifier_Verify(signed_buffer, malformed_buffer, trust_store, nullptr, malformed_result.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    SignatureVerificationStatusType malformed_status = SignatureStatus_Undefined;
+    ASSERT_EQ(SignatureVerificationResult_GetStatus(malformed_result, &malformed_status), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(malformed_status, SignatureStatus_MalformedSignature);
+
+    boolean_type malformed_intact = VANILLAPDF_RV_TRUE;
+    ASSERT_EQ(SignatureVerificationResult_IsDocumentIntact(malformed_result, &malformed_intact), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(malformed_intact, VANILLAPDF_RV_FALSE);
+
+    // The valid signature over other bytes
+    HandleGuard<SignatureVerificationResultHandle, SignatureVerificationResult_Release> changed_result;
+    ASSERT_EQ(SignatureVerifier_Verify(changed_buffer, signature_buffer, trust_store, nullptr, changed_result.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    SignatureVerificationStatusType changed_status = SignatureStatus_Undefined;
+    ASSERT_EQ(SignatureVerificationResult_GetStatus(changed_result, &changed_status), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(changed_status, SignatureStatus_Invalid);
+
+    boolean_type changed_signature_valid = VANILLAPDF_RV_TRUE;
+    ASSERT_EQ(SignatureVerificationResult_IsSignatureValid(changed_result, &changed_signature_valid), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(changed_signature_valid, VANILLAPDF_RV_FALSE);
+}
+
 // DigitalSignatureExtensions Tests
 
 TEST(DigitalSignatureExtensions, Verify_NullChecks) {

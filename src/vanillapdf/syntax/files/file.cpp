@@ -1379,6 +1379,26 @@ BufferPtr File::GetByteRange(types::stream_size begin, types::size_type length) 
     return result;
 }
 
+types::stream_size File::GetFileSize(void) {
+    if (!_initialized) {
+        auto filename = GetFilenameString();
+        throw FileNotInitializedException(filename);
+    }
+
+    // See GetByteRange - the shared cursor seek and read must be atomic under the lock.
+    _input->ExclusiveInputLock();
+
+    SCOPE_GUARD_CAPTURE_REFERENCES(_input->ExclusiveInputUnlock());
+
+    InputPositionGuard position_guard(_input);
+
+    _input->SetInputPosition(0, SeekDirection::End);
+    auto file_size = _input->GetInputPosition();
+
+    position_guard.Restore();
+    return file_size;
+}
+
 IInputStreamPtr File::GetByteRangeStream(types::stream_size begin, types::size_type length) {
     if (!_initialized) {
         auto filename = GetFilenameString();

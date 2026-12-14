@@ -37,7 +37,7 @@ extern "C"
     typedef enum {
         SignatureStatus_Undefined = 0,          /**< Status not set (uninitialized) */
         SignatureStatus_Valid,                  /**< Signature is cryptographically valid */
-        SignatureStatus_Invalid,                /**< Signature verification failed */
+        SignatureStatus_Invalid,                /**< The signature value does not match the signed bytes: the document was changed after signing, or the signature was not made with the signer key */
         SignatureStatus_CertificateExpired,     /**< Certificate has expired */
         SignatureStatus_CertificateNotYetValid, /**< Certificate not yet valid */
         SignatureStatus_CertificateRevoked,     /**< Certificate has been revoked */
@@ -45,7 +45,8 @@ extern "C"
         SignatureStatus_DocumentModified,       /**< Document modified after signing */
         SignatureStatus_WeakAlgorithm,          /**< Weak digest algorithm (MD5, SHA1) */
         SignatureStatus_MissingCertificate,     /**< Signature missing certificate */
-        SignatureStatus_Unknown                 /**< Unable to determine status */
+        SignatureStatus_Unknown,                /**< Unable to determine status */
+        SignatureStatus_MalformedSignature      /**< Signature value or byte range cannot be read, so tampering is neither proven nor excluded */
     } SignatureVerificationStatusType;
 
     /**
@@ -168,6 +169,12 @@ extern "C"
 
     /**
     * \brief Get overall verification status
+    *
+    * Only \ref SignatureStatus_Invalid proves that the signed bytes do not
+    * match the signature. The verification reports these cases separately:
+    * - \ref SignatureStatus_MalformedSignature: the /Contents is not a CMS
+    *   SignedData with at least one signer, a signature dictionary has no
+    *   /ByteRange or /Contents, or a /ByteRange lies outside of the file.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationResult_GetStatus(
         SignatureVerificationResultHandle* handle,
