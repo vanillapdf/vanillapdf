@@ -81,6 +81,10 @@ The verification result includes a status code indicating the outcome:
      - A certificate of the chain is revoked. Only with :cpp:func:`SetCheckRevocationFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckRevocationFlag>`
    * - :cpp:enumerator:`SignatureStatus_RevocationUnknown <SignatureVerificationStatusType::SignatureStatus_RevocationUnknown>`
      - The revocation status of a certificate of the chain is not known: its CRL is missing, expired, not yet valid, or does not verify. Only with :cpp:func:`SetCheckRevocationFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckRevocationFlag>`
+   * - :cpp:enumerator:`SignatureStatus_MalformedSignature <SignatureVerificationStatusType::SignatureStatus_MalformedSignature>`
+     - The signature cannot be read: /Contents is not a CMS SignedData, /ByteRange or /Contents is missing, or /ByteRange lies outside of the file. Tampering is neither proven nor excluded
+
+Only ``SignatureStatus_Invalid`` proves that the signed bytes do not match the signature.
 
 Weak algorithm detection
 -------------------------

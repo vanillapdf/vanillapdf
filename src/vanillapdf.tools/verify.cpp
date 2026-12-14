@@ -233,6 +233,9 @@ int process_verify(const VerifyOptions& options) {
             case SignatureStatus_RevocationUnknown:
                 printf("REVOCATION STATUS UNKNOWN\n");
                 break;
+            case SignatureStatus_MalformedSignature:
+                printf("MALFORMED SIGNATURE\n");
+                break;
             default:
                 printf("UNKNOWN (%d)\n", status);
                 break;

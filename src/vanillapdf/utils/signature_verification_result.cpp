@@ -5,7 +5,7 @@
 namespace vanillapdf {
 
 SignatureVerificationResult::SignatureVerificationResult()
-    : m_status(SignatureVerificationStatus::Unknown)
+    : m_status(SignatureVerificationStatus::Undefined)
     , m_signature_valid(false)
     , m_document_intact(false)
     , m_certificate_trusted(false) {

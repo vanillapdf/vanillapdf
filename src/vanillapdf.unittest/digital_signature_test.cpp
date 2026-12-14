@@ -285,6 +285,164 @@ TEST(DocumentSignatureSettings, SubFilterNullChecks) {
     EXPECT_EQ(DigitalSignature_GetSubFilter(nullptr, result.out()), VANILLAPDF_ERROR_PARAMETER_VALUE);
 }
 
+// Verification statuses that tell a signature that cannot be checked from tampering
+
+// Signs an empty document with the test certificate and opens its signature
+static void SignAndOpenSignature(
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& signed_stream,
+    HandleGuard<FileHandle, File_Release>& signed_file,
+    HandleGuard<DocumentHandle, Document_Release>& signed_document,
+    HandleGuard<DigitalSignatureHandle, DigitalSignature_Release>& digital_signature
+) {
+    HandleGuard<DocumentSignatureSettingsHandle, DocumentSignatureSettings_Release> settings;
+    ASSERT_NO_FATAL_FAILURE(CreateSigningSettings(settings));
+
+    error_type sign_result = VANILLAPDF_ERROR_GENERAL;
+    ASSERT_NO_FATAL_FAILURE(SignEmptyDocument(settings, signed_stream, &sign_result));
+    ASSERT_EQ(sign_result, VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_NO_FATAL_FAILURE(OpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+}
+
+// Verifies the signature with its own certificate trusted, so that only the
+// signature value and the byte range decide the status
+static void VerifyWithSignerTrusted(
+    DigitalSignatureHandle* digital_signature,
+    DocumentHandle* signed_document,
+    SignatureVerificationStatusType* status
+) {
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> trust_store;
+    ASSERT_EQ(TrustedCertificateStore_Create(trust_store.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // The self-signed test certificate goes into the store through a first verification
+    HandleGuard<SignatureVerificationResultHandle, SignatureVerificationResult_Release> result;
+    ASSERT_EQ(DigitalSignatureExtensions_Verify(digital_signature, signed_document, trust_store, nullptr, result.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<BufferHandle, Buffer_Release> signer_certificate;
+    if (SignatureVerificationResult_GetSignerCertificate(result, signer_certificate.out()) == VANILLAPDF_ERROR_SUCCESS
+        && signer_certificate.get() != nullptr) {
+        ASSERT_EQ(TrustedCertificateStore_AddCertificateFromDER(trust_store, signer_certificate), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    HandleGuard<SignatureVerificationResultHandle, SignatureVerificationResult_Release> trusted_result;
+    ASSERT_EQ(DigitalSignatureExtensions_Verify(digital_signature, signed_document, trust_store, nullptr, trusted_result.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureVerificationResult_GetStatus(trusted_result, status), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Sets one value of the /ByteRange of the signature in memory
+static void SetByteRangeValue(DigitalSignatureHandle* digital_signature, size_type range_index, bool set_offset, bigint_type value) {
+    HandleGuard<ByteRangeCollectionHandle, ByteRangeCollection_Release> byte_ranges;
+    ASSERT_EQ(DigitalSignature_GetByteRange(digital_signature, byte_ranges.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ByteRangeHandle, ByteRange_Release> byte_range;
+    ASSERT_EQ(ByteRangeCollection_GetValue(byte_ranges, range_index, byte_range.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> range_value;
+    if (set_offset) {
+        ASSERT_EQ(ByteRange_GetOffset(byte_range, range_value.out()), VANILLAPDF_ERROR_SUCCESS);
+    } else {
+        ASSERT_EQ(ByteRange_GetLength(byte_range, range_value.out()), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    ASSERT_EQ(IntegerObject_SetIntegerValue(range_value, value), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static bigint_type GetByteRangeLength(DigitalSignatureHandle* digital_signature, size_type range_index) {
+    HandleGuard<ByteRangeCollectionHandle, ByteRangeCollection_Release> byte_ranges;
+    HandleGuard<ByteRangeHandle, ByteRange_Release> byte_range;
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> range_length;
+    bigint_type value = 0;
+
+    EXPECT_EQ(DigitalSignature_GetByteRange(digital_signature, byte_ranges.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(ByteRangeCollection_GetValue(byte_ranges, range_index, byte_range.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(ByteRange_GetLength(byte_range, range_length.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(IntegerObject_GetIntegerValue(range_length, &value), VANILLAPDF_ERROR_SUCCESS);
+    return value;
+}
+
+// One byte less of the document is signed data that does not match the signature
+TEST(DigitalSignatureVerification, ChangedSignedBytesAreInvalid) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    HandleGuard<FileHandle, File_Release> signed_file;
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+
+    auto first_length = GetByteRangeLength(digital_signature, 0);
+    ASSERT_NO_FATAL_FAILURE(SetByteRangeValue(digital_signature, 0, false, first_length - 1));
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    ASSERT_NO_FATAL_FAILURE(VerifyWithSignerTrusted(digital_signature, signed_document, &status));
+    EXPECT_EQ(status, SignatureStatus_Invalid);
+}
+
+// A /Contents of 16 zero bytes is no CMS, so nothing is proven about the signed bytes
+TEST(DigitalSignatureVerification, ContentsThatAreNoCmsAreMalformed) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    HandleGuard<FileHandle, File_Release> signed_file;
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+
+    HandleGuard<HexadecimalStringObjectHandle, HexadecimalStringObject_Release> contents;
+    ASSERT_EQ(DigitalSignature_GetContents(digital_signature, contents.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    const std::string zero_bytes(16, '\0');
+    HandleGuard<BufferHandle, Buffer_Release> zero_value;
+    ASSERT_EQ(Buffer_CreateFromData(zero_bytes.data(), zero_bytes.size(), zero_value.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(HexadecimalStringObject_SetValue(contents, zero_value), VANILLAPDF_ERROR_SUCCESS);
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    ASSERT_NO_FATAL_FAILURE(VerifyWithSignerTrusted(digital_signature, signed_document, &status));
+    EXPECT_EQ(status, SignatureStatus_MalformedSignature);
+}
+
+struct ByteRangeOutsideParam {
+    ByteRangeOutsideParam(const char* name, size_type range_index, bool set_offset, bigint_type value)
+        : name(name), range_index(range_index), set_offset(set_offset), value(value) {
+    }
+
+    const char* name;
+    size_type range_index;
+    bool set_offset;
+    bigint_type value;
+};
+
+class ByteRangeOutsideOfFile : public ::testing::TestWithParam<ByteRangeOutsideParam> {
+};
+
+// A range outside of the file is reported before anything is read or allocated
+TEST_P(ByteRangeOutsideOfFile, IsMalformed) {
+    auto param = GetParam();
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    HandleGuard<FileHandle, File_Release> signed_file;
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+
+    ASSERT_NO_FATAL_FAILURE(SetByteRangeValue(digital_signature, param.range_index, param.set_offset, param.value));
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    ASSERT_NO_FATAL_FAILURE(VerifyWithSignerTrusted(digital_signature, signed_document, &status));
+    EXPECT_EQ(status, SignatureStatus_MalformedSignature);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    DigitalSignatureVerification,
+    ByteRangeOutsideOfFile,
+    ::testing::Values(
+        ByteRangeOutsideParam("negative_offset", 0, true, -1),
+        ByteRangeOutsideParam("negative_length", 0, false, -1),
+        ByteRangeOutsideParam("offset_beyond_end", 1, true, 0x7FFFFFFF),
+        ByteRangeOutsideParam("length_beyond_end", 1, false, 0x7FFFFFFF),
+        ByteRangeOutsideParam("huge_length", 1, false, 0x7FFFFFFFFFFFFFFF)
+    ),
+    [](const ::testing::TestParamInfo<ByteRangeOutsideParam>& info) {
+        return std::string(info.param.name);
+    }
+);
+
 // DigitalSignature ToUnknown/FromUnknown null checks
 
 TEST(DigitalSignature, ToUnknown_NullChecks) {

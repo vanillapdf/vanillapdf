@@ -8,6 +8,7 @@
 #include "syntax/files/file.h"
 #include "syntax/objects/integer_object.h"
 #include "syntax/objects/string_object.h"
+#include "syntax/utils/name_constants.h"
 
 #include "utils/buffer.h"
 #include "utils/exceptions.h"
@@ -16,6 +17,13 @@
 
 namespace vanillapdf {
 namespace semantics {
+
+static SignatureVerificationResultPtr CreateFailedResult(SignatureVerificationStatus status, std::string_view message) {
+    auto result = make_deferred<SignatureVerificationResult>();
+    result->SetStatus(status);
+    result->SetMessage(message);
+    return result;
+}
 
 SignatureVerificationResultPtr DigitalSignatureExtensions::Verify(
     DigitalSignaturePtr signature,
@@ -32,21 +40,44 @@ SignatureVerificationResultPtr DigitalSignatureExtensions::Verify(
     // Extract ByteRange from signature
     OuputByteRangeCollectionPtr byte_range_collection;
     if (!signature->ByteRange(byte_range_collection) || byte_range_collection.empty()) {
-        LOG_ERROR_AND_THROW(CryptoErrorException,"Signature does not contain valid ByteRange");
+        spdlog::error("Signature does not contain a /ByteRange");
+        return CreateFailedResult(SignatureVerificationStatus::MalformedSignature,
+            "Signature does not contain a /ByteRange");
     }
 
-    // Read and concatenate all byte ranges
     auto range_count = byte_range_collection->GetSize();
     if (range_count == 0) {
-        LOG_ERROR_AND_THROW(CryptoErrorException,"ByteRange collection is empty");
+        spdlog::error("Signature /ByteRange is empty");
+        return CreateFailedResult(SignatureVerificationStatus::MalformedSignature,
+            "Signature /ByteRange is empty");
     }
+
+    auto signature_dictionary = signature->GetObject();
+    if (!signature_dictionary->Contains(constant::Name::Contents)) {
+        spdlog::error("Signature does not contain /Contents");
+        return CreateFailedResult(SignatureVerificationStatus::MalformedSignature,
+            "Signature does not contain /Contents");
+    }
+
+    // Every range has to lie inside of the file. The check also comes before
+    // any allocation, because the lengths come from the document.
+    auto file_size = file->GetFileSize();
 
     // Calculate total size of signed data
     types::size_type total_size = 0;
     for (types::size_type i = 0; i < range_count; ++i) {
         auto byte_range = byte_range_collection->GetValue(i);
-        auto length = byte_range->Length();
-        auto length_converted = ValueConvertUtils::SafeConvert<types::size_type>(length->GetIntegerValue());
+        auto byte_offset = byte_range->ByteOffset()->GetIntegerValue();
+        auto length = byte_range->Length()->GetIntegerValue();
+
+        bool is_negative = (byte_offset < 0) || (length < 0);
+        if (is_negative || file_size < byte_offset || file_size - byte_offset < length) {
+            spdlog::error("Signature /ByteRange [{} {}] lies outside of the file of size {}", byte_offset, length, file_size);
+            return CreateFailedResult(SignatureVerificationStatus::MalformedSignature,
+                fmt::format("Signature /ByteRange [{} {}] lies outside of the file of size {}", byte_offset, length, file_size));
+        }
+
+        auto length_converted = ValueConvertUtils::SafeConvert<types::size_type>(length);
 
         // Perform safe addition to prevent overflows
         total_size = SafeAddition<types::size_type>(total_size, length_converted);
@@ -76,9 +107,6 @@ SignatureVerificationResultPtr DigitalSignatureExtensions::Verify(
 
     // Extract signature contents (PKCS#7 blob)
     auto signature_contents_obj = signature->Contents();
-    if (signature_contents_obj.empty()) {
-        LOG_ERROR_AND_THROW(CryptoErrorException,"Signature does not contain valid Contents");
-    }
 
     // GetValue() returns the decoded bytes (not hex-encoded)
     auto signature_contents = signature_contents_obj->GetValue();

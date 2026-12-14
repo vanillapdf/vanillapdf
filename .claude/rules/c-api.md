@@ -231,8 +231,10 @@ SignatureStatus_CertificateExpired, SignatureStatus_CertificateNotYetValid,
 SignatureStatus_CertificateRevoked, SignatureStatus_CertificateUntrusted,
 SignatureStatus_DocumentModified, SignatureStatus_WeakAlgorithm,
 SignatureStatus_MissingCertificate, SignatureStatus_Unknown,
-SignatureStatus_RevocationUnknown
+SignatureStatus_RevocationUnknown, SignatureStatus_MalformedSignature
 ```
+
+Only `SignatureStatus_Invalid` proves that the signed bytes do not match the signature. A /Contents that is not a CMS SignedData, a missing /ByteRange or /Contents, or a /ByteRange outside of the file is `MalformedSignature`.
 
 ### CertificationLevelType (c_digital_signature.h)
 

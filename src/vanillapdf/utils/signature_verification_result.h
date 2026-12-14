@@ -26,7 +26,8 @@ enum class SignatureVerificationStatus {
     WeakAlgorithm,               ///< Weak digest algorithm (MD5, SHA1)
     MissingCertificate,          ///< Signature missing certificate
     Unknown,                     ///< Unable to determine status
-    RevocationUnknown            ///< Revocation checked, but no usable CRL for a certificate of the chain
+    RevocationUnknown,           ///< Revocation checked, but no usable CRL for a certificate of the chain
+    MalformedSignature           ///< Signature value or byte range cannot be read
 };
 
 /**
