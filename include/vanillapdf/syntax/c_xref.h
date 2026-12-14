@@ -170,10 +170,27 @@ extern "C"
     VANILLAPDF_API error_type CALLING_CONVENTION Xref_GetTrailerDictionary(XrefHandle* handle, DictionaryObjectHandle** result);
 
     /**
-    * \brief Get byte offset in the decoded stream from the beginning of the file to the beginning of the xref keyword in the last cross-reference section.
+    * \brief Get the value of the startxref keyword that follows this section.
+    *
+    * It is known only for sections the library has written, and for sections
+    * of a file whose cross-reference table was rebuilt. For the sections of a
+    * parsed file it is -1: use \ref Xref_GetOffset for their position.
     * \trivial
     */
     VANILLAPDF_API error_type CALLING_CONVENTION Xref_GetLastXrefOffset(XrefHandle* handle, offset_type* result);
+
+    /**
+    * \brief Get the byte offset of this cross-reference section in the file.
+    *
+    * For a cross-reference table it is the offset of the xref keyword, for a
+    * cross-reference stream the offset of its object. Each section of an
+    * incrementally updated file has its own offset, so the sections can be
+    * matched with the end of a signature /ByteRange.
+    *
+    * A section that does not come from the file, such as the table rebuilt
+    * for a damaged file, returns -1.
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION Xref_GetOffset(XrefHandle* handle, offset_type* result);
 
     /**
     * \brief Get cross-reference entry iterator
