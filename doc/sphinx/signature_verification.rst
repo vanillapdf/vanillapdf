@@ -83,6 +83,8 @@ The verification result includes a status code indicating the outcome:
      - The revocation status of a certificate of the chain is not known: its CRL is missing, expired, not yet valid, or does not verify. Only with :cpp:func:`SetCheckRevocationFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckRevocationFlag>`
    * - :cpp:enumerator:`SignatureStatus_MalformedSignature <SignatureVerificationStatusType::SignatureStatus_MalformedSignature>`
      - The signature cannot be read: /Contents is not a hexadecimal string or not a CMS SignedData, /ByteRange or /Contents is missing, /ByteRange is not an even number of integers, lies outside of the file, or has ranges that overlap or do not ascend, or the signature cannot be checked (an algorithm that is not available, a missing signed attribute). Tampering is neither proven nor excluded
+   * - :cpp:enumerator:`SignatureStatus_UnsupportedSignatureFormat <SignatureVerificationStatusType::SignatureStatus_UnsupportedSignatureFormat>`
+     - The signature encoding is not supported: a /SubFilter other than ``adbe.pkcs7.detached`` or ``ETSI.CAdES.detached`` (for example ``adbe.pkcs7.sha1``, ``adbe.x509.rsa_sha1`` or an ``ETSI.RFC3161`` document timestamp), or a CMS that encapsulates its content
 
 Only ``SignatureStatus_Invalid`` proves that the signed bytes do not match the signature.
 

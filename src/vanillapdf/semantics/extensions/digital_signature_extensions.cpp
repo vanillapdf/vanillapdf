@@ -37,6 +37,27 @@ SignatureVerificationResultPtr DigitalSignatureExtensions::Verify(
     // cannot be read is a verification status, not an error of the call.
     auto signature_dictionary = signature->GetObject();
 
+    // Only the detached CMS encodings are verified. Without a /SubFilter the
+    // value is still tried as a detached CMS.
+    syntax::OutputContainableObjectPtr sub_filter_found;
+    if (signature_dictionary->TryFind(constant::Name::SubFilter, sub_filter_found)) {
+        bool is_name = syntax::ObjectUtils::IsType<syntax::NameObjectPtr>(*sub_filter_found);
+        if (!is_name) {
+            LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+                "Signature /SubFilter is not a name");
+        }
+
+        auto sub_filter = syntax::ObjectUtils::ConvertTo<syntax::NameObjectPtr>(*sub_filter_found);
+        bool is_detached_cms = sub_filter->Equals(constant::Name::AdbePkcs7Detached)
+            || sub_filter->Equals(constant::Name::EtsiCadesDetached);
+
+        if (!is_detached_cms) {
+            auto sub_filter_value = sub_filter->ToString();
+            LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::UnsupportedSignatureFormat,
+                "Signature encoding /SubFilter {} is not supported", sub_filter_value);
+        }
+    }
+
     // Extract ByteRange from signature
     syntax::OutputContainableObjectPtr byte_range_found;
     if (!signature_dictionary->TryFind(constant::Name::ByteRange, byte_range_found)) {

@@ -231,10 +231,11 @@ SignatureStatus_CertificateExpired, SignatureStatus_CertificateNotYetValid,
 SignatureStatus_CertificateRevoked, SignatureStatus_CertificateUntrusted,
 SignatureStatus_DocumentModified, SignatureStatus_WeakAlgorithm,
 SignatureStatus_MissingCertificate, SignatureStatus_Unknown,
-SignatureStatus_RevocationUnknown, SignatureStatus_MalformedSignature
+SignatureStatus_RevocationUnknown, SignatureStatus_MalformedSignature,
+SignatureStatus_UnsupportedSignatureFormat
 ```
 
-Only `SignatureStatus_Invalid` proves that the signed bytes do not match the signature. A /Contents that is not a CMS SignedData or not a hexadecimal string, a missing /ByteRange or /Contents, a /ByteRange that is not an even number of integers, lies outside of the file or has ranges that overlap or do not ascend, and a signature that cannot be checked (an unavailable algorithm such as MD2/MD4 without the legacy provider, a missing signed attribute) is `MalformedSignature`. A CMS without the signer certificate is `MissingCertificate`. Signed data over 2 GB is `Unknown`. `IsDocumentIntact` false means changed only with `Invalid`; with the other three it means not checked.
+Only `SignatureStatus_Invalid` proves that the signed bytes do not match the signature. A /Contents that is not a CMS SignedData or not a hexadecimal string, a missing /ByteRange or /Contents, a /ByteRange that is not an even number of integers, lies outside of the file or has ranges that overlap or do not ascend, and a signature that cannot be checked (an unavailable algorithm such as MD2/MD4 without the legacy provider, a missing signed attribute) is `MalformedSignature`. A CMS without the signer certificate is `MissingCertificate`. Signed data over 2 GB is `Unknown`. A /SubFilter other than `adbe.pkcs7.detached` / `ETSI.CAdES.detached`, or a CMS with encapsulated content, is `UnsupportedSignatureFormat`. `IsDocumentIntact` false means changed only with `Invalid`; with the other four it means not checked.
 
 ### CertificationLevelType (c_digital_signature.h)
 
