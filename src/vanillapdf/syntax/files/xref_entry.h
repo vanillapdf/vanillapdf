@@ -116,7 +116,7 @@ public:
 
     virtual bool IsDirty(void) const override {
         if (m_version > 0) return true;
-        if (m_used && !_reference.empty() && _reference->IsDirty()) return true;
+        if (HasReference() && _reference->IsDirty()) return true;
         return false;
     }
 
@@ -128,8 +128,7 @@ public:
     ~XrefUsedEntryBase();
 
 protected:
-    // TODO rework used flag as std::optional
-    bool m_used = false;
+    // Empty while the entry holds no materialized object, see HasReference
     ObjectPtr _reference;
 
     // Protects concurrent access during lazy initialization of the entry reference

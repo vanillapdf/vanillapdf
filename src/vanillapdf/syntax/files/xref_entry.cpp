@@ -20,6 +20,10 @@ XrefEntryBase::XrefEntryBase(types::big_uint obj_number, types::ushort gen_numbe
 XrefUsedEntryBase::XrefUsedEntryBase(types::big_uint obj_number, types::ushort gen_number)
     : XrefEntryBase(obj_number, gen_number) {
     m_access_lock = std::unique_ptr<std::recursive_mutex>(pdf_new std::recursive_mutex());
+
+    // ObjectPtr default constructs to the NullObject singleton, which is not empty.
+    // HasReference tests the empty state, so every entry starts without a reference.
+    _reference.reset();
 }
 
 XrefFreeEntry::XrefFreeEntry(types::big_uint obj_number, types::ushort gen_number)
@@ -36,7 +40,6 @@ XrefUsedEntry::XrefUsedEntry(types::big_uint obj_number, types::ushort gen_numbe
 
 XrefUsedEntry::XrefUsedEntry(types::big_uint obj_number, types::ushort gen_number, types::stream_offset offset)
     : XrefUsedEntryBase(obj_number, gen_number), _offset(offset) {
-    _reference.reset();
 }
 
 XrefCompressedEntry::XrefCompressedEntry(types::big_uint obj_number, types::ushort gen_number)
@@ -51,7 +54,6 @@ XrefCompressedEntry::XrefCompressedEntry(
     : XrefUsedEntryBase(obj_number, gen_number),
     _object_stream_number(object_stream_number),
     _index(index) {
-    _reference.reset();
 }
 
 XrefUsedEntryBase::~XrefUsedEntryBase() {
@@ -99,7 +101,6 @@ void XrefUsedEntryBase::SetReference(ObjectPtr ref) {
     ReleaseReference(true);
 
     _reference = ref;
-    m_used = true;
 
     _reference->SetXrefEntry(this);
 
@@ -119,11 +120,7 @@ ObjectPtr XrefUsedEntryBase::GetReference(void) {
 }
 
 bool XrefUsedEntryBase::HasReference(void) const noexcept {
-    if (!m_used) {
-        assert(_reference.empty() && "Unused entry contains reference");
-    }
-
-    return m_used;
+    return !_reference.empty();
 }
 
 void XrefUsedEntryBase::ReleaseReference(bool check_object_xref) {
@@ -157,7 +154,6 @@ void XrefUsedEntryBase::ReleaseReference(bool check_object_xref) {
     }
 
     _reference.reset();
-    m_used = false;
 }
 
 void XrefUsedEntry::Initialize(void) {
