@@ -52,6 +52,28 @@ Create a trusted certificate store and load certificates:
 
 \snippet verify.cpp Create trust store
 
+\subsection sig_verify_trust_store_directory Trust Store Directories
+
+`TrustedCertificateStore_LoadFromDirectory` reads an OpenSSL hashed certificate directory, not a plain directory of certificate files:
+- Each certificate is a PEM file named `<hash>.<N>`, where `<hash>` is the subject name hash and `<N>` counts up from 0. Other files are ignored.
+- A missing or empty directory is not an error. Verification then reports that the certificate is untrusted.
+
+Create the names with `openssl rehash`:
+
+\code{.sh}
+openssl rehash /path/to/certs
+\endcode
+
+If your OpenSSL build has no `rehash` command (some Windows builds), name each file by hand:
+
+\code{.sh}
+openssl x509 -subject_hash -noout -in ca.pem
+# prints for example 9d66eef0, then:
+copy ca.pem 9d66eef0.0
+\endcode
+
+To load single certificate files instead, use `TrustedCertificateStore_AddCertificateFromPEM` or `TrustedCertificateStore_AddCertificateFromDER`.
+
 \section sig_verify_settings Configuring Verification Settings
 
 Configure verification behavior with custom settings:

@@ -81,9 +81,38 @@ extern "C"
     );
 
     /**
-    * \brief Load certificates from directory (e.g., /etc/ssl/certs)
+    * \brief Load certificates from an OpenSSL hashed certificate directory (e.g., /etc/ssl/certs)
     * \param handle The certificate store
-    * \param directory_path Path to directory containing certificates (UTF-8 encoded)
+    * \param directory_path Path to the directory (UTF-8 encoded)
+    *
+    * The path is given to OpenSSL as a hashed certificate directory. A plain
+    * directory of certificate files does not work, and this function does not
+    * report an error for it. OpenSSL applies these rules:
+    *
+    * - **File names.** A certificate is found only by its file name,
+    *   `<hash>.<N>`. `<hash>` is the subject name hash
+    *   (`openssl x509 -subject_hash -noout -in ca.pem`), and `<N>` counts up
+    *   from 0. CRLs use `<hash>.r<N>`. The search stops at the first missing
+    *   number. Other files in the directory are ignored.
+    * - **Format.** Each file holds one certificate or CRL, in PEM format.
+    *   DER files are ignored.
+    * - **Errors.** A directory that does not exist, or that is empty, is not
+    *   an error. The files are read only when a verification looks for an issuer.
+    * - **On demand.** Certificates are read during verification and then
+    *   cached. A certificate added to the directory later is also found.
+    * - **Several directories.** The path is a list: `;` separates directories
+    *   on Windows, `:` on other platforms. A directory name that contains the
+    *   separator is split.
+    *
+    * `openssl rehash <directory>` or the `c_rehash` script creates the hash
+    * names. Some Windows builds of OpenSSL do not have `openssl rehash`, and
+    * `c_rehash` needs Perl. The names can also be made by hand with
+    * `openssl x509 -subject_hash`.
+    *
+    * To load individual certificate files, use
+    * \ref TrustedCertificateStore_AddCertificateFromPEM or
+    * \ref TrustedCertificateStore_AddCertificateFromDER.
+    * For the system store, use \ref TrustedCertificateStore_LoadSystemDefaults.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION TrustedCertificateStore_LoadFromDirectory(
         TrustedCertificateStoreHandle* handle,

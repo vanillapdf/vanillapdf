@@ -111,6 +111,34 @@ Create a trusted certificate store and load certificates:
    :end-before: //! [Create trust store]
    :dedent:
 
+Trust store directories
+^^^^^^^^^^^^^^^^^^^^^^^
+
+:cpp:func:`TrustedCertificateStore_LoadFromDirectory <TrustedCertificateStoreHandle::TrustedCertificateStore_LoadFromDirectory>`
+reads an OpenSSL hashed certificate directory, not a plain directory of certificate files:
+
+- Each certificate is a PEM file named ``<hash>.<N>``, where ``<hash>`` is the subject name hash and ``<N>`` counts up from 0. Other files are ignored.
+- A missing or empty directory is not an error. Verification then reports that the certificate is untrusted.
+
+Create the names with ``openssl rehash``:
+
+.. code-block:: console
+
+   openssl rehash /path/to/certs
+
+If your OpenSSL build has no ``rehash`` command (some Windows builds), name each file by hand:
+
+.. code-block:: console
+
+   openssl x509 -subject_hash -noout -in ca.pem
+   # prints for example 9d66eef0, then:
+   copy ca.pem 9d66eef0.0
+
+To load single certificate files instead, use
+:cpp:func:`TrustedCertificateStore_AddCertificateFromPEM <TrustedCertificateStoreHandle::TrustedCertificateStore_AddCertificateFromPEM>`
+or
+:cpp:func:`TrustedCertificateStore_AddCertificateFromDER <TrustedCertificateStoreHandle::TrustedCertificateStore_AddCertificateFromDER>`.
+
 Configuring verification settings
 ----------------------------------
 
