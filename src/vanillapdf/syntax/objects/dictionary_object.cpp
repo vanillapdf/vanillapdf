@@ -315,10 +315,20 @@ bool DictionaryObject::Equals(ObjectPtr other) const {
 void DictionaryObject::Merge(const DictionaryObject& other) {
     ACCESS_LOCK_GUARD(m_access_lock);
 
-    // TODO: https://github.com/vanillapdf/vanillapdf/issues/270 - SetOwner on merged entries blocked by const Deferred key in std::map
-    // Simple insert overriding conflicting entries
+    // Entries that are already present are kept, the conflicting entries of other are skipped
     for (auto item : other) {
-        _list.insert(item);
+        auto inserted = _list.insert(item);
+        if (!inserted.second) {
+            continue;
+        }
+
+        // The assignment creates a non-const copy of the map key,
+        // so that its owner can be set
+        auto item_key = item.first;
+        auto item_value = item.second;
+
+        item_key->SetOwner(Object::GetWeakReference());
+        item_value->SetOwner(Object::GetWeakReference());
     }
 
     IncrementVersion();
