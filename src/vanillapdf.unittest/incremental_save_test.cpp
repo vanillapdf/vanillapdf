@@ -432,8 +432,8 @@ TEST(IncrementalSave, SizeCoversWholeFile) {
     EXPECT_EQ(incremental_size, saved_size);
 }
 
-// Replaces /Size in the trailer of the newest section of an opened file
-static void SetTrailerSize(FileHandle* file, ObjectHandle* value) {
+// Inserts or replaces an entry in the trailer of the newest section of an opened file
+static void SetTrailerEntry(FileHandle* file, const char* name, ObjectHandle* value) {
     HandleGuard<XrefChainHandle, XrefChain_Release> chain;
     HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> iterator;
     HandleGuard<XrefHandle, Xref_Release> xref;
@@ -444,7 +444,7 @@ static void SetTrailerSize(FileHandle* file, ObjectHandle* value) {
     ASSERT_EQ(Xref_GetTrailerDictionary(xref, trailer.out()), VANILLAPDF_ERROR_SUCCESS);
 
     HandleGuard<NameObjectHandle, NameObject_Release> key;
-    ASSERT_EQ(NameObject_CreateFromEncodedString("Size", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_CreateFromEncodedString(name, key.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(DictionaryObject_Insert(trailer, key, value, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
 }
 
@@ -459,7 +459,7 @@ static void ExpectSizeFromEntries(ObjectHandle* malformed_size) {
     HandleGuard<FileHandle, File_Release> file;
     HandleGuard<DocumentHandle, Document_Release> document;
     OpenDocument(saved_stream, "saved.pdf", file, document);
-    SetTrailerSize(file, malformed_size);
+    SetTrailerEntry(file, "Size", malformed_size);
     SetPageMarker(document, 42);
 
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
@@ -645,6 +645,74 @@ TEST(IncrementalSave, DocumentKeysComeFromOlderTrailer) {
     bigint_type marker = 0;
     GetPageMarker(reopened, &marker);
     EXPECT_EQ(marker, 43);
+}
+
+// Whether the trailer of the newest section holds the entry
+static void NewestTrailerContains(InputOutputStreamHandle* stream, const char* name, const char* entry_name, boolean_type* result) {
+    *result = VANILLAPDF_RV_FALSE;
+
+    HandleGuard<FileHandle, File_Release> file;
+    ASSERT_EQ(File_OpenStream(stream, name, file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(file), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<XrefChainHandle, XrefChain_Release> chain;
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> iterator;
+    HandleGuard<XrefHandle, Xref_Release> xref;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> trailer;
+    ASSERT_EQ(File_XrefChain(file, chain.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChain_GetIterator(chain, iterator.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChainIterator_GetValue(iterator, xref.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Xref_GetTrailerDictionary(xref, trailer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    ASSERT_EQ(NameObject_CreateFromEncodedString(entry_name, key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Contains(trailer, key, result), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// The update trailer carries only the document keys. Any other entry of the
+// source trailer describes the section it was written for: a stale /XRefStm
+// would send a reader to a cross-reference stream that is not part of the
+// update (7.5.8.4).
+TEST(IncrementalSave, TrailerHoldsOnlyDocumentKeys) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateSavedDocument(saved_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+    SetPageMarker(document, 42);
+
+    // Offset 0 is the file header, not a cross-reference stream
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> xref_stream_offset;
+    HandleGuard<ObjectHandle, Object_Release> xref_stream_offset_object;
+    ASSERT_EQ(IntegerObject_CreateFromIntegerValue(0, xref_stream_offset.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_ToObject(xref_stream_offset, xref_stream_offset_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    SetTrailerEntry(file, "XRefStm", xref_stream_offset_object);
+
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> private_value;
+    HandleGuard<ObjectHandle, Object_Release> private_value_object;
+    ASSERT_EQ(IntegerObject_CreateFromIntegerValue(7, private_value.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_ToObject(private_value, private_value_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    SetTrailerEntry(file, "VanillaTrailerMarker", private_value_object);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    boolean_type contains_xref_stream = VANILLAPDF_RV_TRUE;
+    NewestTrailerContains(output_stream, "incremental.pdf", "XRefStm", &contains_xref_stream);
+    EXPECT_EQ(contains_xref_stream, VANILLAPDF_RV_FALSE);
+
+    boolean_type contains_private_entry = VANILLAPDF_RV_TRUE;
+    NewestTrailerContains(output_stream, "incremental.pdf", "VanillaTrailerMarker", &contains_private_entry);
+    EXPECT_EQ(contains_private_entry, VANILLAPDF_RV_FALSE);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened);
+
+    bigint_type marker = 0;
+    GetPageMarker(reopened, &marker);
+    EXPECT_EQ(marker, 42);
 }
 
 // Writes fixtures/indirect-stream-filter.pdf into a memory stream: object 3 is
