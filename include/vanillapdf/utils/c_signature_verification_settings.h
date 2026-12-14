@@ -160,6 +160,40 @@ extern "C"
     );
 
     /**
+    * \brief Get allow partial chain flag
+    * \param handle The settings handle
+    * \param result Output flag value
+    * \return Error code
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationSettings_GetAllowPartialChainFlag(
+        SignatureVerificationSettingsHandle* handle,
+        boolean_type* result
+    );
+
+    /**
+    * \brief Set allow partial chain flag
+    *
+    * By default (false), the certificate chain must end at a self-signed root
+    * in the trust store. A trusted intermediate certificate alone is not enough.
+    * This is also the OpenSSL default.
+    *
+    * When set to true, the chain is complete as soon as it reaches any certificate
+    * in the trust store (OpenSSL `X509_V_FLAG_PARTIAL_CHAIN`). Use it for trust
+    * anchors that are issuing CAs, such as the qualified CAs of the EU trusted lists.
+    *
+    * \warning With this flag, every certificate in the trust store is a trust anchor.
+    * Add only certificates that you trust as issuers.
+    *
+    * \param handle The settings handle
+    * \param value Flag value to set
+    * \return Error code
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationSettings_SetAllowPartialChainFlag(
+        SignatureVerificationSettingsHandle* handle,
+        boolean_type value
+    );
+
+    /**
     * \brief Reinterpret current object as \ref IUnknownHandle
     * \trivial
     */

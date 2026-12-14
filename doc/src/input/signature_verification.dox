@@ -62,6 +62,7 @@ Available settings:
 - `SetSkipCertificateValidation` - Skip X509 chain validation (testing only)
 - `SetAllowWeakAlgorithmsFlag` - Allow MD5, SHA-1, small keys
 - `SetCheckSigningTimeFlag` - Validate cert at signing time instead of current time
+- `SetAllowPartialChainFlag` - Accept a trusted intermediate CA as the end of the chain, without its root (for example the qualified CAs of the EU trusted lists)
 
 \section sig_verify_basic Verifying a Signature
 
@@ -76,6 +77,7 @@ Call the verification API and inspect the results:
 3. **Avoid `SetAllowWeakAlgorithmsFlag`** - Only enable when absolutely necessary for legacy documents
 4. **Use `SetCheckSigningTimeFlag`** - For old documents where certificates may have expired
 5. **Keep certificates updated** - Ensure your system's certificate store is current
+6. **Use `SetAllowPartialChainFlag` only with a store you control** - With the flag, every certificate in the store is a trust anchor
 
 \see \ref verify.cpp
 \see \ref TrustedCertificateStoreHandle::TrustedCertificateStore_Create "TrustedCertificateStore_Create"

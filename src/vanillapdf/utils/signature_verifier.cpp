@@ -369,6 +369,14 @@ bool SignatureVerifier::VerifyCertificateChain(CMS_ContentInfo* cms, X509_STORE*
         spdlog::info("Validating certificate chain at signing time: {}", signing_time);
     }
 
+    // Accept any certificate in the trust store as the end of the chain.
+    // Set on the context, not on the store, because the store can be shared
+    // between verifications that use different settings.
+    if (!settings.empty() && settings->GetAllowPartialChainFlag()) {
+        X509_STORE_CTX_set_flags(ctx, X509_V_FLAG_PARTIAL_CHAIN);
+        spdlog::info("AllowPartialChainFlag is enabled, a trusted intermediate certificate can end the chain");
+    }
+
     // Check if certificate validation should be skipped
     if (!settings.empty() && settings->GetSkipCertificateValidation()) {
         spdlog::info("SkipCertificateValidation is enabled, bypassing X509 chain validation");
@@ -428,7 +436,7 @@ SignatureVerificationResultPtr SignatureVerifier::Verify(
     auto result = make_deferred<SignatureVerificationResult>();
 
     // Settings are passed to verification functions for validation behavior control
-    // Currently implemented: SkipCertificateValidation, AllowWeakAlgorithmsFlag, CheckSigningTimeFlag
+    // Currently implemented: SkipCertificateValidation, AllowWeakAlgorithmsFlag, CheckSigningTimeFlag, AllowPartialChainFlag
     // TODO: CheckRevocationFlag - CRL/OCSP implementation (https://github.com/vanillapdf/vanillapdf/issues/157)
 
 #if VANILLAPDF_FEATURE_ENCRYPTION
