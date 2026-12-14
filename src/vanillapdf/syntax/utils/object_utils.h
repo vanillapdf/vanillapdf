@@ -329,6 +329,24 @@ public:
         // Object implements clone
         return T(obj.Clone());
     }
+
+    // Replaces every reference in the value with a copy of the referenced object,
+    // down to the elements of arrays and the values of dictionaries:
+    //
+    //   [4 0 R] -> object 4 is the name /ASCIIHexDecode -> [/ASCIIHexDecode]
+    //
+    // References to streams are kept, a stream is always an indirect object.
+    // The value is changed in place, so pass a fresh copy from Clone, never an
+    // object of a document. The references are resolved through the file of the
+    // value, so call it before the copy is moved to another file with SetFile.
+    // Returns the value without the indirection: the copy of the referenced
+    // object when the value itself is a reference, otherwise the value.
+    //
+    // To import objects into another file as new indirect objects, see File::DeepCopyObject.
+    static ContainableObjectPtr RemoveIndirection(ContainableObjectPtr value);
+
+private:
+    static ContainableObjectPtr RemoveIndirection(ContainableObjectPtr value, std::map<IndirectReferenceId, bool>& visited);
 };
 
 } // syntax
