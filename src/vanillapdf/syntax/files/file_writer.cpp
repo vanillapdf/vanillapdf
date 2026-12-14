@@ -1500,7 +1500,10 @@ void FileWriter::CopyIncrementalStreamFilters(StreamObjectPtr source, StreamObje
     //   /Filter 4 0 R -> resolved through the destination -> object 4 is missing -> null
     //   -> the body is written unencoded, while the header still names the filter
     //
-    // The values resolved in the source are stored into the clone as direct objects.
+    //   /Filter [4 0 R] -> the array element resolves to null -> the save fails
+    //
+    // The values resolved in the source are stored into the clone as direct objects,
+    // down to the elements of an array and the values of a dictionary.
     // Object 4 stays in the original bytes, unchanged.
     auto source_header = source->GetHeader();
     auto destination_header = destination->GetHeader();
@@ -1521,17 +1524,12 @@ void FileWriter::CopyIncrementalStreamEntry(
         return;
     }
 
-    // A direct value needs no resolving
-    bool is_reference = ObjectUtils::IsType<IndirectReferenceObjectPtr>(*source_value);
-    if (!is_reference) {
-        return;
-    }
-
-    auto source_reference = ObjectUtils::ConvertTo<IndirectReferenceObjectPtr>(*source_value);
-    auto referenced_value = source_reference->GetReferencedObjectAs<ContainableObjectPtr>();
+    // The copy belongs to the source file until SetFile, so its references
+    // still resolve in the source
+    auto source_copy = ObjectUtils::Clone<ContainableObjectPtr>(*source_value);
+    auto direct_value = ObjectUtils::RemoveIndirection(source_copy);
 
     // A clone has no cross-reference entry, so it is written as a direct object
-    auto direct_value = ObjectUtils::Clone<ContainableObjectPtr>(referenced_value);
     direct_value->SetFile(destination_file);
 
     destination_header->Insert(name, direct_value, true);
