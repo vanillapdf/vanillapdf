@@ -684,7 +684,7 @@ void FileWriter::RecalculateStreamLength(StreamObjectPtr obj) {
         return;
     }
 
-    auto stream_data = obj->GetBodyEncoded();
+    auto stream_data = obj->GetBodySerialized();
     auto stream_header = obj->GetHeader();
 
     // Only touch /Length if it does not already match. A fresh direct integer also replaces
@@ -698,7 +698,7 @@ void FileWriter::RecalculateStreamLength(StreamObjectPtr obj) {
     if (!length_matches) {
 
         // Stamp /Length without dirtying: it is derived from the bytes being written, so
-        // dirtying here would send the body-write pass down a different GetBodyEncoded()
+        // dirtying here would send the body-write pass down a different GetBodySerialized()
         // branch and the two would disagree on the size (issue #460).
         // TODO(2.4.0): encode the body once and derive /Length from that buffer at write time.
         IntegerObjectPtr new_length = make_deferred<IntegerObject>(stream_data->size());
