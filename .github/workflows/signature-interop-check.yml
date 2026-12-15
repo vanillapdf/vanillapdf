@@ -83,7 +83,7 @@ jobs:
 
       # ================================================================
       # Forward: vanillapdf.tools signs → pdfsig verifies (RSA, DSA, ECDSA)
-      # NSS 3.98 (Ubuntu 24.04) supports RSA/DSA/ECDSA with SHA-2 and SHA-3.
+      # pdfsig (NSS) verifies RSA/DSA/ECDSA with SHA-2.
       # Ed25519 (EdDSA) is not supported by NSS; covered by pyhanko.
       # ================================================================
 
@@ -119,34 +119,19 @@ jobs:
       # The steps above use the default SHA-256 digest; the certificate of
       # Test_4kRSA_SHA3_512 is signed with SHA3-512, but its signatures are not.
       # OpenSSL does not combine DSA with SHA-3 in CMS, so DSA is left out.
+      # pdfsig cannot verify them: poppler (26.01 to 26.11) maps the SHA-3
+      # digests to unknown although NSS supports them, and reports
+      # "Unknown Validation Failure". pyhanko verifies them below.
       # ================================================================
 
-      - name: "[vanillapdf→pdfsig] Sign RSA-4k digest SHA3-256"
+      - name: "[vanillapdf→pyhanko] Sign RSA-4k digest SHA3-256"
         run: install/bin/vanillapdf.tools sign -s fixtures/sample-document.pdf -d /tmp/vp_rsa_sha3_256.pdf -k fixtures/certificates/Test_4kRSA_SHA3_512.pfx -p test --digest SHA3-256
 
-      - name: "[vanillapdf→pdfsig] Verify RSA-4k digest SHA3-256"
-        run: |
-          output=$(pdfsig -nssdir sql:/tmp/nssdb -nocert /tmp/vp_rsa_sha3_256.pdf)
-          echo "$output"
-          echo "$output" | grep "Signature is Valid"
-
-      - name: "[vanillapdf→pdfsig] Sign RSA-4k digest SHA3-512"
+      - name: "[vanillapdf→pyhanko] Sign RSA-4k digest SHA3-512"
         run: install/bin/vanillapdf.tools sign -s fixtures/sample-document.pdf -d /tmp/vp_rsa_sha3_512.pdf -k fixtures/certificates/Test_4kRSA_SHA3_512.pfx -p test --digest SHA3-512
 
-      - name: "[vanillapdf→pdfsig] Verify RSA-4k digest SHA3-512"
-        run: |
-          output=$(pdfsig -nssdir sql:/tmp/nssdb -nocert /tmp/vp_rsa_sha3_512.pdf)
-          echo "$output"
-          echo "$output" | grep "Signature is Valid"
-
-      - name: "[vanillapdf→pdfsig] Sign EC-384 digest SHA3-384"
+      - name: "[vanillapdf→pyhanko] Sign EC-384 digest SHA3-384"
         run: install/bin/vanillapdf.tools sign -s fixtures/sample-document.pdf -d /tmp/vp_ec_sha3_384.pdf -k fixtures/certificates/Test_EC384_SHA512.pfx -p test --digest SHA3-384
-
-      - name: "[vanillapdf→pdfsig] Verify EC-384 digest SHA3-384"
-        run: |
-          output=$(pdfsig -nssdir sql:/tmp/nssdb -nocert /tmp/vp_ec_sha3_384.pdf)
-          echo "$output"
-          echo "$output" | grep "Signature is Valid"
 
       # ================================================================
       # Forward: vanillapdf.tools signs → pyhanko verifies (RSA, ECDSA, Ed25519, ML-DSA)
