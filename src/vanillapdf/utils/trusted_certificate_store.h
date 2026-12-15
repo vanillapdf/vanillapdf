@@ -37,12 +37,22 @@ public:
     void AddCertificateFromDER(const Buffer& der_data);
 
     /**
-    * \brief Load certificates from directory
-    * \param directory_path Path to directory containing certificate files
+    * \brief Load certificates from an OpenSSL hashed certificate directory
+    * \param directory_path Path to the directory
     *                       Must be UTF-8 encoded on all platforms
     *
-    * Loads all certificate files from the specified directory.
-    * Commonly used for loading from /etc/ssl/certs on Linux.
+    * Passes the path to X509_STORE_load_locations, which OpenSSL reads as a
+    * hashed certificate directory (X509_LOOKUP_hash_dir). Commonly used for
+    * loading from /etc/ssl/certs on Linux.
+    *
+    * - Files are found only by the name <hash>.<N> (CRLs <hash>.r<N>), where
+    *   <hash> is the subject name hash. Other files are ignored.
+    * - Each file holds one certificate or CRL in PEM format. DER is ignored.
+    * - A missing or empty directory is not an error. The files are read on
+    *   demand during verification and then cached.
+    * - The path is a list separated by ';' on Windows and ':' elsewhere.
+    *
+    * `openssl rehash <directory>` creates the hash names.
     */
     void LoadFromDirectory(const std::string& directory_path);
 

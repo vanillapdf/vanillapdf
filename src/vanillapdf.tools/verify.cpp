@@ -250,7 +250,7 @@ void register_verify(CLI::App& app, int& exit_code) {
     auto* command = app.add_subcommand("verify", "Verify PDF signatures");
 
     command->add_option("-f,--file", options->file, "Signed PDF file to verify")->required();
-    command->add_option("-c,--certificates", options->certificates_path, "Trusted certificate store directory (uses system defaults if not specified)");
+    command->add_option("-c,--certificates", options->certificates_path, "Trusted certificate directory in OpenSSL hashed form, <hash>.0 file names created by 'openssl rehash' (uses system defaults if not specified)");
     command->add_option("-l,--license", options->license_file, "License file");
     command->add_flag("--skip-certificate-validation", options->skip_certificate_validation, "Skip X509 certificate chain validation (insecure, for testing only)");
     command->add_flag("--allow-weak-algorithms", options->allow_weak_algorithms, "Allow weak cryptographic algorithms (MD5, SHA-1, RSA < 2048 bits)");

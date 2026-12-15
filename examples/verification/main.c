@@ -71,6 +71,7 @@ int main(int argc, char* argv[]) {
 
     if (argc != 2 && argc != 3) {
         fprintf(stderr, "Usage: %s <signed.pdf> [trusted certificates directory]\n", argv[0]);
+        fprintf(stderr, "The directory must be in OpenSSL hashed form: run 'openssl rehash <directory>'.\n");
         return 1;
     }
 

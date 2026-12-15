@@ -325,8 +325,10 @@ auto trust_store = make_deferred<TrustedCertificateStore>();
 Buffer ca_cert = ReadFile("my-root-ca.pem");
 trust_store->AddCertificateFromPEM(ca_cert);
 
-// Add intermediate certificates from directory
-trust_store->LoadFromDirectory("/path/to/intermediate/certs");
+// Add certificates from an OpenSSL hashed directory: the files must be
+// named <hash>.0, <hash>.1, ... (run `openssl rehash <directory>`).
+// A plain directory of certificate files is not read.
+trust_store->LoadFromDirectory("/path/to/hashed/certs");
 
 // Verify signature
 auto result = DigitalSignatureExtensions::Verify(signature, trust_store.get());
