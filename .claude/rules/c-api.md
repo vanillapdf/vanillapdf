@@ -231,10 +231,10 @@ SignatureStatus_CertificateExpired, SignatureStatus_CertificateNotYetValid,
 SignatureStatus_CertificateRevoked, SignatureStatus_CertificateUntrusted,
 SignatureStatus_DocumentModified, SignatureStatus_WeakAlgorithm,
 SignatureStatus_MissingCertificate, SignatureStatus_Unknown,
-SignatureStatus_MalformedSignature
+SignatureStatus_MalformedSignature, SignatureStatus_UnsupportedSignatureFormat
 ```
 
-Only `SignatureStatus_Invalid` proves that the signed bytes do not match the signature. A /Contents that is not a CMS SignedData, a missing /ByteRange or /Contents, or a /ByteRange outside of the file is `MalformedSignature`.
+Only `SignatureStatus_Invalid` proves that the signed bytes do not match the signature. A /Contents that is not a CMS SignedData, a missing /ByteRange or /Contents, or a /ByteRange outside of the file is `MalformedSignature`; a /SubFilter other than `adbe.pkcs7.detached` / `ETSI.CAdES.detached`, or a CMS with encapsulated content, is `UnsupportedSignatureFormat`.
 
 ### MessageDigestAlgorithmType (c_message_digest_algorithm.h)
 

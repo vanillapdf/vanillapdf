@@ -37,6 +37,21 @@ SignatureVerificationResultPtr DigitalSignatureExtensions::Verify(
         LOG_ERROR_AND_THROW(CryptoErrorException,"Document file is not available");
     }
 
+    // Only the detached CMS encodings are verified. Without a /SubFilter the
+    // value is still tried as a detached CMS.
+    syntax::OutputNameObjectPtr sub_filter;
+    if (signature->SubFilter(sub_filter)) {
+        bool is_detached_cms = sub_filter->Equals(constant::Name::AdbePkcs7Detached)
+            || sub_filter->Equals(constant::Name::EtsiCadesDetached);
+
+        if (!is_detached_cms) {
+            auto sub_filter_value = sub_filter->ToString();
+            spdlog::error("Signature encoding /SubFilter {} is not supported", sub_filter_value);
+            return CreateFailedResult(SignatureVerificationStatus::UnsupportedSignatureFormat,
+                fmt::format("Signature encoding /SubFilter {} is not supported", sub_filter_value));
+        }
+    }
+
     // Extract ByteRange from signature
     OuputByteRangeCollectionPtr byte_range_collection;
     if (!signature->ByteRange(byte_range_collection) || byte_range_collection.empty()) {

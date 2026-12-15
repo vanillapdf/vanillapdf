@@ -26,11 +26,14 @@ extern "C"
     * \param result Output verification result
     *
     * This extension method:
-    * 1. Extracts the ByteRange from the signature
-    * 2. Reads the signed bytes from the document file using ByteRange
-    * 3. Extracts the signature Contents (PKCS#7 blob)
-    * 4. Calls SignatureVerifier_Verify with the extracted data
-    * 5. Returns comprehensive verification result
+    * 1. Checks the /SubFilter: only `adbe.pkcs7.detached` and `ETSI.CAdES.detached`
+    *    are verified, any other value returns \ref SignatureStatus_UnsupportedSignatureFormat.
+    *    A signature without /SubFilter is verified as a detached CMS.
+    * 2. Extracts the ByteRange from the signature
+    * 3. Reads the signed bytes from the document file using ByteRange
+    * 4. Extracts the signature Contents (PKCS#7 blob)
+    * 5. Calls SignatureVerifier_Verify with the extracted data
+    * 6. Returns comprehensive verification result
     *
     * A signature without /ByteRange or /Contents, or with a /ByteRange that lies
     * outside of the file, returns \ref SignatureStatus_MalformedSignature with

@@ -26,7 +26,8 @@ enum class SignatureVerificationStatus {
     WeakAlgorithm,               ///< Weak digest algorithm (MD5, SHA1)
     MissingCertificate,          ///< Signature missing certificate
     Unknown,                     ///< Unable to determine status
-    MalformedSignature           ///< Signature value or byte range cannot be read
+    MalformedSignature,          ///< Signature value or byte range cannot be read
+    UnsupportedSignatureFormat   ///< Signature encoding (/SubFilter) is not supported
 };
 
 /**

@@ -28,6 +28,7 @@ The verification result includes a status code indicating the outcome:
 | `SignatureStatus_WeakAlgorithm` | Weak cryptographic algorithm detected |
 | `SignatureStatus_DocumentModified` | Document modified after signing |
 | `SignatureStatus_MalformedSignature` | The signature cannot be read: /Contents is not a CMS SignedData, /ByteRange or /Contents is missing, or /ByteRange lies outside of the file. Tampering is neither proven nor excluded |
+| `SignatureStatus_UnsupportedSignatureFormat` | The signature encoding is not supported: a /SubFilter other than `adbe.pkcs7.detached` or `ETSI.CAdES.detached`, or a CMS that encapsulates its content |
 
 Only `SignatureStatus_Invalid` proves that the signed bytes do not match the signature.
 
