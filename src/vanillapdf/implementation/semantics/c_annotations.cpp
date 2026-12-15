@@ -5,6 +5,7 @@
 #include "semantics/objects/color.h"
 #include "semantics/objects/date.h"
 #include "semantics/objects/document.h"
+#include "semantics/objects/page_object.h"
 #include "semantics/objects/xobject.h"
 #include "semantics/objects/rectangle.h"
 
@@ -379,6 +380,40 @@ VANILLAPDF_API error_type CALLING_CONVENTION Annotation_SetFlags(AnnotationHandl
     try
     {
         obj->SetFlags(static_cast<AnnotationBase::Flags>(value));
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION Annotation_GetPage(AnnotationHandle* handle, PageObjectHandle** result)
+{
+    AnnotationBase* obj = reinterpret_cast<AnnotationBase*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        OutputPageObjectPtr page;
+        bool contains = obj->GetPage(page);
+        if (!contains) {
+            return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
+        }
+
+        auto ptr = page.AddRefGet();
+        *result = reinterpret_cast<PageObjectHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION Annotation_SetPage(AnnotationHandle* handle, PageObjectHandle* value)
+{
+    AnnotationBase* obj = reinterpret_cast<AnnotationBase*>(handle);
+    PageObject* page = reinterpret_cast<PageObject*>(value);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(page);
+
+    try
+    {
+        obj->SetPage(page);
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS
 }

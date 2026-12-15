@@ -11,6 +11,7 @@
 #include "semantics/objects/document.h"
 #include "semantics/objects/xobject.h"
 #include "semantics/objects/name_dictionary.h"
+#include "semantics/objects/page_object.h"
 #include "semantics/objects/rectangle.h"
 
 #include "semantics/utils/semantic_utils.h"
@@ -382,6 +383,29 @@ bool AnnotationBase::GetColor(OutputColorPtr& result) const {
 void AnnotationBase::SetColor(ColorPtr color) {
     _obj->Remove(constant::Name::C);
     _obj->Insert(constant::Name::C, color->GetObject());
+}
+
+bool AnnotationBase::GetPage(OutputPageObjectPtr& result) const {
+    if (!_obj->Contains(constant::Name::P)) {
+        return false;
+    }
+
+    auto page_dictionary = _obj->FindAs<syntax::DictionaryObjectPtr>(constant::Name::P);
+    result = make_deferred<PageObject>(page_dictionary);
+    return true;
+}
+
+void AnnotationBase::SetPage(PageObjectPtr page) {
+    auto page_dictionary = page->GetObject();
+
+    // /P holds an indirect reference (Table 164) - a direct dictionary
+    // cannot be referenced and would serialize as a dangling 0 0 R
+    if (!page_dictionary->IsIndirect()) {
+        LOG_ERROR_AND_THROW(InvalidParameterException, "The page shall be an indirect object - create it with PageObject::Create(document)");
+    }
+
+    syntax::IndirectReferenceObjectPtr reference = make_deferred<syntax::IndirectReferenceObject>(page_dictionary);
+    _obj->Insert(constant::Name::P, reference, true);
 }
 
 // MarkupAnnotationBase - Markup annotation properties (Table 170)
