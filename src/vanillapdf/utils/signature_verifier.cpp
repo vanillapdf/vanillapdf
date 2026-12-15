@@ -116,7 +116,8 @@ bool SignatureVerifier::IsWeakAlgorithm(CMS_ContentInfo* cms, SignatureVerificat
 }
 
 // Helper to extract certificate chain from CMS signature.
-// Must be called after CMS_verify() so that signer certs are matched to signer infos.
+// Must be called after CMS_verify() or CMS_set1_signers_certs(), so that signer
+// certs are matched to signer infos.
 void SignatureVerifier::ExtractCertificateChain(CMS_ContentInfo* cms, SignatureVerificationResultPtr& result) {
     // Get the first signer's certificate (matched by CMS_verify())
     STACK_OF(CMS_SignerInfo)* si_stack = CMS_get0_SignerInfos(cms);
@@ -485,6 +486,22 @@ SignatureVerificationResultPtr SignatureVerifier::Verify(
         result->SetSignatureValid(false);
         result->SetStatus(SignatureVerificationStatus::Invalid);
         result->SetMessage(fmt::format("Signature verification failed: {}", error));
+
+        // The signer is still reported, so that the caller can name who signed
+        // a document that changed after signing. CMS_verify() usually matched
+        // the signer certificate before it failed; otherwise it is matched here
+        // from the certificates the CMS carries.
+        //
+        // A signer without a matching certificate is not an error: the call
+        // returns 0 and the signer stays unmatched. It returns -1 only when
+        // the CMS is not SignedData; CMS_verify() has failed on it as well.
+        int matched_signers = CMS_set1_signers_certs(cms, nullptr, 0);
+        if (matched_signers < 0) {
+            std::string match_error = CryptoUtils::GetLastOpensslError();
+            spdlog::warn("Could not match the signer certificate of a failed signature: {}", match_error);
+        }
+
+        SignatureVerifier::ExtractCertificateChain(cms, result);
         return result;
     }
 

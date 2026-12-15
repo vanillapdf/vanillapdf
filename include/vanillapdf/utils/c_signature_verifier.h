@@ -239,6 +239,10 @@ extern "C"
 
     /**
     * \brief Get signer's certificate (DER-encoded)
+    *
+    * Available whenever the CMS carries the signer certificate, also when the
+    * signature does not match the signed bytes (\ref SignatureStatus_Invalid).
+    * The same holds for the certificate chain and the signer common name.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationResult_GetSignerCertificate(
         SignatureVerificationResultHandle* handle,
