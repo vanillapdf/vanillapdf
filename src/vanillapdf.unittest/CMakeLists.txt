@@ -42,6 +42,7 @@ set(VANILLAPDF_UNITTEST_SOURCES
     document_test.cpp
     document_info_test.cpp
     incremental_save_test.cpp
+    incremental_signing_test.cpp
     destinations_test.cpp
     fields_test.cpp
     interactive_forms_test.cpp

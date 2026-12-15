@@ -317,8 +317,8 @@ TEST(SignField, NonSignatureFieldIsRejected) {
     EXPECT_EQ(SignFieldInto(document, name, signed_stream), VANILLAPDF_ERROR_PARAMETER_VALUE);
 }
 
-// The signed file is written whole, so a document carrying a signature is refused
-TEST(SignField, AlreadySignedDocumentIsRejected) {
+// A field carries one signature, so a field that is signed already is refused
+TEST(SignField, SignedFieldIsRejected) {
     const std::string name = "VisibleSignature";
 
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> stream;
@@ -337,7 +337,74 @@ TEST(SignField, AlreadySignedDocumentIsRejected) {
     ASSERT_EQ(Document_OpenFile(signed_file, signed_document.out()), VANILLAPDF_ERROR_SUCCESS);
 
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> resigned_stream;
-    EXPECT_EQ(SignFieldInto(signed_document, name, resigned_stream), VANILLAPDF_ERROR_NOT_SUPPORTED);
+    EXPECT_EQ(SignFieldInto(signed_document, name, resigned_stream), VANILLAPDF_ERROR_PARAMETER_VALUE);
+}
+
+// The test certificate is self-signed, so the first pass extracts it and the
+// second trusts it
+static void ExpectFieldSignatureIsValid(DocumentHandle* document, const std::string& name) {
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    HandleGuard<InteractiveFormHandle, InteractiveForm_Release> form;
+    HandleGuard<FieldTreeHandle, FieldTree_Release> field_tree;
+    HandleGuard<FieldHandle, Field_Release> field;
+    HandleGuard<SignatureFieldHandle, SignatureField_Release> signature_field;
+    HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> signature;
+    ASSERT_EQ(Document_GetCatalog(document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetAcroForm(catalog, form.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InteractiveForm_GetFieldTree(form, field_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FieldTree_FindField(field_tree, name.c_str(), static_cast<size_type>(name.size()), field.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureField_FromField(field, signature_field.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureField_GetValue(signature_field, signature.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> trust_store;
+    ASSERT_EQ(TrustedCertificateStore_Create(trust_store.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<SignatureVerificationResultHandle, SignatureVerificationResult_Release> result;
+    ASSERT_EQ(DigitalSignatureExtensions_Verify(signature, document, trust_store, nullptr, result.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<BufferHandle, Buffer_Release> signer_certificate;
+    ASSERT_EQ(SignatureVerificationResult_GetSignerCertificate(result, signer_certificate.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(TrustedCertificateStore_AddCertificateFromDER(trust_store, signer_certificate), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<SignatureVerificationResultHandle, SignatureVerificationResult_Release> trusted_result;
+    ASSERT_EQ(DigitalSignatureExtensions_Verify(signature, document, trust_store, nullptr, trusted_result.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    ASSERT_EQ(SignatureVerificationResult_GetStatus(trusted_result, &status), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(status, SignatureStatus_Valid);
+}
+
+// The second field is signed as an incremental update, so the signature of
+// the first field still verifies
+TEST(SignField, SecondFieldOfSignedDocumentIsSigned) {
+    const std::string first_name = "FirstSignature";
+    const std::string second_name = "SecondSignature";
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    CreateDocument(stream, file, document);
+    AddField(document, first_name, "Sig");
+    AddField(document, second_name, "Sig");
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> first_stream;
+    ASSERT_EQ(SignFieldInto(document, first_name, first_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> first_file;
+    HandleGuard<DocumentHandle, Document_Release> first_document;
+    ASSERT_EQ(File_OpenStream(first_stream, "signed.pdf", first_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_OpenFile(first_file, first_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> second_stream;
+    ASSERT_EQ(SignFieldInto(first_document, second_name, second_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> second_file;
+    HandleGuard<DocumentHandle, Document_Release> second_document;
+    ASSERT_EQ(File_OpenStream(second_stream, "signed.pdf", second_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_OpenFile(second_file, second_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ExpectFieldSignatureIsValid(second_document, first_name);
+    ExpectFieldSignatureIsValid(second_document, second_name);
 }
 
 TEST(SignField, NullChecks) {
