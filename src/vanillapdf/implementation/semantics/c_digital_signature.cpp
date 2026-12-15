@@ -158,7 +158,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION DigitalSignature_GetSubFilter(Digit
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
-VANILLAPDF_API error_type CALLING_CONVENTION DigitalSignature_GetCertificationLevel(DigitalSignatureHandle* handle, CertificationLevel* result) {
+VANILLAPDF_API error_type CALLING_CONVENTION DigitalSignature_GetCertificationLevel(DigitalSignatureHandle* handle, CertificationLevelType* result) {
     DigitalSignature* signature = reinterpret_cast<DigitalSignature*>(handle);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(signature);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(result);

@@ -486,7 +486,7 @@ static void CertifyDocument(
 }
 
 // Reads the access permissions of the certification signature of the document
-static error_type ReadCertification(CatalogHandle* catalog, CertificationLevel* result) {
+static error_type ReadCertification(CatalogHandle* catalog, CertificationLevelType* result) {
     DigitalSignatureHandle* signature = nullptr;
     error_type signature_result = Catalog_GetCertificationSignature(catalog, &signature);
     if (signature_result != VANILLAPDF_ERROR_SUCCESS) {
@@ -520,20 +520,24 @@ TEST(Certification, NotCertified) {
 
 TEST(Certification, CertificationLevels) {
     struct Case {
+        Case(const char* name, TransformPermissions transform_permissions, bigint_type value, CertificationLevelType expected)
+            : name(name), transform_permissions(transform_permissions), value(value), expected(expected) {
+        }
+
         const char* name;
         TransformPermissions transform_permissions;
         bigint_type value;
-        CertificationLevel expected;
+        CertificationLevelType expected;
     };
 
     const Case cases[] = {
-        { "P 1", TransformPermissions::Value, 1, CertificationLevel_NoChanges },
-        { "P 2", TransformPermissions::Value, 2, CertificationLevel_FormFillingAndSigning },
-        { "P 3", TransformPermissions::Value, 3, CertificationLevel_FormFillingSigningAndAnnotations },
+        Case("P 1", TransformPermissions::Value, 1, CertificationLevel_NoChanges),
+        Case("P 2", TransformPermissions::Value, 2, CertificationLevel_FormFillingAndSigning),
+        Case("P 3", TransformPermissions::Value, 3, CertificationLevel_FormFillingSigningAndAnnotations),
 
         // The default is 2 (Table 254)
-        { "no P", TransformPermissions::NoPermissions, 0, CertificationLevel_FormFillingAndSigning },
-        { "no TransformParams", TransformPermissions::NoTransformParams, 0, CertificationLevel_FormFillingAndSigning },
+        Case("no P", TransformPermissions::NoPermissions, 0, CertificationLevel_FormFillingAndSigning),
+        Case("no TransformParams", TransformPermissions::NoTransformParams, 0, CertificationLevel_FormFillingAndSigning),
     };
 
     for (const auto& test_case : cases) {
@@ -543,7 +547,7 @@ TEST(Certification, CertificationLevels) {
         ASSERT_NO_FATAL_FAILURE(CreateCertificationDocument(certification_document));
         ASSERT_NO_FATAL_FAILURE(CertifyDocument(certification_document.file, "DocMDP", test_case.transform_permissions, test_case.value));
 
-        CertificationLevel level = CertificationLevel_Undefined;
+        CertificationLevelType level = CertificationLevel_Undefined;
         ASSERT_EQ(ReadCertification(certification_document.catalog, &level), VANILLAPDF_ERROR_SUCCESS);
         EXPECT_EQ(level, test_case.expected);
     }
@@ -571,7 +575,7 @@ TEST(Certification, CertificationSurvivesSave) {
     HandleGuard<CatalogHandle, Catalog_Release> reload_catalog;
     ASSERT_EQ(Document_GetCatalog(reload_document, reload_catalog.out()), VANILLAPDF_ERROR_SUCCESS);
 
-    CertificationLevel level = CertificationLevel_Undefined;
+    CertificationLevelType level = CertificationLevel_Undefined;
     ASSERT_EQ(ReadCertification(reload_catalog, &level), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_EQ(level, CertificationLevel_NoChanges);
 }
@@ -583,7 +587,7 @@ TEST(Certification, OtherTransformMethodIsNotCertification) {
     ASSERT_NO_FATAL_FAILURE(CreateCertificationDocument(certification_document));
     ASSERT_NO_FATAL_FAILURE(CertifyDocument(certification_document.file, "FieldMDP", TransformPermissions::Value, 1));
 
-    CertificationLevel level = CertificationLevel_Undefined;
+    CertificationLevelType level = CertificationLevel_Undefined;
     EXPECT_EQ(ReadCertification(certification_document.catalog, &level), VANILLAPDF_ERROR_OBJECT_MISSING);
     EXPECT_EQ(level, CertificationLevel_Undefined);
 }
@@ -593,7 +597,7 @@ TEST(Certification, UnknownPermissionsAreRejected) {
     ASSERT_NO_FATAL_FAILURE(CreateCertificationDocument(certification_document));
     ASSERT_NO_FATAL_FAILURE(CertifyDocument(certification_document.file, "DocMDP", TransformPermissions::Value, 4));
 
-    CertificationLevel level = CertificationLevel_Undefined;
+    CertificationLevelType level = CertificationLevel_Undefined;
     EXPECT_EQ(ReadCertification(certification_document.catalog, &level), VANILLAPDF_ERROR_PARSE_EXCEPTION);
     EXPECT_EQ(level, CertificationLevel_Undefined);
 }
@@ -603,7 +607,7 @@ TEST(Certification, NullChecks) {
     ASSERT_NO_FATAL_FAILURE(CreateCertificationDocument(certification_document));
 
     DigitalSignatureHandle* signature = nullptr;
-    CertificationLevel level = CertificationLevel_Undefined;
+    CertificationLevelType level = CertificationLevel_Undefined;
 
     EXPECT_EQ(Catalog_GetCertificationSignature(nullptr, &signature), VANILLAPDF_ERROR_PARAMETER_VALUE);
     EXPECT_EQ(Catalog_GetCertificationSignature(certification_document.catalog, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);

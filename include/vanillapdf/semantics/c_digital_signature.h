@@ -34,7 +34,7 @@ extern "C"
     */
     typedef enum {
         /**
-        * \brief Undefined unitialized default value, triggers error when used
+        * \brief Undefined uninitialized default value, triggers error when used
         */
         CertificationLevel_Undefined = 0,
 
@@ -56,7 +56,7 @@ extern "C"
         * and annotation creation, deletion, and modification (P 3).
         */
         CertificationLevel_FormFillingSigningAndAnnotations
-    } CertificationLevel;
+    } CertificationLevelType;
 
     /**
     * \memberof DigitalSignatureHandle
@@ -166,7 +166,7 @@ extern "C"
     * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the signature has no DocMDP reference, so it is not a certification signature
     * \returns \ref VANILLAPDF_ERROR_PARSE_EXCEPTION if P is not 1, 2 or 3
     */
-    VANILLAPDF_API error_type CALLING_CONVENTION DigitalSignature_GetCertificationLevel(DigitalSignatureHandle* handle, CertificationLevel* result);
+    VANILLAPDF_API error_type CALLING_CONVENTION DigitalSignature_GetCertificationLevel(DigitalSignatureHandle* handle, CertificationLevelType* result);
 
     /**
     * \brief Reinterpret current object as \ref IUnknownHandle
