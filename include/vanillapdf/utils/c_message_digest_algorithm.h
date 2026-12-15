@@ -86,7 +86,26 @@ extern "C"
         /**
         * \brief WHIRLPOOL is a cryptographic hash function designed by Vincent Rijmen.
         */
-        MessageDigestAlgorithmType_WHIRLPOOL
+        MessageDigestAlgorithmType_WHIRLPOOL,
+
+        /**
+        * \brief SHA3-256 of the SHA-3 family (FIPS 202).
+        *
+        * ISO/TS 32001 adds the SHA-3 family to PDF signatures.
+        */
+        MessageDigestAlgorithmType_SHA3_256,
+
+        /**
+        * \brief SHA3-384 of the SHA-3 family (FIPS 202).
+        * \see \ref MessageDigestAlgorithmType_SHA3_256
+        */
+        MessageDigestAlgorithmType_SHA3_384,
+
+        /**
+        * \brief SHA3-512 of the SHA-3 family (FIPS 202).
+        * \see \ref MessageDigestAlgorithmType_SHA3_256
+        */
+        MessageDigestAlgorithmType_SHA3_512
     } MessageDigestAlgorithmType;
 
 #ifdef __cplusplus

@@ -99,6 +99,18 @@ const EVP_MD* CryptoUtils::GetAlgorithm(MessageDigestAlgorithm algorithm) {
         return EVP_whirlpool();
     }
 
+    if (algorithm == MessageDigestAlgorithm::SHA3_256) {
+        return EVP_sha3_256();
+    }
+
+    if (algorithm == MessageDigestAlgorithm::SHA3_384) {
+        return EVP_sha3_384();
+    }
+
+    if (algorithm == MessageDigestAlgorithm::SHA3_512) {
+        return EVP_sha3_512();
+    }
+
     LOG_ERROR_AND_THROW(CryptoErrorException, "Unknown message digest algorithm: {}", static_cast<int>(algorithm));
 }
 

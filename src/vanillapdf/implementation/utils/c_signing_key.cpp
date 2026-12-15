@@ -72,6 +72,12 @@ public:
                 algorithm_type = MessageDigestAlgorithmType_RIPEMD160; break;
             case MessageDigestAlgorithm::WHIRLPOOL:
                 algorithm_type = MessageDigestAlgorithmType_WHIRLPOOL; break;
+            case MessageDigestAlgorithm::SHA3_256:
+                algorithm_type = MessageDigestAlgorithmType_SHA3_256; break;
+            case MessageDigestAlgorithm::SHA3_384:
+                algorithm_type = MessageDigestAlgorithmType_SHA3_384; break;
+            case MessageDigestAlgorithm::SHA3_512:
+                algorithm_type = MessageDigestAlgorithmType_SHA3_512; break;
             default:
                 LOG_ERROR_AND_THROW(CryptoErrorException,"Unknown digest algorithm: {:d}", static_cast<int32_t>(algorithm));
         }
@@ -194,6 +200,12 @@ VANILLAPDF_API error_type CALLING_CONVENTION SigningKey_SignInitialize(
                 cpp_algorithm = MessageDigestAlgorithm::RIPEMD160; break;
             case MessageDigestAlgorithmType_WHIRLPOOL:
                 cpp_algorithm = MessageDigestAlgorithm::WHIRLPOOL; break;
+            case MessageDigestAlgorithmType_SHA3_256:
+                cpp_algorithm = MessageDigestAlgorithm::SHA3_256; break;
+            case MessageDigestAlgorithmType_SHA3_384:
+                cpp_algorithm = MessageDigestAlgorithm::SHA3_384; break;
+            case MessageDigestAlgorithmType_SHA3_512:
+                cpp_algorithm = MessageDigestAlgorithm::SHA3_512; break;
             default:
                 return Errors::SetLastError(VANILLAPDF_ERROR_PARAMETER_VALUE, "Unknown message digest algorithm");
         }
