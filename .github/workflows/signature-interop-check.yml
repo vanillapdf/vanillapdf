@@ -10,6 +10,7 @@ on:
       - 'include/**'
       - 'fixtures/certificates/**'
       - 'fixtures/sample-document.pdf'
+      - 'scripts/pyhanko_sign.py'
       - '.github/workflows/signature-interop-check.yml'
 
   schedule:
@@ -53,8 +54,8 @@ jobs:
           restore-keys: |
             vcpkg-${{ runner.os }}-ubuntu.26.04-x64-
 
-      - name: Install pdfsig
-        run: apt-get update && apt-get install -y poppler-utils libnss3-tools
+      - name: Install pdfsig and qpdf
+        run: apt-get update && apt-get install -y poppler-utils libnss3-tools qpdf
 
       - name: Bootstrap vcpkg
         run: ./external/vcpkg/bootstrap-vcpkg.sh
@@ -82,7 +83,7 @@ jobs:
 
       # ================================================================
       # Forward: vanillapdf.tools signs → pdfsig verifies (RSA, DSA, ECDSA)
-      # NSS 3.98 (Ubuntu 24.04) supports RSA/DSA/ECDSA with SHA-2 and SHA-3.
+      # pdfsig (NSS) verifies RSA/DSA/ECDSA with SHA-2.
       # Ed25519 (EdDSA) is not supported by NSS; covered by pyhanko.
       # ================================================================
 
@@ -114,6 +115,25 @@ jobs:
           echo "$output" | grep "Signature is Valid"
 
       # ================================================================
+      # Forward: the SHA-3 family as the CMS digest (ISO/TS 32001)
+      # The steps above use the default SHA-256 digest; the certificate of
+      # Test_4kRSA_SHA3_512 is signed with SHA3-512, but its signatures are not.
+      # OpenSSL does not combine DSA with SHA-3 in CMS, so DSA is left out.
+      # pdfsig cannot verify them: poppler (26.01 to 26.11) maps the SHA-3
+      # digests to unknown although NSS supports them, and reports
+      # "Unknown Validation Failure". pyhanko verifies them below.
+      # ================================================================
+
+      - name: "[vanillapdf→pyhanko] Sign RSA-4k digest SHA3-256"
+        run: install/bin/vanillapdf.tools sign -s fixtures/sample-document.pdf -d /tmp/vp_rsa_sha3_256.pdf -k fixtures/certificates/Test_4kRSA_SHA3_512.pfx -p test --digest SHA3-256
+
+      - name: "[vanillapdf→pyhanko] Sign RSA-4k digest SHA3-512"
+        run: install/bin/vanillapdf.tools sign -s fixtures/sample-document.pdf -d /tmp/vp_rsa_sha3_512.pdf -k fixtures/certificates/Test_4kRSA_SHA3_512.pfx -p test --digest SHA3-512
+
+      - name: "[vanillapdf→pyhanko] Sign EC-384 digest SHA3-384"
+        run: install/bin/vanillapdf.tools sign -s fixtures/sample-document.pdf -d /tmp/vp_ec_sha3_384.pdf -k fixtures/certificates/Test_EC384_SHA512.pfx -p test --digest SHA3-384
+
+      # ================================================================
       # Forward: vanillapdf.tools signs → pyhanko verifies (RSA, ECDSA, Ed25519, ML-DSA)
       # pyhanko uses OpenSSL and supports SHA-3, EdDSA and ML-DSA.
       # RSA and EC files are reused from the pdfsig steps above.
@@ -138,6 +158,25 @@ jobs:
 
       - name: "[vanillapdf→pyhanko] Verify ML-DSA-65"
         run: pyhanko sign validate --trust /tmp/trust/Test_MLDSA65.pem --trust-replace --no-revocation-check --pretty-print /tmp/vp_mldsa65.pdf
+
+      - name: "[vanillapdf→pyhanko] Verify RSA-4k digest SHA3-256"
+        run: pyhanko sign validate --trust /tmp/trust/Test_4kRSA_SHA3_512.pem --trust-replace --no-revocation-check --pretty-print /tmp/vp_rsa_sha3_256.pdf
+
+      - name: "[vanillapdf→pyhanko] Verify RSA-4k digest SHA3-512"
+        run: pyhanko sign validate --trust /tmp/trust/Test_4kRSA_SHA3_512.pem --trust-replace --no-revocation-check --pretty-print /tmp/vp_rsa_sha3_512.pdf
+
+      - name: "[vanillapdf→pyhanko] Verify EC-384 digest SHA3-384"
+        run: pyhanko sign validate --trust /tmp/trust/Test_EC384_SHA512.pem --trust-replace --no-revocation-check --pretty-print /tmp/vp_ec_sha3_384.pdf
+
+      # qpdf does not validate signatures; it checks that signing left the file
+      # structure intact (cross-reference table, objects, streams)
+      - name: "[vanillapdf→qpdf] Check the structure of the signed files"
+        run: |
+          for file in /tmp/vp_rsa.pdf /tmp/vp_dsa.pdf /tmp/vp_ec.pdf /tmp/vp_ed25519.pdf \
+                      /tmp/vp_rsa_sha3_256.pdf /tmp/vp_rsa_sha3_512.pdf /tmp/vp_ec_sha3_384.pdf; do
+            echo "== $file"
+            qpdf --check "$file"
+          done
 
       # Ed448 is not signed: vanillapdf rejects Ed448 signing as not supported until it
       # can produce the RFC 8419 id-shake256-len digest algorithm, which OpenSSL lacks.
@@ -177,6 +216,15 @@ jobs:
 
       - name: "[pyhanko→vanillapdf] Verify ML-DSA-65"
         run: install/bin/vanillapdf.tools verify -f /tmp/ph_mldsa65.pdf --skip-certificate-validation
+
+      # The pyhanko command line chooses the digest itself (SHA-512), so the
+      # SHA-3 signature is made through the pyhanko API. RSA is left out:
+      # asn1crypto, which pyhanko uses, has no name for the sha3_*_rsa algorithms.
+      - name: "[pyhanko→vanillapdf] Sign EC-384 digest SHA3-384"
+        run: python3 scripts/pyhanko_sign.py --key fixtures/certificates/Test_EC384_SHA512.pfx --password test --digest sha3_384 fixtures/sample-document.pdf /tmp/ph_ec_sha3_384.pdf
+
+      - name: "[pyhanko→vanillapdf] Verify EC-384 digest SHA3-384"
+        run: install/bin/vanillapdf.tools verify -f /tmp/ph_ec_sha3_384.pdf --skip-certificate-validation
 
       # Ed448 reverse verification is skipped: pyhanko follows RFC 8419 3.1 and uses the
       # id-shake256-len digest algorithm (SHAKE256 with ShakeOutputLen=512), which no

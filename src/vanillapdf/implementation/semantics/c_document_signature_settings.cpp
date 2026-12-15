@@ -53,6 +53,12 @@ VANILLAPDF_API error_type CALLING_CONVENTION DocumentSignatureSettings_GetDigest
                 *result = MessageDigestAlgorithmType_RIPEMD160; break;
             case MessageDigestAlgorithm::WHIRLPOOL:
                 *result = MessageDigestAlgorithmType_WHIRLPOOL; break;
+            case MessageDigestAlgorithm::SHA3_256:
+                *result = MessageDigestAlgorithmType_SHA3_256; break;
+            case MessageDigestAlgorithm::SHA3_384:
+                *result = MessageDigestAlgorithmType_SHA3_384; break;
+            case MessageDigestAlgorithm::SHA3_512:
+                *result = MessageDigestAlgorithmType_SHA3_512; break;
             default:
                 return Errors::SetLastError(VANILLAPDF_ERROR_GENERAL, "Unknown message digest algorithm");
         }
@@ -95,6 +101,12 @@ VANILLAPDF_API error_type CALLING_CONVENTION DocumentSignatureSettings_SetDigest
                 algorithm = MessageDigestAlgorithm::RIPEMD160; break;
             case MessageDigestAlgorithmType_WHIRLPOOL:
                 algorithm = MessageDigestAlgorithm::WHIRLPOOL; break;
+            case MessageDigestAlgorithmType_SHA3_256:
+                algorithm = MessageDigestAlgorithm::SHA3_256; break;
+            case MessageDigestAlgorithmType_SHA3_384:
+                algorithm = MessageDigestAlgorithm::SHA3_384; break;
+            case MessageDigestAlgorithmType_SHA3_512:
+                algorithm = MessageDigestAlgorithm::SHA3_512; break;
             default:
                 return Errors::SetLastError(VANILLAPDF_ERROR_GENERAL, "Unknown message digest algorithm");
         }

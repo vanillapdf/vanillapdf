@@ -41,6 +41,18 @@ int process_sign(const SignOptions& options) {
         digest = MessageDigestAlgorithmType_SHA512;
     }
 
+    if (options.digest == "SHA3-256") {
+        digest = MessageDigestAlgorithmType_SHA3_256;
+    }
+
+    if (options.digest == "SHA3-384") {
+        digest = MessageDigestAlgorithmType_SHA3_384;
+    }
+
+    if (options.digest == "SHA3-512") {
+        digest = MessageDigestAlgorithmType_SHA3_512;
+    }
+
     RETURN_ERROR_IF_NOT_SUCCESS(Date_CreateCurrent(signing_time.out()));
 
     RETURN_ERROR_IF_NOT_SUCCESS(DocumentSignatureSettings_Create(signature_settings.out()));
@@ -66,7 +78,7 @@ void register_sign(CLI::App& app, int& exit_code) {
     command->add_option("-k,--key", options->key_file, "PKCS#12 key file containing certificate and private key")->required();
     command->add_option("-p,--password", options->key_password, "Password for the key file");
     command->add_option("-a,--digest", options->digest, "Message digest algorithm (Ed25519 keys require SHA512)")
-        ->check(CLI::IsMember({"SHA256", "SHA384", "SHA512"}))
+        ->check(CLI::IsMember({"SHA256", "SHA384", "SHA512", "SHA3-256", "SHA3-384", "SHA3-512"}))
         ->capture_default_str();
     command->add_option("-l,--license", options->license_file, "License file");
 

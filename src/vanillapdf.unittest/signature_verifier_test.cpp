@@ -43,6 +43,12 @@ static const CertificateTestInfo TEST_CERTIFICATES[] = {
     {TEST_4KRSA_SHA3_512_CERTIFICATE, TEST_4KRSA_SHA3_512_CERTIFICATE_SIZE, "4kRSA_SHA3_512", "test", "Test_4kRSA_SHA3_512", MessageDigestAlgorithmType_SHA256},
     {TEST_EC384_SHA512_CERTIFICATE, TEST_EC384_SHA512_CERTIFICATE_SIZE, "EC384_SHA512", "test", "Test_EC384_SHA512", MessageDigestAlgorithmType_SHA256},
 
+    // The SHA-3 family as the CMS digest (ISO/TS 32001). OpenSSL does not
+    // combine DSA with SHA-3 in CMS, so DSA keys are left out.
+    {TEST_4KRSA_SHA3_512_CERTIFICATE, TEST_4KRSA_SHA3_512_CERTIFICATE_SIZE, "4kRSA_SHA3_512_DigestSHA3_256", "test", "Test_4kRSA_SHA3_512", MessageDigestAlgorithmType_SHA3_256},
+    {TEST_4KRSA_SHA3_512_CERTIFICATE, TEST_4KRSA_SHA3_512_CERTIFICATE_SIZE, "4kRSA_SHA3_512_DigestSHA3_512", "test", "Test_4kRSA_SHA3_512", MessageDigestAlgorithmType_SHA3_512},
+    {TEST_EC384_SHA512_CERTIFICATE, TEST_EC384_SHA512_CERTIFICATE_SIZE, "EC384_SHA512_DigestSHA3_384", "test", "Test_EC384_SHA512", MessageDigestAlgorithmType_SHA3_384},
+
     // Ed25519 CMS signing requires OpenSSL >= 3.2. Older versions (e.g. Ubuntu
     // system 3.0.x) fail in eddsa_digest_signverify_init when SHA-512 is passed as
     // the CMS digest algorithm. On OpenSSL >= 3.2 the signature uses SHA-512 as
@@ -1466,8 +1472,8 @@ TEST_P(CertificateTypeTest, SignAndVerify_Integration) {
               VANILLAPDF_ERROR_SUCCESS) << "Failed to convert to SigningKey for " << cert_info.name;
     ASSERT_NE(signing_key.get(), nullptr);
 
-    // Step 2: Create signature with the digest the key type requires
-    // (SHA-512 for Ed25519 per RFC 8419, SHA-256 for RSA/DSA/EC)
+    // Step 2: Create signature with the digest of the test case
+    // (SHA-512 for Ed25519 per RFC 8419, SHA-2 or SHA-3 for RSA/DSA/EC)
     ASSERT_EQ(SigningKey_SignInitialize(signing_key, cert_info.digest),
               VANILLAPDF_ERROR_SUCCESS) << "Failed to initialize signing for " << cert_info.name;
 

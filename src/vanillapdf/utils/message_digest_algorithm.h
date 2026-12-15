@@ -16,7 +16,12 @@ enum class MessageDigestAlgorithm {
     SHA512,
     MDC2,
     RIPEMD160,
-    WHIRLPOOL
+    WHIRLPOOL,
+
+    // SHA-3 family (FIPS 202), see ISO/TS 32001
+    SHA3_256,
+    SHA3_384,
+    SHA3_512
 };
 
 } // vanillapdf
