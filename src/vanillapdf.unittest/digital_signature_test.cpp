@@ -443,6 +443,110 @@ INSTANTIATE_TEST_SUITE_P(
     }
 );
 
+// Replaces one entry of the signature dictionary in memory. The signature handle
+// does not expose its dictionary, so it is reached through the signature field.
+static void ReplaceSignatureEntry(DocumentHandle* signed_document, const NameObjectHandle* key, ObjectHandle* value) {
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    ASSERT_EQ(Document_GetCatalog(signed_document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InteractiveFormHandle, InteractiveForm_Release> acro_form;
+    ASSERT_EQ(Catalog_GetAcroForm(catalog, acro_form.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FieldTreeHandle, FieldTree_Release> field_tree;
+    ASSERT_EQ(InteractiveForm_GetFieldTree(acro_form, field_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FieldHandle, Field_Release> field;
+    ASSERT_EQ(FieldTree_GetField(field_tree, 0, field.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> field_dictionary;
+    ASSERT_EQ(Field_GetBaseObject(field, field_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // The signature dictionary is the value of the field, the library writes it as an indirect object
+    HandleGuard<ObjectHandle, Object_Release> value_object;
+    ASSERT_EQ(DictionaryObject_Find(field_dictionary, NameConstant_V, value_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> value_reference;
+    ASSERT_EQ(IndirectReferenceObject_FromObject(value_object, value_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> signature_object;
+    ASSERT_EQ(IndirectReferenceObject_GetReferencedObject(value_reference, signature_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> signature_dictionary;
+    ASSERT_EQ(DictionaryObject_FromObject(signature_object, signature_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_InsertConst(signature_dictionary, key, value, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static void CreateIntegerObject(bigint_type value, HandleGuard<ObjectHandle, Object_Release>& result) {
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer;
+    ASSERT_EQ(IntegerObject_CreateFromIntegerValue(value, integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_ToObject(integer, result.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Signs a document, replaces one entry of its signature dictionary and verifies it
+static void ExpectMalformedWithEntry(const NameObjectHandle* key, ObjectHandle* value) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    HandleGuard<FileHandle, File_Release> signed_file;
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+
+    ASSERT_NO_FATAL_FAILURE(ReplaceSignatureEntry(signed_document, key, value));
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    ASSERT_NO_FATAL_FAILURE(VerifyWithSignerTrusted(digital_signature, signed_document, &status));
+    EXPECT_EQ(status, SignatureStatus_MalformedSignature);
+}
+
+// The getters of the signature throw on these types. The verification reports
+// the signature as malformed instead of failing the call.
+TEST(DigitalSignatureVerification, ByteRangeThatIsNoArrayIsMalformed) {
+    HandleGuard<ObjectHandle, Object_Release> byte_range;
+    ASSERT_NO_FATAL_FAILURE(CreateIntegerObject(0, byte_range));
+    ASSERT_NO_FATAL_FAILURE(ExpectMalformedWithEntry(NameConstant_ByteRange, byte_range));
+}
+
+TEST(DigitalSignatureVerification, ByteRangeWithNoIntegerIsMalformed) {
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> byte_range;
+    ASSERT_EQ(ArrayObject_Create(byte_range.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> offset;
+    ASSERT_NO_FATAL_FAILURE(CreateIntegerObject(0, offset));
+    ASSERT_EQ(ArrayObject_Append(byte_range, offset), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> length_name;
+    ASSERT_EQ(NameObject_CreateFromDecodedString("Length", length_name.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> length;
+    ASSERT_EQ(NameObject_ToObject(length_name, length.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_Append(byte_range, length), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> byte_range_object;
+    ASSERT_EQ(ArrayObject_ToObject(byte_range, byte_range_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(ExpectMalformedWithEntry(NameConstant_ByteRange, byte_range_object));
+}
+
+TEST(DigitalSignatureVerification, ByteRangeWithOddCountIsMalformed) {
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> byte_range;
+    ASSERT_EQ(ArrayObject_Create(byte_range.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    const bigint_type values[] = { 0, 10, 20 };
+    for (auto value : values) {
+        HandleGuard<ObjectHandle, Object_Release> value_object;
+        ASSERT_NO_FATAL_FAILURE(CreateIntegerObject(value, value_object));
+        ASSERT_EQ(ArrayObject_Append(byte_range, value_object), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    HandleGuard<ObjectHandle, Object_Release> byte_range_object;
+    ASSERT_EQ(ArrayObject_ToObject(byte_range, byte_range_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(ExpectMalformedWithEntry(NameConstant_ByteRange, byte_range_object));
+}
+
+TEST(DigitalSignatureVerification, ContentsThatAreNoStringAreMalformed) {
+    HandleGuard<ObjectHandle, Object_Release> contents;
+    ASSERT_NO_FATAL_FAILURE(CreateIntegerObject(0, contents));
+    ASSERT_NO_FATAL_FAILURE(ExpectMalformedWithEntry(NameConstant_Contents, contents));
+}
+
 // DigitalSignature ToUnknown/FromUnknown null checks
 
 TEST(DigitalSignature, ToUnknown_NullChecks) {

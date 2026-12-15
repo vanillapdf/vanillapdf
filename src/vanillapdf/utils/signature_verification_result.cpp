@@ -11,6 +11,14 @@ SignatureVerificationResult::SignatureVerificationResult()
     , m_certificate_trusted(false) {
 }
 
+SignatureVerificationResult::SignatureVerificationResult(SignatureVerificationStatus status, std::string_view message)
+    : m_status(status)
+    , m_message(Buffer::CreateFromString(message))
+    , m_signature_valid(false)
+    , m_document_intact(false)
+    , m_certificate_trusted(false) {
+}
+
 SignatureVerificationStatus SignatureVerificationResult::GetStatus() const {
     return m_status;
 }
