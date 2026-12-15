@@ -40,7 +40,7 @@ extern "C"
         SignatureStatus_Invalid,                /**< Signature verification failed */
         SignatureStatus_CertificateExpired,     /**< Certificate has expired */
         SignatureStatus_CertificateNotYetValid, /**< Certificate not yet valid */
-        SignatureStatus_CertificateRevoked,     /**< Certificate has been revoked */
+        SignatureStatus_CertificateRevoked,     /**< Certificate has been revoked. Not returned yet: revocation is not checked, see \ref SignatureVerifier_Verify */
         SignatureStatus_CertificateUntrusted,   /**< Certificate chain not trusted */
         SignatureStatus_DocumentModified,       /**< Document modified after signing */
         SignatureStatus_WeakAlgorithm,          /**< Weak digest algorithm (MD5, SHA1) */
@@ -179,6 +179,16 @@ extern "C"
     *
     * This is a low-level API that operates on raw bytes extracted from PDF.
     * If settings is NULL, default settings are used (all flags disabled).
+    *
+    * The time at which the certificates are validated is set by
+    * \ref SignatureVerificationSettings_SetCheckSigningTimeFlag.
+    *
+    * \note Revocation is not checked. The verification reads no CRL and makes
+    * no OCSP request, also not from the document (/DSS) or from CRL files in a
+    * directory given to \ref TrustedCertificateStore_LoadFromDirectory, so
+    * \ref SignatureStatus_CertificateRevoked is not returned. The verification
+    * does no network I/O. A caller that needs revocation must check it on its
+    * own, for example with the certificate chain of the result.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerifier_Verify(
         const BufferHandle* signed_data,

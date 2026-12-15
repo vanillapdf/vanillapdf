@@ -35,6 +35,8 @@ extern "C"
     * \note The signature must contain valid ByteRange and Contents entries.
     *       The document must be the same document from which the signature was obtained.
     *       If settings is NULL, default settings are used (all flags disabled).
+    *       The validation time and the revocation check (none) are as in
+    *       \ref SignatureVerifier_Verify.
     *
     * \see SignatureVerifier_Verify for low-level signature verification
     */
