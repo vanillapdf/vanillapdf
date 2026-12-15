@@ -749,6 +749,83 @@ void Document::UpdateSignatureFlags(InteractiveFormPtr interactive_form) {
     signature_flags->SetAppendOnly(true);
 }
 
+void Document::EnsureSignaturesSurvive() {
+
+    // An incremental update keeps the signed bytes unchanged
+    bool has_original_revision = HasOriginalRevision();
+    if (has_original_revision) {
+        return;
+    }
+
+    bool has_signature = HasSignature();
+    if (has_signature) {
+        LOG_ERROR_AND_THROW(NotSupportedException, "The document already carries a signature, but it has no revision an incremental update could be appended to");
+    }
+}
+
+bool Document::HasOriginalRevision() const {
+
+    // A recovered file has no cross-reference section /Prev could refer to
+    bool is_recovered = m_holder->IsRecovered();
+    if (is_recovered) {
+        return false;
+    }
+
+    auto chain = m_holder->GetXrefChain();
+    if (chain->Empty()) {
+        return false;
+    }
+
+    // A new document has its section only in memory, without an offset in the file
+    auto newest_xref = chain->Begin()->Value();
+    auto newest_offset = newest_xref->GetOffset();
+    return (newest_offset != constant::BAD_OFFSET);
+}
+
+bool Document::HasSignature() {
+
+    OutputCatalogPtr catalog;
+    if (!GetDocumentCatalog(catalog)) {
+        return false;
+    }
+
+    OuputInteractiveFormPtr interactive_form;
+    if (!catalog->AcroForm(interactive_form)) {
+        return false;
+    }
+
+    OutputFieldTreePtr field_tree;
+    if (!interactive_form->GetFieldTree(field_tree)) {
+        return false;
+    }
+
+    auto field_count = field_tree->GetFieldCount();
+    for (types::size_type index = 0; index < field_count; ++index) {
+        auto field = field_tree->GetField(index);
+        if (field->GetFieldType() != Field::Type::Signature) {
+            continue;
+        }
+
+        auto field_dictionary = field->GetObject();
+        bool is_field_signed = IsFieldSigned(field_dictionary);
+        if (is_field_signed) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool Document::IsFieldSigned(syntax::DictionaryObjectPtr field_dictionary) {
+    if (!field_dictionary->Contains(constant::Name::V)) {
+        return false;
+    }
+
+    auto signature_value = field_dictionary->Find(constant::Name::V);
+    bool is_null = syntax::ObjectUtils::IsType<syntax::NullObjectPtr>(signature_value);
+    return !is_null;
+}
+
 void Document::WriteSignedDocument(FilePtr destination, syntax::DictionaryObjectPtr signature_dictionary, DocumentSignatureSettingsPtr options) {
 
     OutputPointer<ISigningKeyPtr> key;
@@ -768,15 +845,22 @@ void Document::WriteSignedDocument(FilePtr destination, syntax::DictionaryObject
     FileWriter writer;
     writer.Subscribe(signer);
 
-    // TODO:
-    // WriteIncremental is currently too complicated, let's switch to Write
-    // Incremental updates needs to be able to handle removed objects, object stream updates, etc.
-    // writer.WriteIncremental(m_holder, destination);
+    // An incremental update keeps the signed bytes of earlier signatures unchanged (12.8.1)
+    bool has_original_revision = HasOriginalRevision();
+    if (has_original_revision) {
+        writer.WriteIncremental(m_holder, destination);
+        return;
+    }
 
+    // Without an original revision the document is written whole.
+    // Sign and SignField refuse that for a document carrying a signature.
     writer.Write(m_holder, destination);
 }
 
 void Document::Sign(FilePtr destination, DocumentSignatureSettingsPtr options) {
+
+    // Checked before the document is changed
+    EnsureSignaturesSurvive();
 
     auto signature_dictionary = CreateSignatureDictionary(options);
 
@@ -874,6 +958,9 @@ void Document::Sign(FilePtr destination, DocumentSignatureSettingsPtr options) {
 
 void Document::SignField(FilePtr destination, std::string_view qualified_name, DocumentSignatureSettingsPtr options) {
 
+    // Checked before the document is changed
+    EnsureSignaturesSurvive();
+
     OutputCatalogPtr catalog;
     if (!GetDocumentCatalog(catalog)) {
         LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Cannot sign a field in a document without a catalog");
@@ -889,20 +976,6 @@ void Document::SignField(FilePtr destination, std::string_view qualified_name, D
         LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "The interactive form has no field hierarchy");
     }
 
-    // The signed file is written whole, so an existing signature could not survive it
-    auto field_count = field_tree->GetFieldCount();
-    for (types::size_type index = 0; index < field_count; ++index) {
-        auto existing_field = field_tree->GetField(index);
-        if (existing_field->GetFieldType() != Field::Type::Signature) {
-            continue;
-        }
-
-        auto existing_dictionary = existing_field->GetObject();
-        if (existing_dictionary->Contains(constant::Name::V) && !syntax::ObjectUtils::IsType<syntax::NullObjectPtr>(existing_dictionary->Find(constant::Name::V))) {
-            LOG_ERROR_AND_THROW(NotSupportedException, "The document already carries a signature - signing as an incremental update is not supported yet");
-        }
-    }
-
     // Resolving the field here is what establishes that it belongs to this
     // document and is reachable from the form - neither has to be checked
     OuputFieldPtr field;
@@ -916,6 +989,13 @@ void Document::SignField(FilePtr destination, std::string_view qualified_name, D
     }
 
     auto field_dictionary = found_field->GetObject();
+
+    // A field carries one signature, signing it again would replace the first
+    bool is_field_signed = IsFieldSigned(field_dictionary);
+    if (is_field_signed) {
+        LOG_ERROR_AND_THROW(InvalidParameterException, "The field \"{}\" is signed already", qualified_name);
+    }
+
     auto signature_dictionary = CreateSignatureDictionary(options);
 
     auto signature_dictionary_reference = make_deferred<syntax::IndirectReferenceObject>(signature_dictionary);
