@@ -1249,6 +1249,60 @@ TEST(SignatureVerifier, CreateAndVerifySignature) {
     EXPECT_EQ(is_cert_trusted, VANILLAPDF_RV_TRUE);
 }
 
+// The CMS still names its signer when the signed data changed, so the result
+// reports the signer certificate, its common name and the chain
+TEST(SignatureVerifier, ChangedDataStillReportsSigner) {
+    const std::string signed_message = "Hello, World!";
+    const std::string changed_message = "Hello, World?";
+
+    HandleGuard<BufferHandle, Buffer_Release> pkcs12_buffer;
+    HandleGuard<PKCS12KeyHandle, PKCS12Key_Release> pkcs12_key;
+    HandleGuard<SigningKeyHandle, SigningKey_Release> signing_key;
+    HandleGuard<BufferHandle, Buffer_Release> signed_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> changed_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> signature_buffer;
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> trust_store;
+    HandleGuard<SignatureVerificationResultHandle, SignatureVerificationResult_Release> verify_result;
+
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(SIGNING_CERTIFICATE),
+                                     SIGNING_CERTIFICATE_SIZE, pkcs12_buffer.out()),
+              VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PKCS12Key_CreateFromBuffer(pkcs12_buffer, nullptr, pkcs12_key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PKCS12Key_ToSigningKey(pkcs12_key, signing_key.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Buffer_CreateFromData(signed_message.data(), signed_message.size(), signed_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(changed_message.data(), changed_message.size(), changed_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(SigningKey_SignInitialize(signing_key, MessageDigestAlgorithmType_SHA256), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SigningKey_SignUpdate(signing_key, signed_buffer), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SigningKey_SignFinal(signing_key, signature_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SigningKey_SignCleanup(signing_key), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(TrustedCertificateStore_Create(trust_store.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureVerifier_Verify(changed_buffer, signature_buffer, trust_store, nullptr, verify_result.out()),
+              VANILLAPDF_ERROR_SUCCESS);
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    ASSERT_EQ(SignatureVerificationResult_GetStatus(verify_result, &status), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(status, SignatureStatus_Invalid);
+
+    boolean_type is_doc_intact = VANILLAPDF_RV_TRUE;
+    ASSERT_EQ(SignatureVerificationResult_IsDocumentIntact(verify_result, &is_doc_intact), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(is_doc_intact, VANILLAPDF_RV_FALSE);
+
+    HandleGuard<BufferHandle, Buffer_Release> signer_certificate;
+    ASSERT_EQ(SignatureVerificationResult_GetSignerCertificate(verify_result, signer_certificate.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NE(signer_certificate.get(), nullptr);
+
+    HandleGuard<BufferHandle, Buffer_Release> common_name;
+    ASSERT_EQ(SignatureVerificationResult_GetSignerCommonName(verify_result, common_name.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectBufferContent(common_name, "Unit test signer");
+
+    size_type chain_count = 0;
+    ASSERT_EQ(SignatureVerificationResult_GetCertificateChainCount(verify_result, &chain_count), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_GT(chain_count, 0);
+}
+
 // DigitalSignatureExtensions Tests
 
 TEST(DigitalSignatureExtensions, Verify_NullChecks) {
