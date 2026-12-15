@@ -236,7 +236,8 @@ SignatureStatus_MissingCertificate, SignatureStatus_Unknown
 ### MessageDigestAlgorithmType (c_message_digest_algorithm.h)
 
 ```c
-MDNULL, MD2, MD4, MD5, SHA1, SHA224, SHA256, SHA384, SHA512, MDC2, RIPEMD160, WHIRLPOOL
+MDNULL, MD2, MD4, MD5, SHA1, SHA224, SHA256, SHA384, SHA512, MDC2, RIPEMD160, WHIRLPOOL,
+SHA3_256, SHA3_384, SHA3_512
 ```
 
 ## Function Signature Patterns
