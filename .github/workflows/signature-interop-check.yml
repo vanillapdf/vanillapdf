@@ -75,7 +75,7 @@ jobs:
         run: |
           mkdir -p /tmp/trust
           echo -n "test" > /tmp/pass.txt
-          for cert in Test_4kRSA_SHA3_512 Test_EC384_SHA512 Test_ED25519; do
+          for cert in Test_4kRSA_SHA3_512 Test_EC384_SHA512 Test_ED25519 Test_MLDSA65; do
             openssl pkcs12 -in fixtures/certificates/${cert}.pfx -nokeys -passin pass:test 2>/dev/null \
               | openssl x509 > /tmp/trust/${cert}.pem
           done
@@ -114,8 +114,8 @@ jobs:
           echo "$output" | grep "Signature is Valid"
 
       # ================================================================
-      # Forward: vanillapdf.tools signs → pyhanko verifies (RSA, ECDSA, Ed25519)
-      # pyhanko uses OpenSSL and supports SHA-3 and EdDSA.
+      # Forward: vanillapdf.tools signs → pyhanko verifies (RSA, ECDSA, Ed25519, ML-DSA)
+      # pyhanko uses OpenSSL and supports SHA-3, EdDSA and ML-DSA.
       # RSA and EC files are reused from the pdfsig steps above.
       # ================================================================
 
@@ -131,12 +131,20 @@ jobs:
       - name: "[vanillapdf→pyhanko] Verify Ed25519"
         run: pyhanko sign validate --trust /tmp/trust/Test_ED25519.pem --trust-replace --no-revocation-check --pretty-print /tmp/vp_ed25519.pdf
 
+      # ML-DSA (FIPS 204) needs OpenSSL >= 3.5. NSS does not support it, so pdfsig
+      # is left out; pyhanko verifies it.
+      - name: "[vanillapdf→pyhanko] Sign ML-DSA-65"
+        run: install/bin/vanillapdf.tools sign -s fixtures/sample-document.pdf -d /tmp/vp_mldsa65.pdf -k fixtures/certificates/Test_MLDSA65.pfx -p test --digest SHA512
+
+      - name: "[vanillapdf→pyhanko] Verify ML-DSA-65"
+        run: pyhanko sign validate --trust /tmp/trust/Test_MLDSA65.pem --trust-replace --no-revocation-check --pretty-print /tmp/vp_mldsa65.pdf
+
       # Ed448 is not signed: vanillapdf rejects Ed448 signing as not supported until it
       # can produce the RFC 8419 id-shake256-len digest algorithm, which OpenSSL lacks.
       # See https://github.com/vanillapdf/vanillapdf/issues/320
 
       # ================================================================
-      # Reverse: pyhanko signs → vanillapdf.tools verifies (all 4)
+      # Reverse: pyhanko signs → vanillapdf.tools verifies (RSA, ECDSA, Ed25519, ML-DSA)
       # --skip-certificate-validation used because test certificates are
       # self-signed without CA:TRUE; cryptographic validity is what matters.
       # ================================================================
@@ -158,6 +166,17 @@ jobs:
 
       - name: "[pyhanko→vanillapdf] Verify Ed25519"
         run: install/bin/vanillapdf.tools verify -f /tmp/ph_ed25519.pdf --skip-certificate-validation
+
+      # cryptography, which pyhanko uses, cannot load an ML-DSA key from PKCS#12, and
+      # outside of it only in the seed-only format, so the key is extracted to PEM.
+      # The pyhanko command line chooses the SHA-256 digest for ML-DSA-65.
+      - name: "[pyhanko→vanillapdf] Sign ML-DSA-65"
+        run: |
+          openssl pkcs12 -in fixtures/certificates/Test_MLDSA65.pfx -nocerts -nodes -passin pass:test -provparam ml-dsa.output_formats=seed-only -out /tmp/Test_MLDSA65.key.pem
+          pyhanko sign addsig --field "1/0,0,200,200/Signature1" pemder --key /tmp/Test_MLDSA65.key.pem --cert /tmp/trust/Test_MLDSA65.pem --no-pass fixtures/sample-document.pdf /tmp/ph_mldsa65.pdf
+
+      - name: "[pyhanko→vanillapdf] Verify ML-DSA-65"
+        run: install/bin/vanillapdf.tools verify -f /tmp/ph_mldsa65.pdf --skip-certificate-validation
 
       # Ed448 reverse verification is skipped: pyhanko follows RFC 8419 3.1 and uses the
       # id-shake256-len digest algorithm (SHAKE256 with ShakeOutputLen=512), which no

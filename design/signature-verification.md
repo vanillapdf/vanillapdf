@@ -511,6 +511,7 @@ Parameterized tests using diverse algorithms:
 - `TEST_4KRSA_SHA3_512_CERTIFICATE` - 4096-bit RSA with SHA3-512
 - `TEST_EC384_SHA512_CERTIFICATE` - 384-bit EC with SHA-512
 - `TEST_ED25519_CERTIFICATE` - EdDSA (pending signing support)
+- `TEST_MLDSA65_CERTIFICATE` - ML-DSA-65 (FIPS 204), signed with the SHA-512 digest; requires OpenSSL >= 3.5
 
 ### Running Tests
 

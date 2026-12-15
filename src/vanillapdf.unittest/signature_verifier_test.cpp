@@ -51,6 +51,12 @@ static const CertificateTestInfo TEST_CERTIFICATES[] = {
     {TEST_ED25519_CERTIFICATE, TEST_ED25519_CERTIFICATE_SIZE, "ED25519", "test", "Test_ED25519", MessageDigestAlgorithmType_SHA512},
 #endif
 
+    // ML-DSA (FIPS 204) requires OpenSSL >= 3.5. The signature uses SHA-512 as
+    // the CMS digest, which RFC 9882 recommends for every ML-DSA parameter set.
+#if VANILLAPDF_FEATURE_ENCRYPTION && OPENSSL_VERSION_NUMBER >= 0x30500000L
+    {TEST_MLDSA65_CERTIFICATE, TEST_MLDSA65_CERTIFICATE_SIZE, "MLDSA65", "test", "Test_MLDSA65", MessageDigestAlgorithmType_SHA512},
+#endif
+
     // Ed448 signing is rejected as not supported until #320 (see
     // SigningKey.Ed448SignNotSupported). With signed attributes RFC 8419 3.1
     // requires the id-shake256-len digest algorithm, which no OpenSSL release
