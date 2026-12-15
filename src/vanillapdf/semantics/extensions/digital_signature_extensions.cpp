@@ -6,9 +6,11 @@
 #include "semantics/utils/byte_range.h"
 
 #include "syntax/files/file.h"
+#include "syntax/objects/array_object.h"
 #include "syntax/objects/integer_object.h"
 #include "syntax/objects/string_object.h"
 #include "syntax/utils/name_constants.h"
+#include "syntax/utils/object_utils.h"
 
 #include "utils/buffer.h"
 #include "utils/exceptions.h"
@@ -17,13 +19,6 @@
 
 namespace vanillapdf {
 namespace semantics {
-
-static SignatureVerificationResultPtr CreateFailedResult(SignatureVerificationStatus status, std::string_view message) {
-    auto result = make_deferred<SignatureVerificationResult>();
-    result->SetStatus(status);
-    result->SetMessage(message);
-    return result;
-}
 
 SignatureVerificationResultPtr DigitalSignatureExtensions::Verify(
     DigitalSignaturePtr signature,
@@ -37,26 +32,49 @@ SignatureVerificationResultPtr DigitalSignatureExtensions::Verify(
         LOG_ERROR_AND_THROW(CryptoErrorException,"Document file is not available");
     }
 
+    // The entries come from the document. Their types are checked here, because
+    // the getters of DigitalSignature throw on a wrong type, and a signature that
+    // cannot be read is a verification status, not an error of the call.
+    auto signature_dictionary = signature->GetObject();
+
     // Extract ByteRange from signature
-    OuputByteRangeCollectionPtr byte_range_collection;
-    if (!signature->ByteRange(byte_range_collection) || byte_range_collection.empty()) {
-        spdlog::error("Signature does not contain a /ByteRange");
-        return CreateFailedResult(SignatureVerificationStatus::MalformedSignature,
+    syntax::OutputContainableObjectPtr byte_range_found;
+    if (!signature_dictionary->TryFind(constant::Name::ByteRange, byte_range_found)) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
             "Signature does not contain a /ByteRange");
     }
 
+    bool is_integer_array = syntax::ObjectUtils::IsType<syntax::ArrayObjectPtr<syntax::IntegerObjectPtr>>(*byte_range_found);
+    if (!is_integer_array) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "Signature /ByteRange is not an array of integers");
+    }
+
+    auto byte_range_array = syntax::ObjectUtils::ConvertTo<syntax::ArrayObjectPtr<syntax::IntegerObjectPtr>>(*byte_range_found);
+    auto byte_range_value_count = byte_range_array->GetSize();
+    if (byte_range_value_count % 2 != 0) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "Signature /ByteRange has an odd number of values: {}", byte_range_value_count);
+    }
+
+    auto byte_range_collection = make_deferred<ByteRangeCollection>(byte_range_array);
     auto range_count = byte_range_collection->GetSize();
     if (range_count == 0) {
-        spdlog::error("Signature /ByteRange is empty");
-        return CreateFailedResult(SignatureVerificationStatus::MalformedSignature,
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
             "Signature /ByteRange is empty");
     }
 
-    auto signature_dictionary = signature->GetObject();
-    if (!signature_dictionary->Contains(constant::Name::Contents)) {
-        spdlog::error("Signature does not contain /Contents");
-        return CreateFailedResult(SignatureVerificationStatus::MalformedSignature,
+    // Extract Contents from signature
+    syntax::OutputContainableObjectPtr contents_found;
+    if (!signature_dictionary->TryFind(constant::Name::Contents, contents_found)) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
             "Signature does not contain /Contents");
+    }
+
+    bool is_hexadecimal_string = syntax::ObjectUtils::IsType<syntax::HexadecimalStringObjectPtr>(*contents_found);
+    if (!is_hexadecimal_string) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "Signature /Contents is not a hexadecimal string");
     }
 
     // Every range has to lie inside of the file. The check also comes before
@@ -72,9 +90,8 @@ SignatureVerificationResultPtr DigitalSignatureExtensions::Verify(
 
         bool is_negative = (byte_offset < 0) || (length < 0);
         if (is_negative || file_size < byte_offset || file_size - byte_offset < length) {
-            spdlog::error("Signature /ByteRange [{} {}] lies outside of the file of size {}", byte_offset, length, file_size);
-            return CreateFailedResult(SignatureVerificationStatus::MalformedSignature,
-                fmt::format("Signature /ByteRange [{} {}] lies outside of the file of size {}", byte_offset, length, file_size));
+            LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+                "Signature /ByteRange [{} {}] lies outside of the file of size {}", byte_offset, length, file_size);
         }
 
         auto length_converted = ValueConvertUtils::SafeConvert<types::size_type>(length);
@@ -106,7 +123,7 @@ SignatureVerificationResultPtr DigitalSignatureExtensions::Verify(
     }
 
     // Extract signature contents (PKCS#7 blob)
-    auto signature_contents_obj = signature->Contents();
+    auto signature_contents_obj = syntax::ObjectUtils::ConvertTo<syntax::HexadecimalStringObjectPtr>(*contents_found);
 
     // GetValue() returns the decoded bytes (not hex-encoded)
     auto signature_contents = signature_contents_obj->GetValue();

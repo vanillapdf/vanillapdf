@@ -174,7 +174,9 @@ extern "C"
     * match the signature. The verification reports these cases separately:
     * - \ref SignatureStatus_MalformedSignature: the /Contents is not a CMS
     *   SignedData with at least one signer, a signature dictionary has no
-    *   /ByteRange or /Contents, or a /ByteRange lies outside of the file.
+    *   /ByteRange or /Contents, the /ByteRange is not an even number of
+    *   integers or lies outside of the file, or the /Contents is not a
+    *   hexadecimal string.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationResult_GetStatus(
         SignatureVerificationResultHandle* handle,

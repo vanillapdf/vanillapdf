@@ -234,7 +234,7 @@ SignatureStatus_MissingCertificate, SignatureStatus_Unknown,
 SignatureStatus_MalformedSignature
 ```
 
-Only `SignatureStatus_Invalid` proves that the signed bytes do not match the signature. A /Contents that is not a CMS SignedData, a missing /ByteRange or /Contents, or a /ByteRange outside of the file is `MalformedSignature`.
+Only `SignatureStatus_Invalid` proves that the signed bytes do not match the signature. A /Contents that is not a CMS SignedData or not a hexadecimal string, a missing /ByteRange or /Contents, or a /ByteRange that is not an even number of integers or lies outside of the file is `MalformedSignature`.
 
 ### MessageDigestAlgorithmType (c_message_digest_algorithm.h)
 
