@@ -14,6 +14,11 @@ Which files to test is an opt-in allowlist (conformance_check.cfg), keyed by
 corpus-relative path. Passwords for encrypted files come from the corpus
 manifest.json (single source of truth), not the allowlist.
 
+Any qpdf warning fails the check. A warning about a defect the original
+document already carries, which vanillapdf keeps as it is, can be tolerated:
+the ToleratedWarnings section of the config maps such a file to the reason.
+All qpdf warnings are then accepted for that file, errors still fail.
+
 Usage:
     python scripts/conformance_check.py \
         --tools-binary build/.../vanillapdf.tools[.exe] \
@@ -196,14 +201,17 @@ def check_document_id(source_objects, objects):
     return None
 
 
-def check_update_with_qpdf(qpdf_binary, src, dst, password=None):
-    """Return why qpdf does not read the update *dst* of *src* as expected, or None."""
+def check_update_with_qpdf(qpdf_binary, src, dst, password=None, allow_warnings=False):
+    """Return why qpdf does not read the update *dst* of *src* as expected, or None.
+
+    *allow_warnings* is for a file whose warnings qpdf --check found tolerated.
+    """
     # The original is only read, not validated: its warnings do not matter
     rc, source_objects = run_qpdf_json(qpdf_binary, src, password, allow_warnings=True)
     if rc != 0:
         return f"qpdf --json returned {rc} for the original"
 
-    rc, objects = run_qpdf_json(qpdf_binary, dst, password)
+    rc, objects = run_qpdf_json(qpdf_binary, dst, password, allow_warnings=allow_warnings)
     if rc != 0:
         return f"qpdf --json returned {rc}"
 
@@ -314,6 +322,7 @@ def main():
 
     config = load_config(args.config)
     file_list = config.get("Files", [])
+    tolerated_warnings = config.get("ToleratedWarnings", {})
 
     if not file_list:
         print("No files listed in config")
@@ -389,8 +398,13 @@ def main():
                 continue
 
         # Step 3: qpdf --check
-        # Any warning fails as well (qpdf exit code 3), the allowlisted files are saved without any
+        # Any warning fails as well (qpdf exit code 3), unless the config tolerates it for this file
         rc, output = run_qpdf_check(args.qpdf, out_path, password=password)
+        has_tolerated_warnings = (rc == 3) and (rel_path in tolerated_warnings)
+        if has_tolerated_warnings:
+            rc = 0
+            if args.verbose:
+                print(f"  WARN  {rel_path} (tolerated qpdf warnings)")
         if rc != 0:
             failed += 1
             qpdf_failures.append((rel_path, output.strip()))
@@ -402,7 +416,10 @@ def main():
 
         # Step 4: qpdf reads the change the incremental update carries
         if args.mode == "incremental":
-            reason = check_update_with_qpdf(args.qpdf, pdf_path, out_path, password=password)
+            reason = check_update_with_qpdf(
+                args.qpdf, pdf_path, out_path, password=password,
+                allow_warnings=has_tolerated_warnings,
+            )
             if reason is not None:
                 failed += 1
                 update_failures.append((rel_path, reason))
