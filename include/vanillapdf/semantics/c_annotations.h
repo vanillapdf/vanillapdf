@@ -83,7 +83,7 @@ extern "C"
     typedef enum {
 
         /**
-        * \brief Undefined unitialized default value, triggers error when used
+        * \brief Undefined uninitialized default value, triggers error when used
         */
         AnnotationType_Undefined = 0,
         /**
