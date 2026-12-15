@@ -77,6 +77,10 @@ The verification result includes a status code indicating the outcome:
      - Weak cryptographic algorithm detected
    * - :cpp:enumerator:`SignatureStatus_DocumentModified <SignatureVerificationStatusType::SignatureStatus_DocumentModified>`
      - Document modified after signing
+   * - :cpp:enumerator:`SignatureStatus_MalformedSignature <SignatureVerificationStatusType::SignatureStatus_MalformedSignature>`
+     - The signature cannot be read: /Contents is not a hexadecimal string or not a CMS SignedData, /ByteRange or /Contents is missing, or /ByteRange is not an even number of integers or lies outside of the file. Tampering is neither proven nor excluded
+
+Only ``SignatureStatus_Invalid`` proves that the signed bytes do not match the signature.
 
 Weak algorithm detection
 -------------------------

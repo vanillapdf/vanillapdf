@@ -35,6 +35,9 @@ public:
     BufferPtr GetByteRange(types::stream_size begin, types::size_type length);
     IInputStreamPtr GetByteRangeStream(types::stream_size begin, types::size_type length);
 
+    // Size of the input in bytes, so that a byte range can be checked before it is read
+    types::stream_size GetFileSize(void);
+
     std::vector<ObjectPtr> DeepCopyObject(ObjectPtr object);
     std::vector<ObjectPtr> DeepCopyObjects(const std::vector<ObjectPtr>& objects);
     void DeepCopyObject(std::map<ObjectPtr, ObjectPtr>& map, std::map<ObjectPtr, bool>& visited, ObjectPtr original);

@@ -448,25 +448,36 @@ SignatureVerificationResultPtr SignatureVerifier::Verify(
     CMS_ContentInfo* cms = d2i_CMS_ContentInfo(nullptr, &sig_ptr, static_cast<long>(signature_contents.size()));
 
     if (!cms) {
+        // A value that cannot be read proves nothing about the signed bytes
         std::string error = CryptoUtils::GetLastOpensslError();
-        spdlog::error("Failed to parse CMS signature: {}", error);
-
-        result->SetStatus(SignatureVerificationStatus::Invalid);
-        result->SetMessage(fmt::format("Failed to parse CMS signature: {}", error));
-        return result;
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "Failed to parse CMS signature: {}", error);
     }
 
     SCOPE_GUARD([cms]() { CMS_ContentInfo_free(cms); });
+
+    // Check the structure before the cryptographic verification, so that
+    // only a real mismatch of the signed bytes is reported as Invalid
+    const ASN1_OBJECT* content_type = CMS_get0_type(cms);
+    int content_type_nid = OBJ_obj2nid(content_type);
+    if (content_type_nid != NID_pkcs7_signed) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "CMS signature is not a SignedData, content type: {}", content_type_nid);
+    }
+
+    STACK_OF(CMS_SignerInfo)* signer_infos = CMS_get0_SignerInfos(cms);
+    int signer_info_count = sk_CMS_SignerInfo_num(signer_infos);
+    if (signer_info_count <= 0) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "CMS signature contains no signer");
+    }
 
     // Create BIO from signed data
     BIO* data_bio = BIO_new_mem_buf(signed_data.data(), static_cast<int>(signed_data.size()));
     if (!data_bio) {
         std::string error = CryptoUtils::GetLastOpensslError();
-        spdlog::error("Failed to create BIO from signed data: {}", error);
-
-        result->SetStatus(SignatureVerificationStatus::Invalid);
-        result->SetMessage(fmt::format("Failed to create BIO from signed data: {}", error));
-        return result;
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::Invalid,
+            "Failed to create BIO from signed data: {}", error);
     }
 
     SCOPE_GUARD([data_bio]() { BIO_free(data_bio); });

@@ -6,8 +6,11 @@
 #include "semantics/utils/byte_range.h"
 
 #include "syntax/files/file.h"
+#include "syntax/objects/array_object.h"
 #include "syntax/objects/integer_object.h"
 #include "syntax/objects/string_object.h"
+#include "syntax/utils/name_constants.h"
+#include "syntax/utils/object_utils.h"
 
 #include "utils/buffer.h"
 #include "utils/exceptions.h"
@@ -29,24 +32,69 @@ SignatureVerificationResultPtr DigitalSignatureExtensions::Verify(
         LOG_ERROR_AND_THROW(CryptoErrorException,"Document file is not available");
     }
 
+    // The entries come from the document. Their types are checked here, because
+    // the getters of DigitalSignature throw on a wrong type, and a signature that
+    // cannot be read is a verification status, not an error of the call.
+    auto signature_dictionary = signature->GetObject();
+
     // Extract ByteRange from signature
-    OuputByteRangeCollectionPtr byte_range_collection;
-    if (!signature->ByteRange(byte_range_collection) || byte_range_collection.empty()) {
-        LOG_ERROR_AND_THROW(CryptoErrorException,"Signature does not contain valid ByteRange");
+    syntax::OutputContainableObjectPtr byte_range_found;
+    if (!signature_dictionary->TryFind(constant::Name::ByteRange, byte_range_found)) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "Signature does not contain a /ByteRange");
     }
 
-    // Read and concatenate all byte ranges
+    bool is_integer_array = syntax::ObjectUtils::IsType<syntax::ArrayObjectPtr<syntax::IntegerObjectPtr>>(*byte_range_found);
+    if (!is_integer_array) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "Signature /ByteRange is not an array of integers");
+    }
+
+    auto byte_range_array = syntax::ObjectUtils::ConvertTo<syntax::ArrayObjectPtr<syntax::IntegerObjectPtr>>(*byte_range_found);
+    auto byte_range_value_count = byte_range_array->GetSize();
+    if (byte_range_value_count % 2 != 0) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "Signature /ByteRange has an odd number of values: {}", byte_range_value_count);
+    }
+
+    auto byte_range_collection = make_deferred<ByteRangeCollection>(byte_range_array);
     auto range_count = byte_range_collection->GetSize();
     if (range_count == 0) {
-        LOG_ERROR_AND_THROW(CryptoErrorException,"ByteRange collection is empty");
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "Signature /ByteRange is empty");
     }
+
+    // Extract Contents from signature
+    syntax::OutputContainableObjectPtr contents_found;
+    if (!signature_dictionary->TryFind(constant::Name::Contents, contents_found)) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "Signature does not contain /Contents");
+    }
+
+    bool is_hexadecimal_string = syntax::ObjectUtils::IsType<syntax::HexadecimalStringObjectPtr>(*contents_found);
+    if (!is_hexadecimal_string) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "Signature /Contents is not a hexadecimal string");
+    }
+
+    // Every range has to lie inside of the file. The check also comes before
+    // any allocation, because the lengths come from the document.
+    auto file_size = file->GetFileSize();
 
     // Calculate total size of signed data
     types::size_type total_size = 0;
     for (types::size_type i = 0; i < range_count; ++i) {
         auto byte_range = byte_range_collection->GetValue(i);
-        auto length = byte_range->Length();
-        auto length_converted = ValueConvertUtils::SafeConvert<types::size_type>(length->GetIntegerValue());
+        auto byte_offset = byte_range->ByteOffset()->GetIntegerValue();
+        auto length = byte_range->Length()->GetIntegerValue();
+
+        bool is_negative = (byte_offset < 0) || (length < 0);
+        if (is_negative || file_size < byte_offset || file_size - byte_offset < length) {
+            LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+                "Signature /ByteRange [{} {}] lies outside of the file of size {}", byte_offset, length, file_size);
+        }
+
+        auto length_converted = ValueConvertUtils::SafeConvert<types::size_type>(length);
 
         // Perform safe addition to prevent overflows
         total_size = SafeAddition<types::size_type>(total_size, length_converted);
@@ -75,10 +123,7 @@ SignatureVerificationResultPtr DigitalSignatureExtensions::Verify(
     }
 
     // Extract signature contents (PKCS#7 blob)
-    auto signature_contents_obj = signature->Contents();
-    if (signature_contents_obj.empty()) {
-        LOG_ERROR_AND_THROW(CryptoErrorException,"Signature does not contain valid Contents");
-    }
+    auto signature_contents_obj = syntax::ObjectUtils::ConvertTo<syntax::HexadecimalStringObjectPtr>(*contents_found);
 
     // GetValue() returns the decoded bytes (not hex-encoded)
     auto signature_contents = signature_contents_obj->GetValue();
