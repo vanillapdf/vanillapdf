@@ -29,7 +29,7 @@ extern "C"
     typedef enum {
 
         /**
-        * \brief Undefined unitialized default value, triggers error when used
+        * \brief Undefined uninitialized default value, triggers error when used
         */
         TimezoneType_Undefined = 0,
 

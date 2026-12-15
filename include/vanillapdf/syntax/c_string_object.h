@@ -43,7 +43,7 @@ extern "C"
     typedef enum {
 
         /**
-        * \brief Undefined unitialized default value, triggers error when used
+        * \brief Undefined uninitialized default value, triggers error when used
         */
         StringType_Undefined = 0,
 
