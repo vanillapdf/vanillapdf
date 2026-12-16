@@ -64,6 +64,7 @@ set(VANILLAPDF_UNITTEST_SOURCES
 set(VANILLAPDF_UNITTEST_SYNTAX_SOURCES
     syntax/indirect_reference_test.cpp
     syntax/object_number_test.cpp
+    syntax/stream_body_test.cpp
     syntax/xref_test.cpp
 )
 
@@ -79,6 +80,7 @@ set(VANILLAPDF_UNITTEST_HEADERS
     test_data.h
     handle_guard.h
     temp_file.h
+    test_document.h
 )
 
 # Resource files

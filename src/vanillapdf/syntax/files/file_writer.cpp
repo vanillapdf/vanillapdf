@@ -684,7 +684,7 @@ void FileWriter::RecalculateStreamLength(StreamObjectPtr obj) {
         return;
     }
 
-    auto stream_data = obj->GetBodyEncoded();
+    auto stream_data = obj->GetBodySerialized();
     auto stream_header = obj->GetHeader();
 
     // Only touch /Length if it does not already match. A fresh direct integer also replaces
@@ -697,10 +697,12 @@ void FileWriter::RecalculateStreamLength(StreamObjectPtr obj) {
 
     if (!length_matches) {
 
-        // Stamp /Length without dirtying: it is derived from the bytes being written, so
-        // dirtying here would send the body-write pass down a different GetBodyEncoded()
-        // branch and the two would disagree on the size (issue #460).
+        // Stamp /Length without dirtying: it is derived from the bytes being written,
+        // and is not a change of the stream.
+        //
         // TODO(2.4.0): encode the body once and derive /Length from that buffer at write time.
+        //
+        // See also: https://github.com/vanillapdf/vanillapdf/issues/460
         IntegerObjectPtr new_length = make_deferred<IntegerObject>(stream_data->size());
         stream_header->ReplaceSerializationEntry(constant::Name::Length, new_length);
     }

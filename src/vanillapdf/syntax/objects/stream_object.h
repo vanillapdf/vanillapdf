@@ -13,6 +13,26 @@ namespace syntax {
 
 class StreamObject : public Object {
 public:
+
+    // The form of the body that is the original.
+    // The other forms are caches made from the original.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/749
+    enum class BodySource {
+        Undefined = 0,
+
+        // The stored bytes of a stream that was loaded from the file and not changed.
+        // They are decoded with the filters that the header had when the stream was parsed.
+        File,
+
+        // Set with SetBodyEncoded. The bytes are written as they are, only encrypted.
+        Encoded,
+
+        // Set with SetBody, or the buffer from GetBody was changed in place.
+        // The body is encoded with the filters of the header on write.
+        Decoded
+    };
+
     StreamObject();
     StreamObject(const StreamObject&) = delete;
 
@@ -30,11 +50,24 @@ public:
     types::stream_offset GetDataOffset() const;
     void SetDataOffset(types::stream_offset offset);
 
+    BodySource GetBodySource() const;
+
+    // The stored bytes: encoded, and encrypted when the file is encrypted.
+    // For a body that is not from the file, the bytes that a write stores.
     BufferPtr GetBodyRaw() const;
-    BufferPtr GetBody() const;
+
+    // The bytes encoded with the filters, not encrypted
     BufferPtr GetBodyEncoded() const;
-    BufferPtr GetBodyDecrypted() const;
+
+    // The decoded data
+    BufferPtr GetBody() const;
+
+    // The bytes that ToPdfStream writes between stream and endstream:
+    // encoded with the filters, and encrypted for the file
+    BufferPtr GetBodySerialized() const;
+
     void SetBody(BufferPtr value);
+    void SetBodyEncoded(BufferPtr value);
 
     virtual size_t Hash() const override;
     virtual StreamObject* Clone(void) const override;
@@ -49,8 +82,17 @@ private:
     DictionaryObjectPtr _header;
     types::stream_offset _raw_data_offset = constant::BAD_OFFSET;
 
+    mutable BodySource m_body_source = BodySource::Undefined;
+
+    // The /Filter and /DecodeParms of the header when the stream was parsed.
+    // The stored bytes are encoded with them, even after the caller changed the header.
+    // A null object, when the header has no such entry.
+    // An indirect entry is copied as the reference: a later change of the referenced object is not seen.
+    ObjectPtr m_source_filter;
+    ObjectPtr m_source_decode_parameters;
+
     mutable BufferPtr _body_raw;
-    mutable BufferPtr _body_decrypted;
+    mutable BufferPtr _body_encoded;
     mutable BufferPtr _body_decoded;
 
     // Protects concurrent access to the stream data
@@ -58,10 +100,23 @@ private:
 
     BufferPtr LoadBody(types::stream_offset offset) const;
 
+    // Call with _access_lock held
+    void PromoteChangedBody() const;
+
+    // Call without _access_lock held, the comparison can resolve indirect references.
+    // The /Filter or /DecodeParms of the header differs from the copy taken when the stream was parsed.
+    bool IsFilterChanged() const;
+
+    ObjectPtr GetHeaderFilter() const;
+    ObjectPtr GetHeaderDecodeParameters() const;
+
+    BufferPtr DecodeBody(BufferPtr data, ObjectPtr filter, ObjectPtr decode_parameters) const;
+    BufferPtr EncodeBody(BufferPtr data) const;
+    BufferPtr EncryptBody(BufferPtr data) const;
+    BufferPtr DecryptBody(BufferPtr data, ObjectPtr filter, ObjectPtr decode_parameters) const;
+
     BufferPtr EncryptStream(BufferPtr data, types::big_uint obj_number, types::ushort generation_number) const;
     BufferPtr EncryptData(BufferPtr data, types::big_uint obj_number, types::ushort generation_number, NameObjectPtr handler) const;
-    BufferPtr DecryptStream(BufferPtr data, types::big_uint obj_number, types::ushort generation_number) const;
-    BufferPtr DecryptData(BufferPtr data, types::big_uint obj_number, types::ushort generation_number, NameObjectPtr handler) const;
 };
 
 } // syntax
