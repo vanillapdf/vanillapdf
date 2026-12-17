@@ -14,6 +14,25 @@ struct VerifyOptions {
     /* bool check_revocation = false; */
 };
 
+void print_certification_level(CertificationLevelType certification_level) {
+    // The tool does not check that the later changes are permitted
+    printf("Certification: ");
+    switch (certification_level) {
+        case CertificationLevel_NoChanges:
+            printf("no changes permitted\n");
+            break;
+        case CertificationLevel_FormFillingAndSigning:
+            printf("form filling and signing permitted\n");
+            break;
+        case CertificationLevel_FormFillingSigningAndAnnotations:
+            printf("form filling, signing and annotations permitted\n");
+            break;
+        default:
+            printf("UNKNOWN (%d)\n", certification_level);
+            break;
+    }
+}
+
 int process_verify(const VerifyOptions& options) {
     DocumentGuard document;
     FileGuard file;
@@ -39,33 +58,28 @@ int process_verify(const VerifyOptions& options) {
         return VANILLAPDF_TOOLS_ERROR_FAILURE;
     }
 
-    // Get the certification signature, present only in a certified document
+    // Get the certification signature, present only in a certified document.
+    // A certification that cannot be read fails the run, but does not stop the
+    // verification of the signatures.
+    bool certification_readable = true;
+
+    //! [Read certification]
     DigitalSignatureGuard certification_signature;
     error_type certification_result = Catalog_GetCertificationSignature(catalog, certification_signature.out());
     if (certification_result == VANILLAPDF_ERROR_SUCCESS) {
         CertificationLevelType certification_level = CertificationLevel_Undefined;
-        RETURN_ERROR_IF_NOT_SUCCESS(DigitalSignature_GetCertificationLevel(certification_signature, &certification_level));
-
-        // The tool does not check that the later changes are permitted
-        printf("Certification: ");
-        switch (certification_level) {
-            case CertificationLevel_NoChanges:
-                printf("no changes permitted\n");
-                break;
-            case CertificationLevel_FormFillingAndSigning:
-                printf("form filling and signing permitted\n");
-                break;
-            case CertificationLevel_FormFillingSigningAndAnnotations:
-                printf("form filling, signing and annotations permitted\n");
-                break;
-            default:
-                printf("UNKNOWN (%d)\n", certification_level);
-                break;
+        error_type level_result = DigitalSignature_GetCertificationLevel(certification_signature, &certification_level);
+        if (level_result == VANILLAPDF_ERROR_SUCCESS) {
+            print_certification_level(certification_level);
+        } else {
+            printf("Warning: Failed to read the certification level (error %u)\n", level_result);
+            certification_readable = false;
         }
     } else if (certification_result != VANILLAPDF_ERROR_OBJECT_MISSING) {
-        printf("Error: Failed to get the certification signature\n");
-        return VANILLAPDF_TOOLS_ERROR_FAILURE;
+        printf("Warning: Failed to get the certification signature (error %u)\n", certification_result);
+        certification_readable = false;
     }
+    //! [Read certification]
 
     // Get AcroForm
     error_type acroform_result = Catalog_GetAcroForm(catalog, acro_form.out());
@@ -255,6 +269,10 @@ int process_verify(const VerifyOptions& options) {
         if (status != SignatureStatus_Valid) {
             overall_result = VANILLAPDF_TOOLS_ERROR_FAILURE;
         }
+    }
+
+    if (!certification_readable) {
+        overall_result = VANILLAPDF_TOOLS_ERROR_FAILURE;
     }
 
     // Print summary

@@ -168,6 +168,43 @@ Call the verification API and inspect the results:
    :end-before: //! [Verify signature]
    :dedent:
 
+Certified documents
+-------------------
+
+A certified document has a certification signature (DocMDP), referenced from the permissions dictionary of the catalog. The certification states which changes the author permits after signing:
+
+.. list-table::
+   :header-rows: 1
+   :class: wrap
+   :widths: 40 15 45
+
+   * - Level
+     - P entry
+     - Permitted changes
+   * - :cpp:enumerator:`CertificationLevel_NoChanges <CertificationLevelType::CertificationLevel_NoChanges>`
+     - 1
+     - None
+   * - :cpp:enumerator:`CertificationLevel_FormFillingAndSigning <CertificationLevelType::CertificationLevel_FormFillingAndSigning>`
+     - 2 (default)
+     - Filling in forms, instantiating page templates, and signing
+   * - :cpp:enumerator:`CertificationLevel_FormFillingSigningAndAnnotations <CertificationLevelType::CertificationLevel_FormFillingSigningAndAnnotations>`
+     - 3
+     - The changes of level 2, and creating, deleting and changing annotations
+
+Read the certification signature with :cpp:func:`Catalog_GetCertificationSignature <CatalogHandle::Catalog_GetCertificationSignature>` and its level with :cpp:func:`DigitalSignature_GetCertificationLevel <DigitalSignatureHandle::DigitalSignature_GetCertificationLevel>`:
+
+.. literalinclude:: ../../src/vanillapdf.tools/verify.cpp
+   :language: cpp
+   :start-after: //! [Read certification]
+   :end-before: //! [Read certification]
+   :dedent:
+
+The library reads the certification, but does not enforce it:
+
+- A certification is only valid when its signature verifies. Verify the signature as shown above.
+- The library does not check that the changes made after the certification are permitted by the level.
+- The library does not check that the certification signature is the value of a signature field of the document. Compare it with the signature fields before you rely on it.
+
 Security recommendations
 ------------------------
 

@@ -160,7 +160,9 @@ extern "C"
     *
     * The certification signature of a document is returned by
     * \ref CatalogHandle::Catalog_GetCertificationSignature "Catalog_GetCertificationSignature".
-    * A certification is only valid when the signature verifies.
+    * A certification is only valid when the signature verifies. The library
+    * does not check that the changes made after the certification are
+    * permitted by the level.
     * \param handle a handle to the signature
     * \param result a pointer to variable that will contain the certification level upon success
     * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the signature has no DocMDP reference, so it is not a certification signature
