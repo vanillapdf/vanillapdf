@@ -8,6 +8,7 @@
 #include <openssl/buffer.h>
 
 #include <cctype>
+#include <random>
 
 namespace vanillapdf {
 
@@ -181,6 +182,18 @@ bool MiscUtils::CaseInsensitiveCompare(const std::string& left, const std::strin
     };
 
     return std::equal(left.begin(), left.end(), right.begin(), comparison_predicate);
+}
+
+BufferPtr MiscUtils::GenerateUniqueData(types::size_type length) {
+    std::random_device random_device;
+
+    BufferPtr result = make_deferred_container<Buffer>(length);
+    for (decltype(length) i = 0; i < length; ++i) {
+        auto random_value = random_device();
+        (*result)[i] = static_cast<char>(random_value);
+    }
+
+    return result;
 }
 
 } // vanillapdf

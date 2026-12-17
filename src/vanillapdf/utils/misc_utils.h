@@ -21,6 +21,9 @@ public:
     static std::string ExtractFilename(const std::string& path);
     static bool CaseInsensitiveCompare(const std::string& left, const std::string& right);
 
+    // Unique, not secret: not for keys, salts or initialization vectors
+    static BufferPtr GenerateUniqueData(types::size_type length);
+
     template <typename T>
     static T FromChars(const char* const first, const char* const last, const int base = 10) {
 

@@ -108,6 +108,21 @@ void FileWriter::WriteIncremental(FilePtr source, FilePtr destination) {
         throw FileNotInitializedException(destination->GetFilenameString());
     }
 
+    // A recovered file has no cross-reference section the update could refer
+    // to with /Prev (7.5.6)
+    if (source->IsRecovered()) {
+        LOG_ERROR_AND_THROW(NotSupportedException, "Incremental update of a recovered file is not supported");
+    }
+
+    // The original bytes stay encrypted the way they were, so an update
+    // cannot change the encryption of the document
+    if (source->IsEncryptionDirty()) {
+        LOG_ERROR_AND_THROW(NotSupportedException, "Incremental update of a file with changed encryption is not supported");
+    }
+
+    // The update is encrypted the same way as the original bytes
+    SetIncrementalEncryptionData(source, destination);
+
     auto input = source->GetInputStream();
     auto output = destination->GetInputOutputStream();
 
@@ -117,36 +132,37 @@ void FileWriter::WriteIncremental(FilePtr source, FilePtr destination) {
     // Write original data
     CopyStreamContent(input, output);
 
-    // TODO check the there is newline at the end
+    // The new section of the destination, holding copies of all changed entries
+    OutputPointer<XrefBasePtr> incremental_xref;
+    bool has_changes = TryCreateIncrementalXref(source, destination, incremental_xref);
 
-    // Make an extra newline before starting new xref section
-    output->WriteLine();
+    // Without changes, the original bytes are the whole update
+    if (has_changes) {
+        auto new_xref = *incremental_xref;
 
-    // Get all changed entries
-    auto incremental_xref = CreateIncrementalXref(source, destination);
+        // TODO check the there is newline at the end
 
-    // Deep clone of original xref
-    auto new_xref = CloneXref(destination, incremental_xref);
+        // Make an extra newline before starting new xref section
+        output->WriteLine();
 
-    // Insert cloned table to destination xref chain
-    // NOTE: This is required, so that indirect references are accessible
-    auto dest_chain = destination->GetXrefChain();
-    dest_chain->Append(new_xref);
+        // Insert the new section to destination xref chain
+        // NOTE: This is required, so that indirect references are accessible
+        auto dest_chain = destination->GetXrefChain();
+        dest_chain->Append(new_xref);
 
-    // Object stream contents has to be adjusted separately
-    RecalculateObjectStreamContent(dest_chain, new_xref);
+        // Stream length to be adjusted according to calculated size
+        RecalculateStreamsLength(new_xref);
 
-    // Stream length to be adjusted according to calculated size
-    RecalculateStreamsLength(new_xref);
+        // The size covers the whole file, not only the new section
+        auto source_chain = source->GetXrefChain();
+        RecalculateIncrementalXrefSize(source_chain, new_xref);
 
-    // Xref contains the value that indicates number of entries contained
-    RecalculateXrefSize(dest_chain, new_xref);
+        // Write all body objects
+        WriteXrefObjects(output, new_xref);
 
-    // Write all body objects
-    WriteXrefObjects(output, new_xref);
-
-    // Write xref itself to output
-    WriteXref(output, new_xref);
+        // Write xref itself to output
+        WriteXref(output, new_xref);
+    }
 
     // Notify observers
     BeforeOutputFlush(output);
@@ -494,6 +510,11 @@ void FileWriter::SetEncryptionData(FilePtr source, FilePtr destination) {
     // If the source encryption key is set, the user does have the password
     // Possessing the password to the original file means that the user is authorized to save the file
     // Although it seems to be safe I am not going to expose the functionality on the DLL border
+    //
+    // Cloning usually decrypts something in the source, which derives its key, but a
+    // document opened with the default empty password does not have to be decrypted at all.
+    source->EnsureEncryptionKey();
+
     auto source_encryption_key = source->GetEncryptionKey();
     auto source_access_type = source->GetEncryptionAccess();
     auto source_recipient_permissions = source->GetRecipientPermissions();
@@ -502,6 +523,41 @@ void FileWriter::SetEncryptionData(FilePtr source, FilePtr destination) {
 
     // Encryption dictionary needs to be exempted from the encryption explicitly
     destination_encryption_object->SetEncryptionExempted();
+}
+
+void FileWriter::SetIncrementalEncryptionData(FilePtr source, FilePtr destination) {
+
+    // Terminate for unencrypted files
+    if (!source->IsEncrypted()) {
+        return;
+    }
+
+    // The destination holds only the new section, which does not contain the
+    // encryption dictionary, as it is never rewritten. The dictionary of the
+    // source describes the encryption of the whole file, the update included.
+    auto source_encryption_dictionary = source->GetEncryptionDictionary();
+
+    // Not SetEncryptionDictionary, which would mark the encryption as changed
+    destination->SetEncryptionDictionaryInternal(source_encryption_dictionary);
+
+    // A document opened with the default empty password derives its key only
+    // when it decrypts something for the first time:
+    //
+    //   open -> change an object -> save before anything was decrypted
+    //   -> the source has no key yet
+    //   -> the destination would derive its own, from a chain that holds only the new section
+    //
+    // The key is derived in the source, from the trailer the original bytes were encrypted with.
+    source->EnsureEncryptionKey();
+
+    // Possessing the key of the source means that the user is authorized to save the file.
+    // The access and the permissions of a recipient describe what unlocked the source,
+    // the same as in a full save.
+    auto source_encryption_key = source->GetEncryptionKey();
+    auto source_access_type = source->GetEncryptionAccess();
+    auto source_recipient_permissions = source->GetRecipientPermissions();
+    destination->SetRecipientPermissions(source_recipient_permissions);
+    destination->SetEncryptionKey(source_encryption_key, source_access_type);
 }
 
 void FileWriter::RecalculateXrefPrevOffset(XrefBasePtr source, XrefBasePtr prev) {
@@ -677,6 +733,67 @@ void FileWriter::RecalculateXrefSize(XrefChainPtr chain, XrefBasePtr source) {
     size->SetValue(new_size);
 }
 
+void FileWriter::RecalculateIncrementalXrefSize(XrefChainPtr source_chain, XrefBasePtr incremental_xref) {
+
+    // Disabled by the control flag
+    if (!m_recalculate_xref_size) {
+        return;
+    }
+
+    // 7.5.5 File Trailer: "The total number of entries in the file's cross-reference table,
+    // as defined by the combination of the original section and all update sections.
+    // Equivalently, this value shall be 1 greater than the highest object number defined in the file."
+
+    // New objects are allocated into the first section of the source chain, which is never
+    // a virtual table, so the chain covers every object number
+    types::big_uint new_size = 0;
+    for (auto it = source_chain->begin(); it != source_chain->end(); ++it) {
+        auto xref = *it;
+
+        // Virtual tables are not stored in the file, they do not define any object
+        if (xref->GetType() == XrefBase::Type::Virtual) {
+            continue;
+        }
+
+        for (auto& [obj_num, entry] : xref) {
+            new_size = std::max<types::big_uint>(new_size, obj_num + 1);
+        }
+
+        // The previous trailer may cover objects, that are not listed in our entries,
+        // such as the hybrid cross-reference stream. Never go below its size.
+        auto trailer_dictionary = xref->GetTrailerDictionary();
+
+        OutputContainableObjectPtr previous_size_object;
+        bool has_previous_size = trailer_dictionary->TryFind(constant::Name::Size, previous_size_object);
+        if (!has_previous_size) {
+            continue;
+        }
+
+        // A malformed /Size of the source is skipped, the entries still cover the objects
+        bool is_integer = ObjectUtils::IsType<IntegerObjectPtr>(*previous_size_object);
+        if (!is_integer) {
+            auto previous_size_text = previous_size_object->ToString();
+            spdlog::warn("Skipping the trailer /Size, which is not an integer: {}", previous_size_text);
+            continue;
+        }
+
+        auto previous_size = ObjectUtils::ConvertTo<IntegerObjectPtr>(*previous_size_object);
+        auto previous_size_value = previous_size->GetIntegerValue();
+        if (previous_size_value < 0) {
+            spdlog::warn("Skipping the negative trailer /Size: {}", previous_size_value);
+            continue;
+        }
+
+        auto previous_size_converted = ValueConvertUtils::SafeConvert<types::big_uint>(previous_size_value);
+        new_size = std::max<types::big_uint>(new_size, previous_size_converted);
+    }
+
+    IntegerObjectPtr new_size_obj = make_deferred<IntegerObject>(new_size);
+
+    auto trailer_dictionary = incremental_xref->GetTrailerDictionary();
+    trailer_dictionary->Insert(constant::Name::Size, new_size_obj, true);
+}
+
 void FileWriter::RecalculateStreamLength(StreamObjectPtr obj) {
 
     // Disabled by the control flag
@@ -687,23 +804,23 @@ void FileWriter::RecalculateStreamLength(StreamObjectPtr obj) {
     auto stream_data = obj->GetBodyEncoded();
     auto stream_header = obj->GetHeader();
 
-    // Only touch /Length if it does not already match. A fresh direct integer also replaces
-    // any indirect /Length shared between streams.
-    bool length_matches = false;
-    if (stream_header->Contains(constant::Name::Length)) {
-        auto length_obj = stream_header->FindAs<IntegerObjectPtr>(constant::Name::Length);
-        length_matches = (length_obj->GetUnsignedIntegerValue() == stream_data->size());
-    }
-
-    if (!length_matches) {
-
-        // Stamp /Length without dirtying: it is derived from the bytes being written, so
-        // dirtying here would send the body-write pass down a different GetBodyEncoded()
-        // branch and the two would disagree on the size (issue #460).
-        // TODO(2.4.0): encode the body once and derive /Length from that buffer at write time.
-        IntegerObjectPtr new_length = make_deferred<IntegerObject>(stream_data->size());
-        stream_header->ReplaceSerializationEntry(constant::Name::Length, new_length);
-    }
+    // Replace /Length with a direct integer holding the size of the encoded body.
+    // The existing value is not read, an indirect /Length becomes direct as well.
+    //
+    // An indirect /Length cannot be read in an incremental update:
+    //   clone the changed stream -> /Length 4 0 R keeps only the object number
+    //   -> the clone resolves 4 0 R through the destination
+    //   -> the destination holds only the new section, object 4 is missing -> null
+    // And object 4 stays in the original bytes, holding the length of the original body.
+    //
+    // Stamp /Length without dirtying: it is derived from the bytes being written, so
+    // dirtying here would send the body-write pass down a different GetBodyEncoded()
+    // branch and the two would disagree on the size.
+    // TODO(2.4.0): encode the body once and derive /Length from that buffer at write time.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/460
+    IntegerObjectPtr new_length = make_deferred<IntegerObject>(stream_data->size());
+    stream_header->ReplaceSerializationEntry(constant::Name::Length, new_length);
 }
 
 void FileWriter::RecalculateStreamsLength(XrefBasePtr source) {
@@ -869,7 +986,7 @@ XrefBasePtr FileWriter::CloneXref(FilePtr destination, XrefBasePtr source) {
             // Deep clone existing object
             auto new_obj = ObjectUtils::Clone<ObjectPtr>(original_obj);
 
-            // Set new object offset in the destination file
+            // Set the destination file on the new object
             new_obj->SetFile(destination);
 
             // Create new entry in our cloned table
@@ -892,7 +1009,7 @@ XrefBasePtr FileWriter::CloneXref(FilePtr destination, XrefBasePtr source) {
             // Deep clone existing object
             auto new_obj = ObjectUtils::Clone<ObjectPtr>(original_obj);
 
-            // Set new object offset in the destination file
+            // Set the destination file on the new object
             new_obj->SetFile(destination);
 
             auto new_obj_stream_number = compressed_entry->GetObjectStreamNumber();
@@ -1101,9 +1218,326 @@ DictionaryObjectPtr FileWriter::CloneTrailerDictionary(FilePtr source, XrefBaseP
     return new_trailer;
 }
 
-XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destination) {
+bool FileWriter::TryFindIncrementalDocumentKey(XrefChainPtr source_chain, const NameObject& name, OutputContainableObjectPtr& result) {
+
+    // An update trailer does not have to repeat the document keys of an older one:
+    //
+    //   newest trailer: /Size 20 /Prev 900            (no /ID, no /Root)
+    //   older trailer:  /Size 18 /ID [<A> <B>] /Root 1 0 R
+    //
+    // The newest trailer that has the key describes the document.
+    auto end = source_chain->End();
+    for (auto it = source_chain->Begin(); *it != *end; ++(*it)) {
+        auto xref = it->Value();
+        auto trailer = xref->GetTrailerDictionary();
+
+        bool found = trailer->TryFind(name, result);
+        if (found) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+DictionaryObjectPtr FileWriter::CreateIncrementalTrailerDictionary(FilePtr destination, XrefChainPtr source_chain) {
+
+    // The new section is always a cross-reference table. Only the document level
+    // keys are carried over: the stream keys of a cross-reference stream describe
+    // that stream, and /XRefStm belongs to the hybrid section it was written for.
+    DictionaryObjectPtr new_trailer;
+
+    auto source_xref = source_chain->Begin()->Value();
+
+    // Recalculated over the whole file, once the section is complete
+    auto source_size = source_xref->GetSize();
+    IntegerObjectPtr new_size = make_deferred<IntegerObject>(source_size);
+    new_trailer->Insert(constant::Name::Size, new_size);
+
+    // The update refers to the newest section of the source (7.5.6)
+    auto source_offset = source_xref->GetOffset();
+    IntegerObjectPtr new_prev = make_deferred<IntegerObject>(source_offset);
+    new_trailer->Insert(constant::Name::Prev, new_prev);
+
+    // Set document ID
+    OutputPointer<MixedArrayObjectPtr> new_id;
+    bool has_new_id = TryCreateIncrementalDocumentId(source_chain, new_id);
+    if (has_new_id) {
+        new_trailer->Insert(constant::Name::ID, *new_id);
+    }
+
+    // Set document Info
+    OutputContainableObjectPtr info;
+    bool has_info = TryFindIncrementalDocumentKey(source_chain, constant::Name::Info, info);
+    if (has_info) {
+        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(*info);
+        new_trailer->Insert(constant::Name::Info, cloned);
+    }
+
+    // Set document Root
+    OutputContainableObjectPtr root;
+    bool has_root = TryFindIncrementalDocumentKey(source_chain, constant::Name::Root, root);
+    if (has_root) {
+        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(*root);
+        new_trailer->Insert(constant::Name::Root, cloned);
+    }
+
+    // Set encryption dictionary
+    OutputContainableObjectPtr encryption_dictionary;
+    bool has_encryption_dictionary = TryFindIncrementalDocumentKey(source_chain, constant::Name::Encrypt, encryption_dictionary);
+    if (has_encryption_dictionary) {
+        ContainableObjectPtr cloned = ObjectUtils::Clone<ContainableObjectPtr>(*encryption_dictionary);
+        new_trailer->Insert(constant::Name::Encrypt, cloned);
+    }
+
+    // Set encryption exemption
+    auto source_trailer = source_xref->GetTrailerDictionary();
+    if (source_trailer->IsEncryptionExempted()) {
+        new_trailer->SetEncryptionExempted();
+    }
+
+    new_trailer->SetFile(destination);
+    return new_trailer;
+}
+
+bool FileWriter::TryCreateIncrementalDocumentId(XrefChainPtr source_chain, OutputPointer<MixedArrayObjectPtr>& result) {
+
+    // The first element identifies the document and stays, the second one
+    // changes with every update (14.4)
+    MixedArrayObjectPtr new_id;
+
+    // Keep the first element of the source, if it has one
+    bool has_source_id = false;
+    OutputContainableObjectPtr source_id;
+    bool found_source_id = TryFindIncrementalDocumentKey(source_chain, constant::Name::ID, source_id);
+    if (found_source_id) {
+        bool is_array = ObjectUtils::IsType<MixedArrayObjectPtr>(*source_id);
+        if (is_array) {
+            auto source_id_array = ObjectUtils::ConvertTo<MixedArrayObjectPtr>(*source_id);
+            auto source_id_size = source_id_array->GetSize();
+            if (source_id_size > 0) {
+                auto source_permanent_id = source_id_array->GetValue(0);
+                auto permanent_id = ObjectUtils::Clone<ContainableObjectPtr>(source_permanent_id);
+                new_id->Append(permanent_id);
+                has_source_id = true;
+            }
+        }
+    }
+
+    // The keys of an encrypted file are computed from the first element, which
+    // the original bytes do not have, so the update cannot add one
+    OutputContainableObjectPtr encryption_dictionary;
+    bool is_encrypted = TryFindIncrementalDocumentKey(source_chain, constant::Name::Encrypt, encryption_dictionary);
+    if (!has_source_id && is_encrypted) {
+        return false;
+    }
+
+    // The document ID only has to be unique, it is not a secret (14.4)
+    auto changing_id_value = MiscUtils::GenerateUniqueData(16);
+
+    // A document without an ID gets a new one, PDF 2.0 requires it. Both
+    // elements are the same then, as in a newly created document.
+    if (!has_source_id) {
+        auto permanent_id = HexadecimalStringObject::CreateFromDecoded(changing_id_value);
+        new_id->Append(permanent_id);
+    }
+
+    auto changing_id = HexadecimalStringObject::CreateFromDecoded(changing_id_value);
+    new_id->Append(changing_id);
+
+    // The document ID cannot be encrypted as it is used for calculating the keys
+    new_id->SetEncryptionExempted();
+
+    result = new_id;
+    return true;
+}
+
+bool FileWriter::AddDirtyIncrementalEntries(
+    XrefChainPtr source_chain,
+    XrefBasePtr source_xref,
+    FilePtr destination,
+    XrefTablePtr new_table) {
+
+    bool new_entries = false;
+
+    auto table_size = source_xref->GetSize();
+    auto table_items = source_xref->Entries();
+    for (decltype(table_size) i = 0; i < table_size; ++i) {
+        auto entry = table_items[i];
+
+        if (!entry->IsDirty()) {
+            continue;
+        }
+
+        // Only the current revision of an object can be written into the update.
+        //
+        // A file that was updated before has one section per revision, and the
+        // same object number can be listed in several of them:
+        //
+        //   newest section: 12 0 -> offset 5000 (current revision)
+        //   older section:  12 0 -> offset 800  (previous revision)
+        //
+        // The entry of the newest section that lists the number describes the
+        // object (7.5.6). The older entry can still be loaded, for example by
+        // iterating the older section through the C API, and it gets its own
+        // object. A change of that object makes the older entry dirty:
+        //
+        //   iterate the older section -> load 12 0 (previous revision) -> change it
+        //   -> writing the older entry would make the previous revision current
+        //
+        // The chain tells which entry is current. Any other entry is a previous
+        // revision and is skipped, and the caller is told that its change is not saved.
+        bool is_current_entry = source_chain->IsCurrentEntry(entry);
+        if (!is_current_entry) {
+            auto previous_object_number = entry->GetObjectNumber();
+            auto previous_generation_number = entry->GetGenerationNumber();
+            spdlog::warn("Object {} {} was changed in a previous revision, the change is not written into the incremental update",
+                previous_object_number,
+                previous_generation_number);
+
+            continue;
+        }
+
+        // At least one dirty entry was found
+        // meaning that a new xref section will
+        // be created
+        new_entries = true;
+
+        auto new_obj_number = entry->GetObjectNumber();
+        auto new_gen_number = entry->GetGenerationNumber();
+
+        if (entry->GetUsage() == XrefEntryBase::Usage::Used) {
+            auto used_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefUsedEntryPtr>(entry);
+
+            // Entry was released
+            if (!used_entry->HasReference()) {
+                continue;
+            }
+
+            // Deep clone existing object, so the source document keeps its own
+            auto source_obj = used_entry->GetReference();
+            auto obj = ObjectUtils::Clone<ObjectPtr>(source_obj);
+
+            // Set the destination file on the new object
+            obj->SetFile(destination);
+
+            // The body of a changed stream is encoded again with its filters
+            bool is_stream = ObjectUtils::IsType<StreamObjectPtr>(obj);
+            if (is_stream) {
+                auto source_stream = ObjectUtils::ConvertTo<StreamObjectPtr>(source_obj);
+                auto new_stream = ObjectUtils::ConvertTo<StreamObjectPtr>(obj);
+                CopyIncrementalStreamFilters(source_stream, new_stream, destination);
+            }
+
+            auto new_offset = used_entry->GetOffset();
+
+            XrefUsedEntryPtr new_entry = make_deferred<XrefUsedEntry>(
+                new_obj_number,
+                new_gen_number,
+                new_offset);
+
+            new_entry->SetFile(destination);
+            new_entry->SetReference(obj);
+            new_entry->SetInitialized();
+            new_table->Add(new_entry);
+            continue;
+        }
+
+        if (entry->GetUsage() == XrefEntryBase::Usage::Compressed) {
+            auto compressed_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefCompressedEntryPtr>(entry);
+
+            // Deep clone existing object, so the source document keeps its own
+            auto source_obj = compressed_entry->GetReference();
+            auto obj = ObjectUtils::Clone<ObjectPtr>(source_obj);
+
+            // Set the destination file on the new object
+            obj->SetFile(destination);
+
+            // The parser exempts objects in an object stream from the encryption,
+            // because the stream is encrypted as a whole. As a regular object it
+            // is encrypted on its own. Exemptions of its children are kept.
+            obj->SetEncryptionExempted(false);
+
+            // The new section is a table, which cannot refer into an object stream,
+            // and the object stream itself is never rewritten. The object is written
+            // as a regular object instead, its offset is set when it is written.
+            XrefUsedEntryPtr new_entry = make_deferred<XrefUsedEntry>(
+                new_obj_number,
+                new_gen_number,
+                0);
+
+            new_entry->SetFile(destination);
+            new_entry->SetReference(obj);
+            new_entry->SetInitialized();
+            new_table->Add(new_entry);
+            continue;
+        }
+
+        if (entry->GetUsage() == XrefEntryBase::Usage::Free) {
+            auto free_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefFreeEntryPtr>(entry);
+
+            XrefFreeEntryPtr new_entry = make_deferred<XrefFreeEntry>(
+                new_obj_number,
+                new_gen_number);
+
+            new_entry->SetFile(destination);
+            new_entry->SetInitialized();
+            new_table->Add(new_entry);
+            continue;
+        }
+
+        assert(false && "Uncrecognized entry type");
+    }
+
+    return new_entries;
+}
+
+void FileWriter::CopyIncrementalStreamFilters(StreamObjectPtr source, StreamObjectPtr destination, FilePtr destination_file) {
+
+    // The writer reads /Filter and /DecodeParms to encode the body of a changed stream.
+    // The clone resolves its references through the destination, which holds only the new section:
+    //
+    //   /Filter 4 0 R -> resolved through the destination -> object 4 is missing -> null
+    //   -> the body is written unencoded, while the header still names the filter
+    //
+    //   /Filter [4 0 R] -> the array element resolves to null -> the save fails
+    //
+    // The values resolved in the source are stored into the clone as direct objects,
+    // down to the elements of an array and the values of a dictionary.
+    // Object 4 stays in the original bytes, unchanged.
+    auto source_header = source->GetHeader();
+    auto destination_header = destination->GetHeader();
+
+    CopyIncrementalStreamEntry(source_header, destination_header, constant::Name::Filter, destination_file);
+    CopyIncrementalStreamEntry(source_header, destination_header, constant::Name::DecodeParms, destination_file);
+}
+
+void FileWriter::CopyIncrementalStreamEntry(
+    DictionaryObjectPtr source_header,
+    DictionaryObjectPtr destination_header,
+    const NameObject& name,
+    FilePtr destination_file) {
+
+    OutputContainableObjectPtr source_value;
+    bool found = source_header->TryFind(name, source_value);
+    if (!found) {
+        return;
+    }
+
+    // The copy belongs to the source file until SetFile, so its references
+    // still resolve in the source
+    auto source_copy = ObjectUtils::Clone<ContainableObjectPtr>(*source_value);
+    auto direct_value = ObjectUtils::RemoveIndirection(source_copy);
+
+    // A clone has no cross-reference entry, so it is written as a direct object
+    direct_value->SetFile(destination_file);
+
+    destination_header->Insert(name, direct_value, true);
+}
+
+bool FileWriter::TryCreateIncrementalXref(FilePtr source, FilePtr destination, OutputPointer<XrefBasePtr>& result) {
     XrefFreeEntryPtr free_list_head_entry = make_deferred<XrefFreeEntry>(0, constant::MAX_GENERATION_NUMBER);
-    free_list_head_entry->SetFile(source);
+    free_list_head_entry->SetFile(destination);
 
     XrefTablePtr new_table;
     new_table->Add(free_list_head_entry);
@@ -1114,100 +1548,41 @@ XrefBasePtr FileWriter::CreateIncrementalXref(FilePtr source, FilePtr destinatio
     for (auto it = chain->Begin(); *it != *end; ++(*it)) {
         auto xref = it->Value();
 
-        auto table_size = xref->GetSize();
-        auto table_items = xref->Entries();
-        for (decltype(table_size) i = 0; i < table_size; ++i) {
-            auto entry = table_items[i];
-
-            if (!entry->IsDirty()) {
-                continue;
-            }
-
-            // At least one dirty entry was found
-            // meaning that a new xref section will
-            // be created
+        if (AddDirtyIncrementalEntries(chain, xref, destination, new_table)) {
             new_entries = true;
+        }
 
-            auto new_obj_number = entry->GetObjectNumber();
-            auto new_gen_number = entry->GetGenerationNumber();
+        if (xref->GetType() != XrefBase::Type::Table) {
+            continue;
+        }
 
-            if (entry->GetUsage() == XrefEntryBase::Usage::Used) {
-                auto used_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefUsedEntryPtr>(entry);
+        // A hybrid section resolves the objects missing in its table through the
+        // cross-reference stream from /XRefStm (7.5.8.4)
+        auto xref_table = ConvertUtils<XrefBasePtr>::ConvertTo<XrefTablePtr>(xref);
+        if (!xref_table->HasHybridStream()) {
+            continue;
+        }
 
-                // Entry was released
-                if (!used_entry->HasReference()) {
-                    continue;
-                }
-
-                auto obj = used_entry->GetReference();
-                auto new_offset = used_entry->GetOffset();
-
-                XrefUsedEntryPtr new_entry = make_deferred<XrefUsedEntry>(
-                    new_obj_number,
-                    new_gen_number,
-                    new_offset);
-
-                used_entry->ReleaseReference();
-
-                new_entry->SetFile(source);
-                new_entry->SetReference(obj);
-                new_entry->SetInitialized();
-                new_table->Add(new_entry);
-                continue;
-            }
-
-            if (entry->GetUsage() == XrefEntryBase::Usage::Compressed) {
-                auto compressed_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefCompressedEntryPtr>(entry);
-                auto obj = compressed_entry->GetReference();
-                auto new_obj_stream_number = compressed_entry->GetObjectStreamNumber();
-                auto new_index = compressed_entry->GetIndex();
-
-                XrefCompressedEntryPtr new_entry = make_deferred<XrefCompressedEntry>(
-                    new_obj_number,
-                    new_gen_number,
-                    new_obj_stream_number,
-                    new_index);
-
-                compressed_entry->ReleaseReference();
-
-                new_entry->SetFile(source);
-                new_entry->SetReference(obj);
-                new_entry->SetInitialized();
-                new_table->Add(new_entry);
-                continue;
-            }
-
-            if (entry->GetUsage() == XrefEntryBase::Usage::Free) {
-                auto free_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefFreeEntryPtr>(entry);
-
-                XrefFreeEntryPtr new_entry = make_deferred<XrefFreeEntry>(
-                    new_obj_number,
-                    new_gen_number);
-
-                new_entry->SetFile(source);
-                new_entry->SetInitialized();
-                new_table->Add(new_entry);
-                continue;
-            }
-
-            assert(false && "Uncrecognized entry type");
+        auto hybrid_stream = xref_table->GetHybridStream();
+        if (AddDirtyIncrementalEntries(chain, hybrid_stream, destination, new_table)) {
+            new_entries = true;
         }
     }
 
-    // Set trailer
-    auto source_xref = chain->Begin()->Value();
-    auto new_trailer = CloneTrailerDictionary(destination, source_xref);
-
-    // Skip table, if there were no dirty entries
-    if (new_entries) {
-        auto last_xref_offset = source_xref->GetOffset();
-        IntegerObjectPtr new_offset = make_deferred<IntegerObject>(last_xref_offset);
-        new_trailer->Insert(constant::Name::Prev, new_offset, true);
+    // No dirty entries, no section to write
+    if (!new_entries) {
+        return false;
     }
 
-    new_table->SetTrailerDictionary(new_trailer);
+    // Set trailer
+    auto new_trailer = CreateIncrementalTrailerDictionary(destination, chain);
 
-    return new_table;
+    new_table->SetTrailerDictionary(new_trailer);
+    new_table->SetFile(destination);
+    new_table->SetInitialized();
+
+    result = new_table;
+    return true;
 }
 
 void FileWriter::WriteEntry(IOutputStreamPtr output, XrefUsedEntryBasePtr entry) {

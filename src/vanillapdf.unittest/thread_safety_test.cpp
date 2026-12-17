@@ -1,6 +1,7 @@
 #include "unittest.h"
 #include "handle_guard.h"
 #include "test_data.h"
+#include "test_fixtures.h"
 
 #include <thread>
 #include <vector>
@@ -1432,96 +1433,20 @@ TEST(DocumentCreateThreadSafety, CreateOnAlreadyOpenFileFails) {
     EXPECT_EQ(second_doc.get(), nullptr);
 }
 
-// Creates a document with streams whose /Length is an indirect reference
-// to a separate integer object, and saves it into the given memory stream.
-// The stream lengths match the bodies, so the writer keeps them indirect.
-static void SaveDocumentWithIndirectStreamLengths(
-    int stream_count,
-    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& saved_io_stream
+// Writes fixtures/indirect-stream-length.pdf into a memory stream: a file with
+// one stream whose /Length is an indirect reference to a separate integer object.
+// The writer always writes a direct /Length, so it cannot produce this file.
+static void CreateFileWithIndirectStreamLength(
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& io_stream
 ) {
-    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
-    HandleGuard<FileHandle, File_Release> file;
-    HandleGuard<DocumentHandle, Document_Release> document;
+    auto fixture_data = reinterpret_cast<string_type>(INDIRECT_STREAM_LENGTH_PDF);
+    auto fixture_size = static_cast<size_type>(INDIRECT_STREAM_LENGTH_PDF_SIZE);
+
+    HandleGuard<BufferHandle, Buffer_Release> fixture_buffer;
+    ASSERT_EQ(Buffer_CreateFromData(fixture_data, fixture_size, fixture_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
 
     ASSERT_EQ(InputOutputStream_CreateFromMemory(io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(File_CreateStream(io_stream, "indirect_length_source", file.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(Document_CreateFile(file, document.out()), VANILLAPDF_ERROR_SUCCESS);
-
-    // The writer saves only reachable objects, so the streams are listed in the page dictionary
-    HandleGuard<CatalogHandle, Catalog_Release> catalog;
-    HandleGuard<PageTreeHandle, PageTree_Release> pages;
-    HandleGuard<PageObjectHandle, PageObject_Release> page;
-    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
-
-    ASSERT_EQ(Document_GetCatalog(document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(Catalog_GetPages(catalog, pages.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(PageObject_CreateFromDocument(document, page.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(PageTree_AppendPage(pages, page), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
-
-    HandleGuard<ArrayObjectHandle, ArrayObject_Release> stream_array;
-    HandleGuard<ObjectHandle, Object_Release> stream_array_object;
-    HandleGuard<NameObjectHandle, NameObject_Release> stream_array_key;
-
-    ASSERT_EQ(ArrayObject_Create(stream_array.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(ArrayObject_ToObject(stream_array, stream_array_object.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(NameObject_CreateFromEncodedString("TestStreams", stream_array_key.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(DictionaryObject_Insert(page_dictionary, stream_array_key, stream_array_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
-
-    HandleGuard<NameObjectHandle, NameObject_Release> length_key;
-    ASSERT_EQ(NameObject_CreateFromEncodedString("Length", length_key.out()), VANILLAPDF_ERROR_SUCCESS);
-
-    for (int i = 0; i < stream_count; ++i) {
-        std::string contents = "BT /F1 12 Tf 72 712 Td (Stream number " + std::to_string(i) + ") Tj ET";
-
-        // The length is a separate indirect object
-        HandleGuard<IntegerObjectHandle, IntegerObject_Release> length;
-        HandleGuard<ObjectHandle, Object_Release> length_object;
-        HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release> length_entry;
-
-        ASSERT_EQ(IntegerObject_Create(length.out()), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(IntegerObject_SetIntegerValue(length, contents.size()), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(IntegerObject_ToObject(length, length_object.out()), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(File_AllocateNewEntry(file, length_entry.out()), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(XrefUsedEntry_SetReference(length_entry, length_object), VANILLAPDF_ERROR_SUCCESS);
-
-        HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> length_reference;
-        HandleGuard<ObjectHandle, Object_Release> length_reference_object;
-
-        ASSERT_EQ(IndirectReferenceObject_Create(length_reference.out()), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(length_reference, length_object), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(IndirectReferenceObject_ToObject(length_reference, length_reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
-
-        // The stream refers to its length indirectly
-        HandleGuard<StreamObjectHandle, StreamObject_Release> stream;
-        HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> stream_header;
-        HandleGuard<BufferHandle, Buffer_Release> body;
-        HandleGuard<ObjectHandle, Object_Release> stream_object;
-        HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release> stream_entry;
-
-        ASSERT_EQ(StreamObject_Create(stream.out()), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(Buffer_CreateFromData(contents.data(), contents.size(), body.out()), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(StreamObject_SetBody(stream, body), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(StreamObject_GetHeader(stream, stream_header.out()), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(DictionaryObject_Insert(stream_header, length_key, length_reference_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(StreamObject_ToObject(stream, stream_object.out()), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(File_AllocateNewEntry(file, stream_entry.out()), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(XrefUsedEntry_SetReference(stream_entry, stream_object), VANILLAPDF_ERROR_SUCCESS);
-
-        HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> stream_reference;
-        HandleGuard<ObjectHandle, Object_Release> stream_reference_object;
-
-        ASSERT_EQ(IndirectReferenceObject_Create(stream_reference.out()), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(stream_reference, stream_object), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(IndirectReferenceObject_ToObject(stream_reference, stream_reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(ArrayObject_Append(stream_array, stream_reference_object), VANILLAPDF_ERROR_SUCCESS);
-    }
-
-    HandleGuard<FileHandle, File_Release> saved_file;
-
-    ASSERT_EQ(InputOutputStream_CreateFromMemory(saved_io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(File_CreateStream(saved_io_stream, "indirect_length_saved", saved_file.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(Document_SaveFile(document, saved_file), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InputOutputStream_WriteBuffer(io_stream, fixture_buffer), VANILLAPDF_ERROR_SUCCESS);
 }
 
 // Collects the used entries of every xref section of an initialized file,
@@ -1608,19 +1533,21 @@ static bool CollectUsedEntries(
 //
 // Both threads load every object of a freshly opened file, in opposite orders,
 // so that one of them parses a stream while the other initializes its length.
+// A single stream is enough: with the old lock order the case deadlocked on
+// every run.
 // Reaching the assertions at all is the point of the case, a regression
 // deadlocks rather than fails.
 //
 // See also: https://github.com/vanillapdf/vanillapdf/issues/696
 TEST(XrefEntryThreadSafety, ConcurrentInitializeWithIndirectStreamLength) {
-    constexpr int STREAM_COUNT = 64;
+    constexpr int STREAM_COUNT = 1;
     constexpr int ITERATIONS = 2000;
 
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_io_stream;
-    SaveDocumentWithIndirectStreamLengths(STREAM_COUNT, saved_io_stream);
+    CreateFileWithIndirectStreamLength(saved_io_stream);
     ASSERT_FALSE(HasFatalFailure());
 
-    // Verify serially that the saved file has the indirect lengths,
+    // Verify serially that the file has the indirect length,
     // otherwise the race below would not exercise the nested initialization
     {
         HandleGuard<FileHandle, File_Release> file;
@@ -1656,7 +1583,7 @@ TEST(XrefEntryThreadSafety, ConcurrentInitializeWithIndirectStreamLength) {
         }
 
         ASSERT_EQ(indirect_length_count, STREAM_COUNT)
-            << "the saved file must keep every stream /Length as an indirect reference";
+            << "the stream of the file must have an indirect /Length";
     }
 
     std::atomic<int> error_count = 0;

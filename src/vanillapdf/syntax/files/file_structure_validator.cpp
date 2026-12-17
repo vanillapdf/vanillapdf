@@ -98,6 +98,12 @@ void FileStructureValidator::ValidateTrailerDictionaries(FilePtr file, FileStruc
             types::big_uint max_object_number = 0;
             for (auto xref_iter = chain->Begin(); xref_iter->IsValid(); ++(*xref_iter)) {
                 auto current_xref = xref_iter->Value();
+
+                // Virtual tables are not stored in the file, they do not define any object
+                if (current_xref->GetType() == XrefBase::Type::Virtual) {
+                    continue;
+                }
+
                 auto entries = current_xref->Entries();
                 for (auto entry : entries) {
                     auto obj_num = entry->GetObjectNumber();
@@ -132,6 +138,12 @@ void FileStructureValidator::ValidateXrefEntries(FilePtr file, types::stream_siz
 
     for (auto xref_iter = chain->Begin(); xref_iter->IsValid(); ++(*xref_iter)) {
         auto xref = xref_iter->Value();
+
+        // Virtual tables are not stored in the file, their entries have no offset to validate
+        if (xref->GetType() == XrefBase::Type::Virtual) {
+            continue;
+        }
+
         auto entries = xref->Entries();
 
         for (auto entry : entries) {

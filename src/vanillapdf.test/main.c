@@ -27,6 +27,7 @@ int main(int argc, char *argv[]) {
     string_type signing_cert_file = NULL;
     string_type signing_cert_password = NULL;
     boolean_type is_encrypted = VANILLAPDF_RV_FALSE;
+    boolean_type is_recovered = VANILLAPDF_RV_FALSE;
     boolean_type quiet_mode = VANILLAPDF_RV_FALSE;
     boolean_type skip_process = VANILLAPDF_RV_FALSE;
     boolean_type skip_save = VANILLAPDF_RV_FALSE;
@@ -192,9 +193,11 @@ int main(int argc, char *argv[]) {
         RETURN_ERROR_IF_NOT_SUCCESS(process_document_edit(document, password, cert_path, cert_password, 0));
     }
 
-    // TODO: This is still broken
-    if (skip_incremental_save != VANILLAPDF_RV_TRUE) {
-        //RETURN_ERROR_IF_NOT_SUCCESS(process_document_save_incremental(document, 0));
+    // A recovered file has no cross-reference section an update could refer to
+    RETURN_ERROR_IF_NOT_SUCCESS(File_IsRecovered(file, &is_recovered));
+
+    if (skip_incremental_save != VANILLAPDF_RV_TRUE && is_recovered != VANILLAPDF_RV_TRUE) {
+        RETURN_ERROR_IF_NOT_SUCCESS(process_document_save_incremental(document, password, cert_path, cert_password, 0));
     }
 
     RETURN_ERROR_IF_NOT_SUCCESS(Document_Release(document));
