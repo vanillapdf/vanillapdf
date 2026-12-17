@@ -2184,9 +2184,13 @@ error_type process_field_subtree(FieldHandle* obj, int nested) {
 
         RETURN_ERROR_IF_NOT_SUCCESS(Field_GetChild(obj, i, &child));
 
-        // Every child reached from a node reports that node as its parent
-        RETURN_ERROR_IF_NOT_SUCCESS(Field_GetParent(child, &parent));
-        RETURN_ERROR_IF_NOT_SUCCESS(Field_Release(parent));
+        // Every child reached from a node should report that node as its parent.
+        // The file "request_for_taxpayer.pdf" is broken: macOS Quartz wrote the filled widgets
+        // again without /Parent, but left them in /Kids of their parent field.
+        //
+        // See also: https://github.com/vanillapdf/vanillapdf/issues/780
+        RETURN_ERROR_IF_NOT_SUCCESS_OPTIONAL(Field_GetParent(child, &parent),
+            Field_Release(parent));
 
         RETURN_ERROR_IF_NOT_SUCCESS(process_field(child, nested + 1));
         RETURN_ERROR_IF_NOT_SUCCESS(process_field_subtree(child, nested + 1));
