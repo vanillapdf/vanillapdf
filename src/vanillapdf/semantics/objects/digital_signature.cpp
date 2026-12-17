@@ -5,6 +5,7 @@
 #include "semantics/utils/semantic_exceptions.h"
 
 #include "syntax/utils/name_constants.h"
+#include "syntax/exceptions/syntax_exceptions.h"
 
 namespace vanillapdf {
 namespace semantics {
@@ -102,6 +103,53 @@ bool DigitalSignature::Certificate(syntax::OutputStringObjectPtr& result) {
 
     result = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::Cert);
     return true;
+}
+
+bool DigitalSignature::GetCertificationLevel(CertificationLevel& result) const {
+    if (!_obj->Contains(constant::Name::Reference)) {
+        return false;
+    }
+
+    auto references = _obj->FindAs<syntax::ArrayObjectPtr<syntax::DictionaryObjectPtr>>(constant::Name::Reference);
+    auto reference_count = references->GetSize();
+
+    for (types::size_type index = 0; index < reference_count; ++index) {
+        auto reference = references->GetValue(index);
+        if (!reference->Contains(constant::Name::TransformMethod)) {
+            continue;
+        }
+
+        auto transform_method = reference->FindAs<syntax::NameObjectPtr>(constant::Name::TransformMethod);
+        if (transform_method != constant::Name::DocMDP) {
+            continue;
+        }
+
+        // The default access permissions are 2 (Table 254)
+        types::big_int permissions = 2;
+        if (reference->Contains(constant::Name::TransformParams)) {
+            auto transform_params = reference->FindAs<syntax::DictionaryObjectPtr>(constant::Name::TransformParams);
+            if (transform_params->Contains(constant::Name::P)) {
+                auto permissions_object = transform_params->FindAs<syntax::IntegerObjectPtr>(constant::Name::P);
+                permissions = permissions_object->GetIntegerValue();
+            }
+        }
+
+        switch (permissions) {
+            case 1:
+                result = CertificationLevel::NoChanges;
+                return true;
+            case 2:
+                result = CertificationLevel::FormFillingAndSigning;
+                return true;
+            case 3:
+                result = CertificationLevel::FormFillingSigningAndAnnotations;
+                return true;
+            default:
+                LOG_ERROR_AND_THROW(syntax::ParseException, "Unknown DocMDP access permissions: {}", permissions);
+        }
+    }
+
+    return false;
 }
 
 } // semantics

@@ -251,6 +251,13 @@ extern const syntax::NameObject Location;
 extern const syntax::NameObject M;
 extern const syntax::NameObject ContactInfo;
 extern const syntax::NameObject Cert;
+
+// Signature references and permissions, see Tables 253, 254 and 258
+extern const syntax::NameObject Reference;
+extern const syntax::NameObject TransformMethod;
+extern const syntax::NameObject TransformParams;
+extern const syntax::NameObject DocMDP;
+
 extern const syntax::NameObject BaseFont;
 extern const syntax::NameObject Width;
 extern const syntax::NameObject Height;

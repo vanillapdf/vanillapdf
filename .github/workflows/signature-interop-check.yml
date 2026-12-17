@@ -226,6 +226,50 @@ jobs:
       - name: "[pyhanko→vanillapdf] Verify EC-384 digest SHA3-384"
         run: install/bin/vanillapdf.tools verify -f /tmp/ph_ec_sha3_384.pdf --skip-certificate-validation
 
+      # ================================================================
+      # Certification: pyhanko certifies → vanillapdf.tools reads the level
+      # The pyhanko command line cannot choose the DocMDP level, so the
+      # documents are certified through the pyhanko API. vanillapdf.tools
+      # verifies the signature and prints the access permissions (P entry).
+      # ================================================================
+
+      - name: "[pyhanko→vanillapdf] Certify P 1 (no changes)"
+        run: python3 scripts/pyhanko_sign.py --key fixtures/certificates/Test_EC384_SHA512.pfx --password test --certify 1 fixtures/sample-document.pdf /tmp/ph_certify_1.pdf
+
+      - name: "[pyhanko→vanillapdf] Verify certification P 1"
+        run: |
+          output=$(install/bin/vanillapdf.tools verify -f /tmp/ph_certify_1.pdf --skip-certificate-validation)
+          echo "$output"
+          echo "$output" | grep "Certification: no changes permitted"
+
+      - name: "[pyhanko→vanillapdf] Certify P 2 (form filling and signing)"
+        run: python3 scripts/pyhanko_sign.py --key fixtures/certificates/Test_EC384_SHA512.pfx --password test --certify 2 fixtures/sample-document.pdf /tmp/ph_certify_2.pdf
+
+      - name: "[pyhanko→vanillapdf] Verify certification P 2"
+        run: |
+          output=$(install/bin/vanillapdf.tools verify -f /tmp/ph_certify_2.pdf --skip-certificate-validation)
+          echo "$output"
+          echo "$output" | grep "Certification: form filling and signing permitted"
+
+      - name: "[pyhanko→vanillapdf] Certify P 3 (form filling, signing and annotations)"
+        run: python3 scripts/pyhanko_sign.py --key fixtures/certificates/Test_EC384_SHA512.pfx --password test --certify 3 fixtures/sample-document.pdf /tmp/ph_certify_3.pdf
+
+      - name: "[pyhanko→vanillapdf] Verify certification P 3"
+        run: |
+          output=$(install/bin/vanillapdf.tools verify -f /tmp/ph_certify_3.pdf --skip-certificate-validation)
+          echo "$output"
+          echo "$output" | grep "Certification: form filling, signing and annotations permitted"
+
+      # An approval signature does not certify the document
+      - name: "[pyhanko→vanillapdf] Verify no certification of an approval signature"
+        run: |
+          output=$(install/bin/vanillapdf.tools verify -f /tmp/ph_ec.pdf --skip-certificate-validation)
+          echo "$output"
+          if echo "$output" | grep "Certification:"; then
+            echo "An approval signature is reported as a certification"
+            exit 1
+          fi
+
       # Ed448 reverse verification is skipped: pyhanko follows RFC 8419 3.1 and uses the
       # id-shake256-len digest algorithm (SHAKE256 with ShakeOutputLen=512), which no
       # OpenSSL release implements, so CMS_verify reports an unknown digest algorithm

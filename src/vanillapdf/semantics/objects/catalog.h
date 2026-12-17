@@ -67,6 +67,10 @@ public:
 
     bool GetOpenAction(syntax::ObjectPtr& result) const;
 
+    // The certification signature (/DocMDP of the permissions dictionary
+    // /Perms, Table 258)
+    bool GetCertificationSignature(OuputDigitalSignaturePtr& result) const;
+
     PageTreePtr CreatePages();
 
 private:

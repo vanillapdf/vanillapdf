@@ -184,6 +184,25 @@ extern "C"
     VANILLAPDF_API error_type CALLING_CONVENTION Catalog_GetOpenAction(CatalogHandle* handle, ObjectHandle** result);
 
     /**
+    * \brief Get the certification signature of the document
+    *
+    * The DocMDP entry of the permissions dictionary (Perms entry). The changes
+    * it permits are read with
+    * \ref DigitalSignatureHandle::DigitalSignature_GetCertificationLevel "DigitalSignature_GetCertificationLevel".
+    * A certification is only valid when the signature verifies.
+    *
+    * The library does not check that the returned signature is the value
+    * of a signature field of the document. Compare it with the signature
+    * fields before relying on it.
+    *
+    * For more details please visit [section 12.8.4 - Permissions](PDF32000_2008.pdf#G11.2054480).
+    * \param handle a handle to the catalog
+    * \param result a pointer to variable that will contain the certification signature upon success
+    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the document is not certified
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION Catalog_GetCertificationSignature(CatalogHandle* handle, DigitalSignatureHandle** result);
+
+    /**
     * \brief Reinterpret current object as \ref IUnknownHandle
     * \trivial
     */
