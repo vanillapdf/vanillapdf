@@ -2,7 +2,6 @@
 
 #include "utils/resource.h"
 #include "utils/character.h"
-#include "utils/misc_utils.h"
 #include "utils/math_utils.h"
 #include "utils/license_info.h"
 #include "utils/library_info.h"
@@ -1764,7 +1763,7 @@ void FileWriter::ApplyWatermarkContentStream(StreamObjectPtr obj, ArrayObjectPtr
         image_dictionary->Insert(constant::Name::ColorSpace, constant::Name::DeviceRGB.Clone());
 
         auto image_data = Resource::Load(ResourceID::WATERMARK_IMAGE);
-        auto image_raw = MiscUtils::FromBase64(image_data);
+        auto image_raw = image_data->FromBase64();
 
         auto inline_image_object = make_deferred<contents::InlineImageObject>(image_dictionary, image_raw);
 

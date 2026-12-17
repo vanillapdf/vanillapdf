@@ -77,6 +77,36 @@ extern "C"
     VANILLAPDF_API error_type CALLING_CONVENTION Buffer_Hash(const BufferHandle* handle, size_type* result);
 
     /**
+    * \brief Encode the buffer data as base64
+    *
+    * Uses the standard alphabet with `=` padding (RFC 4648, section 4).
+    * The result is a single line, without line breaks.
+    * The buffer data does not include a null terminator.
+    *
+    * \param handle The data to encode
+    * \param result A new buffer with the encoded text
+    * \see \ref Buffer_FromBase64
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION Buffer_ToBase64(const BufferHandle* handle, BufferHandle** result);
+
+    /**
+    * \brief Decode base64 text from the buffer data
+    *
+    * Uses the standard alphabet with `=` padding (RFC 4648, section 4).
+    * Spaces, tabs and line breaks are skipped. Returns
+    * \ref VANILLAPDF_ERROR_PARAMETER_VALUE when the text is not valid base64:
+    *
+    * - a character outside the alphabet,
+    * - data after the padding, or more than 2 padding characters,
+    * - a length, without the skipped characters, that is not a multiple of 4.
+    *
+    * \param handle The text to decode
+    * \param result A new buffer with the decoded data
+    * \see \ref Buffer_ToBase64
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION Buffer_FromBase64(const BufferHandle* handle, BufferHandle** result);
+
+    /**
     * \brief Reinterpret current object as \ref IUnknownHandle
     * \trivial
     */

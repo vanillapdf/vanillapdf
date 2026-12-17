@@ -33,13 +33,16 @@ static const uint8_t SERIAL_BLACKLIST[] = R"([])";
 #pragma endregion
 
 BufferPtr Resource::Load(ResourceID id) {
+
+    // The resources are string literals: the buffer leaves out the
+    // terminating null, which is not part of the data
     switch (id) {
         case ResourceID::MASTER_CERTIFICATE:
-            return make_deferred_container<Buffer>(MASTER_CERTIFICATE, sizeof(MASTER_CERTIFICATE));
+            return make_deferred_container<Buffer>(MASTER_CERTIFICATE, sizeof(MASTER_CERTIFICATE) - 1);
         case ResourceID::WATERMARK_IMAGE:
-            return make_deferred_container<Buffer>(WATERMARK_IMAGE, sizeof(WATERMARK_IMAGE));
+            return make_deferred_container<Buffer>(WATERMARK_IMAGE, sizeof(WATERMARK_IMAGE) - 1);
         case ResourceID::SERIAL_BLACKLIST:
-            return make_deferred_container<Buffer>(SERIAL_BLACKLIST, sizeof(SERIAL_BLACKLIST));
+            return make_deferred_container<Buffer>(SERIAL_BLACKLIST, sizeof(SERIAL_BLACKLIST) - 1);
         default:
             LOG_ERROR_AND_THROW(InvalidParameterException, "Undefined resource ID: {}", static_cast<int>(id));
     }

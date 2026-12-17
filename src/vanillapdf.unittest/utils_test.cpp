@@ -2,6 +2,8 @@
 #include "handle_guard.h"
 
 #include <cstdlib>
+#include <string>
+#include <string_view>
 
 namespace utils {
 
@@ -112,6 +114,137 @@ TEST(Buffer, Conversion) {
 
     ASSERT_EQ(Buffer_ToUnknown(buffer_handle, unknown_buffer_handle.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_NE(unknown_buffer_handle.get(), nullptr);
+}
+
+// Base64
+
+static std::string_view GetBufferView(BufferHandle* buffer) {
+    string_type data = nullptr;
+    size_type size = 0;
+    EXPECT_EQ(Buffer_GetData(buffer, &data, &size), VANILLAPDF_ERROR_SUCCESS);
+    return std::string_view(data, size);
+}
+
+static error_type DecodeBase64(std::string_view text, HandleGuard<BufferHandle, Buffer_Release>& decoded) {
+    HandleGuard<BufferHandle, Buffer_Release> input;
+    EXPECT_EQ(Buffer_CreateFromData(text.data(), text.size(), input.out()), VANILLAPDF_ERROR_SUCCESS);
+    return Buffer_FromBase64(input, decoded.out());
+}
+
+struct Base64Vector {
+    std::string_view decoded;
+    std::string_view encoded;
+};
+
+class Base64VectorTest : public ::testing::TestWithParam<Base64Vector> {
+};
+
+// RFC 4648, section 10, plus bytes that use the last characters of the alphabet
+INSTANTIATE_TEST_SUITE_P(
+    /* empty */,
+    Base64VectorTest,
+    ::testing::Values(
+        Base64Vector{ "", "" },
+        Base64Vector{ "f", "Zg==" },
+        Base64Vector{ "fo", "Zm8=" },
+        Base64Vector{ "foo", "Zm9v" },
+        Base64Vector{ "foob", "Zm9vYg==" },
+        Base64Vector{ "fooba", "Zm9vYmE=" },
+        Base64Vector{ "foobar", "Zm9vYmFy" },
+        Base64Vector{ std::string_view("\x00\x00\x00", 3), "AAAA" },
+        Base64Vector{ "\xFB\xFF\xBF", "+/+/" },
+        Base64Vector{ "\xFF\xFF\xFF\xFF", "/////w==" }
+    )
+);
+
+TEST_P(Base64VectorTest, Encode) {
+    auto vector = GetParam();
+
+    HandleGuard<BufferHandle, Buffer_Release> input;
+    HandleGuard<BufferHandle, Buffer_Release> encoded;
+
+    ASSERT_EQ(Buffer_CreateFromData(vector.decoded.data(), vector.decoded.size(), input.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_ToBase64(input, encoded.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(GetBufferView(encoded), vector.encoded);
+}
+
+TEST_P(Base64VectorTest, Decode) {
+    auto vector = GetParam();
+
+    HandleGuard<BufferHandle, Buffer_Release> decoded;
+    ASSERT_EQ(DecodeBase64(vector.encoded, decoded), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(GetBufferView(decoded), vector.decoded);
+}
+
+TEST(Buffer, Base64NullCheck) {
+    HandleGuard<BufferHandle, Buffer_Release> buffer;
+    HandleGuard<BufferHandle, Buffer_Release> result;
+
+    ASSERT_EQ(Buffer_Create(buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(Buffer_ToBase64(nullptr, result.out()), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(Buffer_ToBase64(buffer, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(Buffer_FromBase64(nullptr, result.out()), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(Buffer_FromBase64(buffer, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+}
+
+TEST(Buffer, Base64DecodeSkipsWhiteSpace) {
+    HandleGuard<BufferHandle, Buffer_Release> decoded;
+    ASSERT_EQ(DecodeBase64(" Zm9v\r\nYmE=\t\n", decoded), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(GetBufferView(decoded), "fooba");
+}
+
+class Base64InvalidTest : public ::testing::TestWithParam<std::string_view> {
+};
+
+INSTANTIATE_TEST_SUITE_P(
+    /* empty */,
+    Base64InvalidTest,
+    ::testing::Values(
+        // A character outside the alphabet
+        "Zm9v!mFy",
+        "Zm9-YmFy",
+        std::string_view("Zm9v\0mFy", 8),
+
+        // Not a multiple of 4
+        "Z",
+        "Zm9",
+        "Zm9vY",
+        "Zm9vYmF",
+
+        // Data after the padding, too much padding
+        "Zg==Zg==",
+        "Zm=v",
+        "Z===",
+        "===="
+    )
+);
+
+TEST_P(Base64InvalidTest, DecodeRejected) {
+    HandleGuard<BufferHandle, Buffer_Release> decoded;
+    EXPECT_EQ(DecodeBase64(GetParam(), decoded), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(decoded.get(), nullptr);
+}
+
+TEST(Buffer, Base64RoundTripAllByteValues) {
+    // Every byte value, at every position of a group of 3
+    std::string data;
+    for (int repeat = 0; repeat < 3; repeat += 1) {
+        for (int value = 0; value < 256; value += 1) {
+            data.push_back(static_cast<char>(value));
+        }
+
+        data.push_back('x');
+    }
+
+    HandleGuard<BufferHandle, Buffer_Release> input;
+    HandleGuard<BufferHandle, Buffer_Release> encoded;
+    HandleGuard<BufferHandle, Buffer_Release> decoded;
+
+    ASSERT_EQ(Buffer_CreateFromData(data.data(), data.size(), input.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_ToBase64(input, encoded.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_FromBase64(encoded, decoded.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(GetBufferView(decoded), data);
 }
 
 void SetCheckLoggingSeverity(LoggingSeverity desired_severity) {
