@@ -170,6 +170,38 @@ void File::Initialize() {
     ExemptFileSignatures();
 }
 
+bool File::TryFindObjectStreamEntry(
+    types::big_uint object_stream_number,
+    types::big_uint object_number,
+    OutputXrefCompressedEntryPtr& result) const {
+
+    // Search the sections in the same order as XrefChain::GetXrefEntry.
+    // An update can list the object again in the same object stream,
+    // when the writer repeats the unchanged entries in every cross-reference stream.
+    // Only the first one is set, it is the one that GetXrefEntry returns.
+    for (auto& xref : *_xref) {
+        OutputXrefEntryBasePtr found;
+        if (!xref->TryFind(object_number, found)) {
+            continue;
+        }
+
+        auto is_compressed = ConvertUtils<XrefEntryBasePtr>::IsType<XrefCompressedEntryPtr>(*found);
+        if (!is_compressed) {
+            continue;
+        }
+
+        auto compressed_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefCompressedEntryPtr>(*found);
+        if (compressed_entry->GetObjectStreamNumber() != object_stream_number) {
+            continue;
+        }
+
+        result = compressed_entry;
+        return true;
+    }
+
+    return false;
+}
+
 void File::InitializeObjectStream(types::big_uint object_stream_number) {
 
     // Lock order: first the input stream lock, then the object stream lock.
@@ -244,19 +276,23 @@ void File::InitializeObjectStream(types::big_uint object_stream_number) {
         auto entry_object_number = stream_entry.object_number;
         auto entry_object = stream_entry.object;
 
-        auto stream_entry_xref = _xref->GetXrefEntry(entry_object_number, 0);
-        auto is_used = ConvertUtils<XrefEntryBasePtr>::IsType<XrefUsedEntryBasePtr>(stream_entry_xref);
-
-        if (!is_used) {
-            spdlog::warn("Object stream {} contains unused xref entry {}", object_stream_number, entry_object_number);
+        // Do not set the newest xref entry of this object number.
+        // The file "request_for_taxpayer.pdf" writes the object again in a later revision,
+        // and the old object from this stream replaced it. The filled form was lost on save.
+        // Please do check this file before tweaking this logic.
+        //
+        // See also: https://github.com/vanillapdf/vanillapdf/issues/775
+        OutputXrefCompressedEntryPtr stream_compressed_entry;
+        bool found = TryFindObjectStreamEntry(object_stream_number, entry_object_number, stream_compressed_entry);
+        if (!found) {
+            spdlog::debug("Object {} of object stream {} is not referenced by any compressed entry", entry_object_number, object_stream_number);
             continue;
         }
 
         spdlog::trace("Initializing object {} from object stream {}", entry_object_number, object_stream_number);
 
-        auto stream_used_entry_xref = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefUsedEntryBasePtr>(stream_entry_xref);
-        stream_used_entry_xref->SetReference(entry_object);
-        stream_used_entry_xref->SetInitialized();
+        stream_compressed_entry->SetReference(entry_object);
+        stream_compressed_entry->SetInitialized();
     }
 
     ObjectStreamMetadataAttributePtr stream_initialized_attribute;

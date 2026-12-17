@@ -31,6 +31,7 @@ void register_merge(CLI::App& app, int& exit_code);
 void register_filter(CLI::App& app, int& exit_code);
 void register_extract(CLI::App& app, int& exit_code);
 void register_extract_object(CLI::App& app, int& exit_code);
+void register_print_object(CLI::App& app, int& exit_code);
 void register_sign(CLI::App& app, int& exit_code);
 void register_sign_custom(CLI::App& app, int& exit_code);
 void register_encrypt(CLI::App& app, int& exit_code);

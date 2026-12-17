@@ -67,7 +67,7 @@ using XrefUsedEntryBasePtr = Deferred<XrefUsedEntryBase>;
 using XrefNullEntryPtr = Deferred<XrefNullEntry>;
 using XrefFreeEntryPtr = Deferred<XrefFreeEntry>;
 using XrefUsedEntryPtr = Deferred<XrefUsedEntry>;
-using XrefCompressedEntryPtr = Deferred<XrefCompressedEntry>;
+using XrefCompressedEntryPtr = Deferred<XrefCompressedEntry>; using OutputXrefCompressedEntryPtr = OutputPointer<XrefCompressedEntryPtr>;
 
 // Validation
 class FileStructureIssue; using FileStructureIssuePtr = Deferred<FileStructureIssue>;
