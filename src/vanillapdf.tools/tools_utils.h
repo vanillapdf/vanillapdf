@@ -31,7 +31,8 @@ do { \
     } \
 } while(0)
 
-// General helpers of the tools project. The helpers for the syntax objects are in syntax_utils.h.
+// General helpers of the tools project. The helpers for the syntax objects are in object_utils.h,
+// array_object_utils.h, dictionary_object_utils.h and file_utils.h.
 //
 // A command written with the throwing helpers runs through RunCommand, and every callback that
 // the library calls runs through GuardCallback: no exception may cross the C interface.

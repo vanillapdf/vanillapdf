@@ -1,6 +1,9 @@
 #include "tools.h"
 #include "tools_utils.h"
-#include "syntax_utils.h"
+#include "object_utils.h"
+#include "array_object_utils.h"
+#include "dictionary_object_utils.h"
+#include "file_utils.h"
 #include "signing_operation.h"
 
 #include <string>

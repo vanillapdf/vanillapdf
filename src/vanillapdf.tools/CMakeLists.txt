@@ -29,14 +29,20 @@ set(VANILLAPDF_TOOLS_SOURCES
     generate.cpp
     stress_load.cpp
     tools_utils.cpp
-    syntax_utils.cpp
+    object_utils.cpp
+    array_object_utils.cpp
+    dictionary_object_utils.cpp
+    file_utils.cpp
     signing_operation.cpp
 )
 
 set(VANILLAPDF_TOOLS_HEADERS
     tools.h
     tools_utils.h
-    syntax_utils.h
+    object_utils.h
+    array_object_utils.h
+    dictionary_object_utils.h
+    file_utils.h
     signing_operation.h
     handle_guard.h
     concurrency.h
