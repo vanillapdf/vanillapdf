@@ -184,6 +184,15 @@ private:
     File(IInputOutputStreamPtr stream, const std::string& path);
 
     void ReadStructure();
+
+    // Finds the compressed entry of the object number that points into the object stream,
+    // searching the sections in the same order as XrefChain::GetXrefEntry.
+    // Entries of the same number that are not compressed, or point into another object stream, are skipped.
+    bool TryFindObjectStreamEntry(
+        types::big_uint object_stream_number,
+        types::big_uint object_number,
+        OutputXrefCompressedEntryPtr& result) const;
+
     void ExemptEncryptionDictionary();
     void ExemptDocumentId();
     void ExemptFileSignatures();
