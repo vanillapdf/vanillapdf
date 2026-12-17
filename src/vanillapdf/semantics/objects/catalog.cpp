@@ -77,7 +77,7 @@ bool Catalog::PageLabels(OutputPageLabelsPtr& result) const {
     return true;
 }
 
-bool Catalog::CertificationSignature(OuputDigitalSignaturePtr& result) const {
+bool Catalog::GetCertificationSignature(OuputDigitalSignaturePtr& result) const {
     if (!_obj->Contains(constant::Name::Perms)) {
         return false;
     }

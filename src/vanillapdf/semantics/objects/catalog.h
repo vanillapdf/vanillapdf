@@ -69,7 +69,7 @@ public:
 
     // The certification signature (/DocMDP of the permissions dictionary
     // /Perms, Table 258)
-    bool CertificationSignature(OuputDigitalSignaturePtr& result) const;
+    bool GetCertificationSignature(OuputDigitalSignaturePtr& result) const;
 
     PageTreePtr CreatePages();
 

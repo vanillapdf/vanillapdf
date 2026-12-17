@@ -121,7 +121,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION Catalog_GetCertificationSignature(C
     try
     {
         OuputDigitalSignaturePtr signature;
-        auto contains = obj->CertificationSignature(signature);
+        auto contains = obj->GetCertificationSignature(signature);
         if (!contains) {
             return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
         }

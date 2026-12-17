@@ -172,11 +172,14 @@ VANILLAPDF_API error_type CALLING_CONVENTION DigitalSignature_GetCertificationLe
 
         switch (level) {
             case DigitalSignature::CertificationLevel::NoChanges:
-                *result = CertificationLevel_NoChanges; break;
+                *result = CertificationLevel_NoChanges;
+                break;
             case DigitalSignature::CertificationLevel::FormFillingAndSigning:
-                *result = CertificationLevel_FormFillingAndSigning; break;
+                *result = CertificationLevel_FormFillingAndSigning;
+                break;
             case DigitalSignature::CertificationLevel::FormFillingSigningAndAnnotations:
-                *result = CertificationLevel_FormFillingSigningAndAnnotations; break;
+                *result = CertificationLevel_FormFillingSigningAndAnnotations;
+                break;
             case DigitalSignature::CertificationLevel::Undefined:
             default:
                 return Errors::SetLastError(VANILLAPDF_ERROR_GENERAL, "Unknown certification level");

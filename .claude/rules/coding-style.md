@@ -14,6 +14,13 @@ Detailed coding style preferences for C++ code in this project. This file is con
   - Good: `auto password_length = std::min<types::size_type>(password.size(), 127);`
   - Avoid: `auto pw_length = std::min<types::size_type>(password.size(), 127);`
 
+## Accessor Names
+
+- Prefix read-only accessors with `Get`, the same as the C API (`Xxx_GetYyy`). This includes the `bool` + output parameter form that reports a missing entry
+  - Good: `bool GetCertificationSignature(OuputDigitalSignaturePtr& result) const;` / `bool GetCertificationLevel(CertificationLevel& result) const;`
+  - Avoid: `bool CertificationSignature(OuputDigitalSignaturePtr& result) const;`
+- Older code is mixed (`Catalog::PageLabels`, `DigitalSignature::SubFilter` next to `Catalog::GetOpenAction`). New code uses `Get`. Do not rename existing accessors only for this rule
+
 ## Move Semantics
 
 - Do not use `std::move` unless it is mandatory (e.g., moving a non-copyable type like `unique_ptr`). The codebase uses copy semantics for smart pointers (Deferred<T>) and will adopt `std::move` incrementally. Sprinkling `std::move` ahead of that effort breaks style consistency.
