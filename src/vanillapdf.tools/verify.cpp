@@ -39,6 +39,34 @@ int process_verify(const VerifyOptions& options) {
         return VANILLAPDF_TOOLS_ERROR_FAILURE;
     }
 
+    // Get the certification signature, present only in a certified document
+    DigitalSignatureGuard certification_signature;
+    error_type certification_result = Catalog_GetCertificationSignature(catalog, certification_signature.out());
+    if (certification_result == VANILLAPDF_ERROR_SUCCESS) {
+        CertificationLevelType certification_level = CertificationLevel_Undefined;
+        RETURN_ERROR_IF_NOT_SUCCESS(DigitalSignature_GetCertificationLevel(certification_signature, &certification_level));
+
+        // The tool does not check that the later changes are permitted
+        printf("Certification: ");
+        switch (certification_level) {
+            case CertificationLevel_NoChanges:
+                printf("no changes permitted\n");
+                break;
+            case CertificationLevel_FormFillingAndSigning:
+                printf("form filling and signing permitted\n");
+                break;
+            case CertificationLevel_FormFillingSigningAndAnnotations:
+                printf("form filling, signing and annotations permitted\n");
+                break;
+            default:
+                printf("UNKNOWN (%d)\n", certification_level);
+                break;
+        }
+    } else if (certification_result != VANILLAPDF_ERROR_OBJECT_MISSING) {
+        printf("Error: Failed to get the certification signature\n");
+        return VANILLAPDF_TOOLS_ERROR_FAILURE;
+    }
+
     // Get AcroForm
     error_type acroform_result = Catalog_GetAcroForm(catalog, acro_form.out());
     if (acroform_result == VANILLAPDF_ERROR_OBJECT_MISSING) {
