@@ -56,6 +56,12 @@ jobs:
           - name: asciihex-roundtrip
             target: vanillapdf.fuzz.asciihex_roundtrip
             corpus: asciihex_roundtrip
+          - name: base64
+            target: vanillapdf.fuzz.base64_decode
+            corpus: base64_decode
+          - name: base64-roundtrip
+            target: vanillapdf.fuzz.base64_roundtrip
+            corpus: base64_roundtrip
           - name: runlength
             target: vanillapdf.fuzz.runlength_decode
             corpus: runlength_decode

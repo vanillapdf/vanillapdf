@@ -1,6 +1,7 @@
 #include "precompiled.h"
 
 #include "utils/buffer.h"
+#include "utils/misc_utils.h"
 #include "utils/streams/memory_buffer_input_stream.h"
 
 #include <cstring>
@@ -8,6 +9,16 @@
 #include <fmt/core.h>
 
 namespace vanillapdf {
+
+BufferPtr Buffer::ToBase64(void) const {
+    auto value = ToStringView();
+    return MiscUtils::ToBase64(value);
+}
+
+BufferPtr Buffer::FromBase64(void) const {
+    auto value = ToStringView();
+    return MiscUtils::FromBase64(value);
+}
 
 /**
  * @brief Compute hash using FNV-1a algorithm.

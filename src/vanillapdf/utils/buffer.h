@@ -78,6 +78,24 @@ public:
     std::string ToString(void) const { return std::string(begin(), end()); }
     std::string_view ToStringView(void) const { return std::string_view(data(), size()); }
     std::string ToHexString(void) const;
+
+    /**
+     * @brief Encode the data as base64 (RFC 4648, section 4), in a single line
+     * @return A new buffer with the encoded text
+     */
+    BufferPtr ToBase64(void) const;
+
+    /**
+     * @brief Decode the data as base64 text (RFC 4648, section 4)
+     *
+     * Spaces, tabs and line breaks are skipped. Throws InvalidParameterException
+     * on a character outside the alphabet, on data after the padding, on more
+     * than 2 padding characters, and on a length that is not a multiple of 4.
+     *
+     * @return A new buffer with the decoded data
+     */
+    BufferPtr FromBase64(void) const;
+
     IInputStreamPtr ToInputStream(void) const;
     bool Equals(const Buffer& other) const;
     bool LessThan(const Buffer& other) const;
