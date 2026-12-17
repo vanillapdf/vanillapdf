@@ -443,9 +443,23 @@ void MarkupAnnotationBase::SetInReplyTo(AnnotationPtr value) {
     auto parent_dictionary = value->GetObject();
 
     // The specification requires an indirect reference (Table 170)
-    if (!parent_dictionary->IsIndirect()) {
+    if (!_obj->IsIndirect() || !parent_dictionary->IsIndirect()) {
         LOG_ERROR_AND_THROW(InvalidParameterException,
-            "The annotation in /IRT has to be an indirect object, create it within the document");
+            "The annotation and the annotation in /IRT have to be indirect objects, create them within the document");
+    }
+
+    // An annotation of another document would serialize as a dangling reference
+    auto annotation_file = _obj->GetFile();
+    auto parent_file = parent_dictionary->GetFile();
+    if (!annotation_file.Identity(parent_file)) {
+        LOG_ERROR_AND_THROW(InvalidParameterException,
+            "The annotation in /IRT belongs to a different document than the annotation");
+    }
+
+    // An annotation cannot be a reply to itself
+    if (_obj->Identity(parent_dictionary)) {
+        LOG_ERROR_AND_THROW(InvalidParameterException,
+            "The annotation cannot be in reply to itself");
     }
 
     syntax::IndirectReferenceObjectPtr reference = make_deferred<syntax::IndirectReferenceObject>(parent_dictionary);

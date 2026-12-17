@@ -3928,4 +3928,53 @@ TEST(MarkupAnnotation, SetInReplyToRejectsDirectAnnotation) {
     EXPECT_EQ(MarkupAnnotation_GetInReplyTo(reply_markup, &parent), VANILLAPDF_ERROR_OBJECT_MISSING);
 }
 
+// /IRT holds an indirect reference, which only has a meaning within the
+// document of the annotation
+TEST(MarkupAnnotation, SetInReplyToRejectsAnnotationOfAnotherDocument) {
+    MemoryDocument reply_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(reply_document));
+
+    MemoryDocument other_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(other_document));
+
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> note;
+    ASSERT_EQ(TextAnnotation_CreateFromDocument(other_document.document, note.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> note_base;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(note, note_base.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> reply;
+    ASSERT_EQ(TextAnnotation_CreateFromDocument(reply_document.document, reply.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> reply_base;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(reply, reply_base.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<MarkupAnnotationHandle, MarkupAnnotation_Release> reply_markup;
+    ASSERT_EQ(MarkupAnnotation_FromBaseAnnotation(reply_base, reply_markup.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(MarkupAnnotation_SetInReplyTo(reply_markup, note_base), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    AnnotationHandle* parent = nullptr;
+    EXPECT_EQ(MarkupAnnotation_GetInReplyTo(reply_markup, &parent), VANILLAPDF_ERROR_OBJECT_MISSING);
+}
+
+TEST(MarkupAnnotation, SetInReplyToRejectsItself) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> note;
+    ASSERT_EQ(TextAnnotation_CreateFromDocument(memory_document.document, note.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> note_base;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(note, note_base.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<MarkupAnnotationHandle, MarkupAnnotation_Release> note_markup;
+    ASSERT_EQ(MarkupAnnotation_FromBaseAnnotation(note_base, note_markup.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(MarkupAnnotation_SetInReplyTo(note_markup, note_base), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    AnnotationHandle* parent = nullptr;
+    EXPECT_EQ(MarkupAnnotation_GetInReplyTo(note_markup, &parent), VANILLAPDF_ERROR_OBJECT_MISSING);
+}
+
 } // namespace annotations

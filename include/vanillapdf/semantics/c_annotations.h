@@ -622,7 +622,7 @@ extern "C"
     * within the document, for example with \ref TextAnnotation_CreateFromDocument.
     * \param handle a handle to the markup annotation
     * \param value the annotation to refer to
-    * \returns \ref VANILLAPDF_ERROR_PARAMETER_VALUE if \p value is not an indirect object of the document
+    * \returns \ref VANILLAPDF_ERROR_PARAMETER_VALUE if \p value or the annotation is not an indirect object of the same document, or \p value is the annotation itself
     */
     VANILLAPDF_API error_type CALLING_CONVENTION MarkupAnnotation_SetInReplyTo(MarkupAnnotationHandle* handle, AnnotationHandle* value);
 
