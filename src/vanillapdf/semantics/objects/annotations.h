@@ -79,6 +79,13 @@ public:
     Flags GetFlags() const;
     void SetFlags(Flags flags);
 
+    // The page the annotation is associated with (/P, Table 164). The entry
+    // is optional; the page's /Annots is what places the annotation on it,
+    // and the setter does not change /Annots. The page shall be an indirect
+    // object, because /P holds a reference to it.
+    bool GetPage(OutputPageObjectPtr& result) const;
+    void SetPage(PageObjectPtr page);
+
     // Appearance dictionary (/AP, Table 168). A slot holds either a single
     // appearance stream, or - for annotations with appearance states, such as
     // check box and radio button widgets - a subdictionary of streams keyed by

@@ -36,6 +36,17 @@ extern "C"
     * \brief Save file state into new destination
     *
     * Destination file will be overwritten if it exists.
+    *
+    * The write cleans up the file:
+    * - The cross-reference sections of the incremental updates are merged into one,
+    *   which holds the last version of each object.
+    * - The objects that cannot be reached from the trailer are left out.
+    * - Equal indirect objects are written once, and the references to the others point to it.
+    * - The free entries are left out.
+    * - The objects are numbered from 1 upwards without gaps.
+    *
+    * The object numbers of the destination can differ from the source.
+    * To keep the source as it is, use \ref FileWriter_WriteIncremental.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION FileWriter_Write(FileWriterHandle* handle, FileHandle* source, FileHandle* destination);
 
@@ -44,6 +55,8 @@ extern "C"
     *
     * This method creates a new section with all modified objects.
     * Whole file content preceeding new section will be preserved.
+    *
+    * Unlike \ref FileWriter_Write, it does not merge the sections, leave out objects or number the objects again.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION FileWriter_WriteIncremental(FileWriterHandle* handle, FileHandle* source, FileHandle* destination);
 

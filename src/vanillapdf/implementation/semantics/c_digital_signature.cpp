@@ -158,6 +158,37 @@ VANILLAPDF_API error_type CALLING_CONVENTION DigitalSignature_GetSubFilter(Digit
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
+VANILLAPDF_API error_type CALLING_CONVENTION DigitalSignature_GetCertificationLevel(DigitalSignatureHandle* handle, CertificationLevelType* result) {
+    DigitalSignature* signature = reinterpret_cast<DigitalSignature*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(signature);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try {
+        DigitalSignature::CertificationLevel level = DigitalSignature::CertificationLevel::Undefined;
+        bool contains = signature->GetCertificationLevel(level);
+        if (!contains) {
+            return Errors::SetLastError(VANILLAPDF_ERROR_OBJECT_MISSING, "Object is missing");
+        }
+
+        switch (level) {
+            case DigitalSignature::CertificationLevel::NoChanges:
+                *result = CertificationLevel_NoChanges;
+                break;
+            case DigitalSignature::CertificationLevel::FormFillingAndSigning:
+                *result = CertificationLevel_FormFillingAndSigning;
+                break;
+            case DigitalSignature::CertificationLevel::FormFillingSigningAndAnnotations:
+                *result = CertificationLevel_FormFillingSigningAndAnnotations;
+                break;
+            case DigitalSignature::CertificationLevel::Undefined:
+            default:
+                return Errors::SetLastError(VANILLAPDF_ERROR_GENERAL, "Unknown certification level");
+        }
+
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION DigitalSignature_ToUnknown(DigitalSignatureHandle* handle, IUnknownHandle** result) {
     return SafeObjectConvert<DigitalSignature, IUnknown, DigitalSignatureHandle, IUnknownHandle>(handle, result);
 }

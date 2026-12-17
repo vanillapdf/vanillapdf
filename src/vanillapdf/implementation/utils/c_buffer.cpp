@@ -121,6 +121,34 @@ VANILLAPDF_API error_type CALLING_CONVENTION Buffer_Hash(const BufferHandle* han
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
+VANILLAPDF_API error_type CALLING_CONVENTION Buffer_ToBase64(const BufferHandle* handle, BufferHandle** result) {
+    const Buffer* obj = reinterpret_cast<const Buffer*>(handle);
+
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try {
+        auto encoded = obj->ToBase64();
+        auto ptr = encoded.AddRefGet();
+        *result = reinterpret_cast<BufferHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION Buffer_FromBase64(const BufferHandle* handle, BufferHandle** result) {
+    const Buffer* obj = reinterpret_cast<const Buffer*>(handle);
+
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try {
+        auto decoded = obj->FromBase64();
+        auto ptr = decoded.AddRefGet();
+        *result = reinterpret_cast<BufferHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION Buffer_ToUnknown(BufferHandle* handle, IUnknownHandle** result) {
     return SafeObjectConvert<Buffer, IUnknown, BufferHandle, IUnknownHandle>(handle, result);
 }

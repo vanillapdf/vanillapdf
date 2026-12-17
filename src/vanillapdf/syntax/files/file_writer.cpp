@@ -2,7 +2,6 @@
 
 #include "utils/resource.h"
 #include "utils/character.h"
-#include "utils/misc_utils.h"
 #include "utils/math_utils.h"
 #include "utils/license_info.h"
 #include "utils/library_info.h"
@@ -1764,7 +1763,7 @@ void FileWriter::ApplyWatermarkContentStream(StreamObjectPtr obj, ArrayObjectPtr
         image_dictionary->Insert(constant::Name::ColorSpace, constant::Name::DeviceRGB.Clone());
 
         auto image_data = Resource::Load(ResourceID::WATERMARK_IMAGE);
-        auto image_raw = MiscUtils::FromBase64(image_data);
+        auto image_raw = image_data->FromBase64();
 
         auto inline_image_object = make_deferred<contents::InlineImageObject>(image_dictionary, image_raw);
 
@@ -1798,11 +1797,11 @@ void FileWriter::CompressAndOptimize(FilePtr destination) {
     // Stage: Remove unreferenced objects
     RemoveUnreferencedObjects(xref);
 
-    // Stage: Search for duplicit direct objects and create indirect objects
-    ExtractDuplicitDirectObjects(xref);
+    // Stage: Search for duplicate direct objects and create indirect objects
+    ExtractDuplicateDirectObjects(xref);
 
-    // Stage: Remove duplicit indirect objects
-    RemoveAllDuplicitIndirectObjects(xref);
+    // Stage: Remove duplicate indirect objects
+    RemoveAllDuplicateIndirectObjects(xref);
 
     // Stage: Create object streams
     CompressObjects(xref);
@@ -2167,42 +2166,42 @@ void FileWriter::RemoveUnreferencedObjects(XrefChainPtr xref) {
     }
 }
 
-void FileWriter::ExtractDuplicitDirectObjects(XrefChainPtr xref) {
+void FileWriter::ExtractDuplicateDirectObjects(XrefChainPtr xref) {
 
     // Disabled feature
-    if (!m_extract_duplicit_direct_objects) {
+    if (!m_extract_duplicate_direct_objects) {
         return;
     }
 }
 
-void FileWriter::RemoveAllDuplicitIndirectObjects(XrefChainPtr xref) {
+void FileWriter::RemoveAllDuplicateIndirectObjects(XrefChainPtr xref) {
 
     // Disabled feature
-    if (!m_remove_duplicit_indirect_objects) {
+    if (!m_remove_duplicate_indirect_objects) {
         return;
     }
 
     for (;;) {
 
-        // Repeat until no duplicit items are found
-        bool found = RemoveDuplicitIndirectObjects(xref);
+        // Repeat until no duplicate items are found
+        bool found = RemoveDuplicateIndirectObjects(xref);
         if (!found) {
             break;
         }
     }
 }
 
-bool FileWriter::RemoveDuplicitIndirectObjects(XrefChainPtr xref) {
+bool FileWriter::RemoveDuplicateIndirectObjects(XrefChainPtr xref) {
 
     // Disabled feature
-    if (!m_remove_duplicit_indirect_objects) {
+    if (!m_remove_duplicate_indirect_objects) {
         return false;
     }
 
     std::unordered_set<ObjectPtr> unique_set;
-    DuplicateMap duplicit_list;
+    DuplicateMap duplicate_list;
 
-    // Find all duplicit indirect objects
+    // Find all duplicate indirect objects
     for (auto iterator = xref->begin(); iterator != xref->end(); ++iterator) {
         auto current = *iterator;
 
@@ -2239,17 +2238,17 @@ bool FileWriter::RemoveDuplicitIndirectObjects(XrefChainPtr xref) {
             // New item was already in the set
             if (!inserted.second) {
 
-                // In other case add to duplicit list
-                auto duplicit_item = std::make_pair(object, *inserted.first);
+                // In other case add to duplicate list
+                auto duplicate_item = std::make_pair(object, *inserted.first);
 
                 // The item may already be in the list, but we don't care
-                duplicit_list.insert(duplicit_item);
+                duplicate_list.insert(duplicate_item);
             }
         }
     }
 
-    // Skip redirection, if there were no duplicities
-    if (duplicit_list.size() == 0) {
+    // Skip redirection, if there were no duplicates
+    if (duplicate_list.size() == 0) {
         return false;
     }
 
@@ -2268,7 +2267,7 @@ bool FileWriter::RemoveDuplicitIndirectObjects(XrefChainPtr xref) {
 
             // Redirect the referenced object
             auto object = used_entry->GetReference();
-            RedirectReferences(object, duplicit_list);
+            RedirectReferences(object, duplicate_list);
 
             // Handle compressed entry separately
             // Compressed entries have stored object number of the object stream
@@ -2294,8 +2293,8 @@ bool FileWriter::RemoveDuplicitIndirectObjects(XrefChainPtr xref) {
             auto original_object_stream_used_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefUsedEntryBasePtr>(original_object_stream_entry);
             auto original_object_stream = original_object_stream_used_entry->GetReference();
 
-            auto destination_object_iterator = duplicit_list.find(original_object_stream);
-            if (destination_object_iterator == duplicit_list.end()) {
+            auto destination_object_iterator = duplicate_list.find(original_object_stream);
+            if (destination_object_iterator == duplicate_list.end()) {
                 continue;
             }
 
@@ -2309,21 +2308,21 @@ bool FileWriter::RemoveDuplicitIndirectObjects(XrefChainPtr xref) {
 
         // Trailer may contain references to Root or Info dictionary
         auto trailer_dictionary = current_xref->GetTrailerDictionary();
-        RedirectReferences(trailer_dictionary, duplicit_list);
+        RedirectReferences(trailer_dictionary, duplicate_list);
     }
 
-    // Release all duplicit items
-    for (auto item : duplicit_list) {
-        auto duplicit_item = item.first;
-        auto duplicit_xref_weak = duplicit_item->GetXrefEntry();
-        auto duplicit_xref = duplicit_xref_weak.GetReference();
+    // Release all duplicate items
+    for (auto item : duplicate_list) {
+        auto duplicate_item = item.first;
+        auto duplicate_xref_weak = duplicate_item->GetXrefEntry();
+        auto duplicate_xref = duplicate_xref_weak.GetReference();
 
-        bool released = xref->ReleaseEntry(duplicit_xref);
+        bool released = xref->ReleaseEntry(duplicate_xref);
         assert(released && "Could not release xref entry"); UNUSED(released);
     }
 
-    // Return true, if there was at least one duplicit item
-    return (duplicit_list.size() != 0);
+    // Return true, if there was at least one duplicate item
+    return (duplicate_list.size() != 0);
 }
 
 void FileWriter::CompressObjects(XrefChainPtr xref) {
@@ -2534,29 +2533,29 @@ void FileWriter::InitializeReferences(ObjectPtr source) {
     }
 }
 
-void FileWriter::RedirectReferences(ObjectPtr source, const DuplicateMap& duplicit_items) {
+void FileWriter::RedirectReferences(ObjectPtr source, const DuplicateMap& duplicate_items) {
     if (ObjectUtils::IsType<IndirectReferenceObjectPtr>(source)) {
         auto source_ref = ObjectUtils::ConvertTo<IndirectReferenceObjectPtr>(source);
         auto referenced_object = source_ref->GetReferencedObject();
 
-        auto found = duplicit_items.find(referenced_object);
-        if (found != duplicit_items.end()) {
+        auto found = duplicate_items.find(referenced_object);
+        if (found != duplicate_items.end()) {
             source_ref->SetReferencedObject(found->second);
         }
     } else if (ObjectUtils::IsType<MixedArrayObjectPtr>(source)) {
         auto arr = ObjectUtils::ConvertTo<MixedArrayObjectPtr>(source);
         for (auto item : arr) {
-            RedirectReferences(item, duplicit_items);
+            RedirectReferences(item, duplicate_items);
         }
     } else if (ObjectUtils::IsType<DictionaryObjectPtr>(source)) {
         auto dict = ObjectUtils::ConvertTo<DictionaryObjectPtr>(source);
         for (auto item : dict) {
-            RedirectReferences(item.second, duplicit_items);
+            RedirectReferences(item.second, duplicate_items);
         }
     } else if (ObjectUtils::IsType<StreamObjectPtr>(source)) {
         auto stream = ObjectUtils::ConvertTo<StreamObjectPtr>(source);
         auto dict = stream->GetHeader();
-        RedirectReferences(dict, duplicit_items);
+        RedirectReferences(dict, duplicate_items);
     }
 }
 

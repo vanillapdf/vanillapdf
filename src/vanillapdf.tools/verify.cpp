@@ -14,6 +14,25 @@ struct VerifyOptions {
     /* bool check_revocation = false; */
 };
 
+void print_certification_level(CertificationLevelType certification_level) {
+    // The tool does not check that the later changes are permitted
+    printf("Certification: ");
+    switch (certification_level) {
+        case CertificationLevel_NoChanges:
+            printf("no changes permitted\n");
+            break;
+        case CertificationLevel_FormFillingAndSigning:
+            printf("form filling and signing permitted\n");
+            break;
+        case CertificationLevel_FormFillingSigningAndAnnotations:
+            printf("form filling, signing and annotations permitted\n");
+            break;
+        default:
+            printf("UNKNOWN (%d)\n", certification_level);
+            break;
+    }
+}
+
 int process_verify(const VerifyOptions& options) {
     DocumentGuard document;
     FileGuard file;
@@ -38,6 +57,19 @@ int process_verify(const VerifyOptions& options) {
         printf("Error: Failed to get document catalog (not a valid PDF?)\n");
         return VANILLAPDF_TOOLS_ERROR_FAILURE;
     }
+
+    // Get the certification signature, present only in a certified document
+    //! [Read certification]
+    DigitalSignatureGuard certification_signature;
+    error_type certification_result = Catalog_GetCertificationSignature(catalog, certification_signature.out());
+    if (certification_result != VANILLAPDF_ERROR_OBJECT_MISSING) {
+        RETURN_ERROR_IF_NOT_SUCCESS(certification_result);
+
+        CertificationLevelType certification_level = CertificationLevel_Undefined;
+        RETURN_ERROR_IF_NOT_SUCCESS(DigitalSignature_GetCertificationLevel(certification_signature, &certification_level));
+        print_certification_level(certification_level);
+    }
+    //! [Read certification]
 
     // Get AcroForm
     error_type acroform_result = Catalog_GetAcroForm(catalog, acro_form.out());

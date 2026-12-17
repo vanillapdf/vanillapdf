@@ -233,6 +233,14 @@ SignatureStatus_DocumentModified, SignatureStatus_WeakAlgorithm,
 SignatureStatus_MissingCertificate, SignatureStatus_Unknown
 ```
 
+### CertificationLevelType (c_digital_signature.h)
+
+```c
+CertificationLevel_Undefined, CertificationLevel_NoChanges,
+CertificationLevel_FormFillingAndSigning,
+CertificationLevel_FormFillingSigningAndAnnotations
+```
+
 ### MessageDigestAlgorithmType (c_message_digest_algorithm.h)
 
 ```c
