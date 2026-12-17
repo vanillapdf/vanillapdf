@@ -112,7 +112,46 @@ protected:
         DocumentPtr document, const syntax::NameObjectPtr& subtype);
 };
 
-class TextAnnotation : public AnnotationBase {
+// Markup annotations (12.5.6.2) are the annotation types that carry the
+// entries of Table 170: the author, the dates, and the relationship to
+// another annotation that makes them a reply or a group.
+class MarkupAnnotationBase : public AnnotationBase {
+public:
+    // Relationship to the annotation of /IRT (/RT entry)
+    enum class ReplyType {
+        Undefined = 0,
+
+        // R: the annotation is a reply to the /IRT annotation
+        Reply,
+
+        // Group: the annotation is grouped with the /IRT annotation
+        Group
+    };
+
+public:
+    explicit MarkupAnnotationBase(syntax::DictionaryObjectPtr root);
+
+    bool GetAuthor(syntax::OutputStringObjectPtr& result) const;
+    void SetAuthor(syntax::StringObjectPtr author);
+    bool GetModificationDate(OutputDatePtr& result) const;
+    void SetModificationDate(DatePtr date);
+    bool GetCreationDate(OutputDatePtr& result) const;
+    void SetCreationDate(DatePtr date);
+
+    // The annotation this one is a reply to, or is grouped with (/IRT)
+    bool GetInReplyTo(OutputAnnotationPtr& result) const;
+
+    // Stores an indirect reference to the annotation, which has to be an
+    // indirect object of the document. Throws InvalidParameterException otherwise.
+    void SetInReplyTo(AnnotationPtr value);
+
+    // Returns false when the entry is absent, in which case the
+    // specification defines the relationship as Reply
+    bool GetReplyType(ReplyType& result) const;
+    void SetReplyType(ReplyType value);
+};
+
+class TextAnnotation : public MarkupAnnotationBase {
 public:
     explicit TextAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
@@ -121,13 +160,13 @@ public:
     static TextAnnotationPtr Create(RectanglePtr rect);
     static TextAnnotationPtr Create(RectanglePtr rect, syntax::StringObjectPtr contents);
 
-    // Markup annotation properties (Table 170)
-    bool GetAuthor(syntax::OutputStringObjectPtr& result) const;
-    void SetAuthor(syntax::StringObjectPtr author);
-    bool GetModificationDate(OutputDatePtr& result) const;
-    void SetModificationDate(DatePtr date);
-    bool GetCreationDate(OutputDatePtr& result) const;
-    void SetCreationDate(DatePtr date);
+    // Review state of a text annotation that is a reply (Table 172, 12.5.6.3).
+    // The state belongs to a state model, such as Marked (Marked, Unmarked)
+    // or Review (Accepted, Rejected, Cancelled, Completed, None).
+    bool GetState(syntax::OutputStringObjectPtr& result) const;
+    void SetState(syntax::StringObjectPtr state);
+    bool GetStateModel(syntax::OutputStringObjectPtr& result) const;
+    void SetStateModel(syntax::StringObjectPtr state_model);
 };
 
 class LinkAnnotation : public AnnotationBase {
@@ -139,7 +178,7 @@ public:
     bool Action(OutputActionPtr& result) const;
 };
 
-class FreeTextAnnotation : public AnnotationBase {
+class FreeTextAnnotation : public MarkupAnnotationBase {
 public:
     explicit FreeTextAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
@@ -151,47 +190,39 @@ public:
 
     bool GetDefaultAppearance(syntax::OutputStringObjectPtr& result) const;
     void SetDefaultAppearance(syntax::StringObjectPtr da);
-
-    // Markup annotation properties (Table 170)
-    bool GetAuthor(syntax::OutputStringObjectPtr& result) const;
-    void SetAuthor(syntax::StringObjectPtr author);
-    bool GetModificationDate(OutputDatePtr& result) const;
-    void SetModificationDate(DatePtr date);
-    bool GetCreationDate(OutputDatePtr& result) const;
-    void SetCreationDate(DatePtr date);
 };
 
-class LineAnnotation : public AnnotationBase {
+class LineAnnotation : public MarkupAnnotationBase {
 public:
     explicit LineAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 };
 
-class SquareAnnotation : public AnnotationBase {
+class SquareAnnotation : public MarkupAnnotationBase {
 public:
     explicit SquareAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 };
 
-class CircleAnnotation : public AnnotationBase {
+class CircleAnnotation : public MarkupAnnotationBase {
 public:
     explicit CircleAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 };
 
-class PolygonAnnotation : public AnnotationBase {
+class PolygonAnnotation : public MarkupAnnotationBase {
 public:
     explicit PolygonAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 };
 
-class PolyLineAnnotation : public AnnotationBase {
+class PolyLineAnnotation : public MarkupAnnotationBase {
 public:
     explicit PolyLineAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 };
 
-class HighlightAnnotation : public AnnotationBase {
+class HighlightAnnotation : public MarkupAnnotationBase {
 public:
     explicit HighlightAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
@@ -202,17 +233,9 @@ public:
 
     bool GetQuadPoints(syntax::MixedArrayObjectPtr& result) const;
     void SetQuadPoints(syntax::MixedArrayObjectPtr quadPoints);
-
-    // Markup annotation properties (Table 170)
-    bool GetAuthor(syntax::OutputStringObjectPtr& result) const;
-    void SetAuthor(syntax::StringObjectPtr author);
-    bool GetModificationDate(OutputDatePtr& result) const;
-    void SetModificationDate(DatePtr date);
-    bool GetCreationDate(OutputDatePtr& result) const;
-    void SetCreationDate(DatePtr date);
 };
 
-class UnderlineAnnotation : public AnnotationBase {
+class UnderlineAnnotation : public MarkupAnnotationBase {
 public:
     explicit UnderlineAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
@@ -223,17 +246,9 @@ public:
 
     bool GetQuadPoints(syntax::MixedArrayObjectPtr& result) const;
     void SetQuadPoints(syntax::MixedArrayObjectPtr quadPoints);
-
-    // Markup annotation properties (Table 170)
-    bool GetAuthor(syntax::OutputStringObjectPtr& result) const;
-    void SetAuthor(syntax::StringObjectPtr author);
-    bool GetModificationDate(OutputDatePtr& result) const;
-    void SetModificationDate(DatePtr date);
-    bool GetCreationDate(OutputDatePtr& result) const;
-    void SetCreationDate(DatePtr date);
 };
 
-class SquigglyAnnotation : public AnnotationBase {
+class SquigglyAnnotation : public MarkupAnnotationBase {
 public:
     explicit SquigglyAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
@@ -244,17 +259,9 @@ public:
 
     bool GetQuadPoints(syntax::MixedArrayObjectPtr& result) const;
     void SetQuadPoints(syntax::MixedArrayObjectPtr quadPoints);
-
-    // Markup annotation properties (Table 170)
-    bool GetAuthor(syntax::OutputStringObjectPtr& result) const;
-    void SetAuthor(syntax::StringObjectPtr author);
-    bool GetModificationDate(OutputDatePtr& result) const;
-    void SetModificationDate(DatePtr date);
-    bool GetCreationDate(OutputDatePtr& result) const;
-    void SetCreationDate(DatePtr date);
 };
 
-class StrikeOutAnnotation : public AnnotationBase {
+class StrikeOutAnnotation : public MarkupAnnotationBase {
 public:
     explicit StrikeOutAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
@@ -265,29 +272,21 @@ public:
 
     bool GetQuadPoints(syntax::MixedArrayObjectPtr& result) const;
     void SetQuadPoints(syntax::MixedArrayObjectPtr quadPoints);
-
-    // Markup annotation properties (Table 170)
-    bool GetAuthor(syntax::OutputStringObjectPtr& result) const;
-    void SetAuthor(syntax::StringObjectPtr author);
-    bool GetModificationDate(OutputDatePtr& result) const;
-    void SetModificationDate(DatePtr date);
-    bool GetCreationDate(OutputDatePtr& result) const;
-    void SetCreationDate(DatePtr date);
 };
 
-class RubberStampAnnotation : public AnnotationBase {
+class RubberStampAnnotation : public MarkupAnnotationBase {
 public:
     explicit RubberStampAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 };
 
-class CaretAnnotation : public AnnotationBase {
+class CaretAnnotation : public MarkupAnnotationBase {
 public:
     explicit CaretAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 };
 
-class InkAnnotation : public AnnotationBase {
+class InkAnnotation : public MarkupAnnotationBase {
 public:
     explicit InkAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
@@ -298,14 +297,6 @@ public:
 
     bool GetInkList(syntax::MixedArrayObjectPtr& result) const;
     void SetInkList(syntax::MixedArrayObjectPtr inkList);
-
-    // Markup annotation properties (Table 170)
-    bool GetAuthor(syntax::OutputStringObjectPtr& result) const;
-    void SetAuthor(syntax::StringObjectPtr author);
-    bool GetModificationDate(OutputDatePtr& result) const;
-    void SetModificationDate(DatePtr date);
-    bool GetCreationDate(OutputDatePtr& result) const;
-    void SetCreationDate(DatePtr date);
 };
 
 class PopupAnnotation : public AnnotationBase {
@@ -314,13 +305,13 @@ public:
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 };
 
-class FileAttachmentAnnotation : public AnnotationBase {
+class FileAttachmentAnnotation : public MarkupAnnotationBase {
 public:
     explicit FileAttachmentAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 };
 
-class SoundAnnotation : public AnnotationBase {
+class SoundAnnotation : public MarkupAnnotationBase {
 public:
     explicit SoundAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
@@ -377,7 +368,8 @@ public:
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;
 };
 
-class RedactionAnnotation : public AnnotationBase {
+// A markup annotation since PDF 2.0 (ISO 32000-2, Table 172)
+class RedactionAnnotation : public MarkupAnnotationBase {
 public:
     explicit RedactionAnnotation(syntax::DictionaryObjectPtr root);
     virtual AnnotationBase::Type GetAnnotationType() const noexcept override;

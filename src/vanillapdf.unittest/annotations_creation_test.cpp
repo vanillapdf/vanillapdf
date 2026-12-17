@@ -3511,4 +3511,470 @@ TEST(Annotation, CreateFromDocumentRegistersAnnotation) {
     }
 }
 
+// ---- Markup annotations: shared entries, replies and states ----
+
+// Creates an annotation of one subtype, converts it to a markup annotation
+// and checks that an entry set through the markup handle is the one the
+// subtype getter reads
+template <
+    typename AnnotationHandleT,
+    error_type (CALLING_CONVENTION *Create)(DocumentHandle*, AnnotationHandleT**),
+    error_type (CALLING_CONVENTION *ToBase)(AnnotationHandleT*, AnnotationHandle**),
+    error_type (CALLING_CONVENTION *GetAuthor)(AnnotationHandleT*, StringObjectHandle**),
+    error_type (CALLING_CONVENTION *Release)(AnnotationHandleT*)
+>
+static void ExpectMarkupAnnotation(DocumentHandle* document) {
+    HandleGuard<AnnotationHandleT, Release> annotation;
+    ASSERT_EQ(Create(document, annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> base_annotation;
+    ASSERT_EQ(ToBase(annotation, base_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<MarkupAnnotationHandle, MarkupAnnotation_Release> markup_annotation;
+    ASSERT_EQ(MarkupAnnotation_FromBaseAnnotation(base_annotation, markup_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> author;
+    ASSERT_EQ(CreateDecodedString("Markup Author", author.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(MarkupAnnotation_SetAuthor(markup_annotation, author), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> read_author;
+    ASSERT_EQ(GetAuthor(annotation, read_author.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<BufferHandle, Buffer_Release> author_buffer;
+    ASSERT_EQ(StringObject_GetValue(read_author, author_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    string_type data = nullptr;
+    size_type size = 0;
+    ASSERT_EQ(Buffer_GetData(author_buffer, &data, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(std::string(data, size), "Markup Author");
+
+    // Back to the base handle
+    HandleGuard<AnnotationHandle, Annotation_Release> converted_back;
+    ASSERT_EQ(MarkupAnnotation_ToBaseAnnotation(markup_annotation, converted_back.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    AnnotationType annotation_type = AnnotationType_Undefined;
+    ASSERT_EQ(Annotation_GetAnnotationType(converted_back, &annotation_type), VANILLAPDF_ERROR_SUCCESS);
+
+    AnnotationType expected_type = AnnotationType_Undefined;
+    ASSERT_EQ(Annotation_GetAnnotationType(base_annotation, &expected_type), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(annotation_type, expected_type);
+}
+
+TEST(MarkupAnnotation, FromBaseAnnotationAcceptsMarkupTypes) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    DocumentHandle* document = memory_document.document;
+
+    {
+        SCOPED_TRACE("Text");
+        ExpectMarkupAnnotation<TextAnnotationHandle, TextAnnotation_CreateFromDocument, TextAnnotation_ToBaseAnnotation, TextAnnotation_GetAuthor, TextAnnotation_Release>(document);
+    }
+
+    {
+        SCOPED_TRACE("FreeText");
+        ExpectMarkupAnnotation<FreeTextAnnotationHandle, FreeTextAnnotation_CreateFromDocument, FreeTextAnnotation_ToBaseAnnotation, FreeTextAnnotation_GetAuthor, FreeTextAnnotation_Release>(document);
+    }
+
+    {
+        SCOPED_TRACE("Highlight");
+        ExpectMarkupAnnotation<HighlightAnnotationHandle, HighlightAnnotation_CreateFromDocument, HighlightAnnotation_ToBaseAnnotation, HighlightAnnotation_GetAuthor, HighlightAnnotation_Release>(document);
+    }
+
+    {
+        SCOPED_TRACE("Underline");
+        ExpectMarkupAnnotation<UnderlineAnnotationHandle, UnderlineAnnotation_CreateFromDocument, UnderlineAnnotation_ToBaseAnnotation, UnderlineAnnotation_GetAuthor, UnderlineAnnotation_Release>(document);
+    }
+
+    {
+        SCOPED_TRACE("StrikeOut");
+        ExpectMarkupAnnotation<StrikeOutAnnotationHandle, StrikeOutAnnotation_CreateFromDocument, StrikeOutAnnotation_ToBaseAnnotation, StrikeOutAnnotation_GetAuthor, StrikeOutAnnotation_Release>(document);
+    }
+
+    {
+        SCOPED_TRACE("Squiggly");
+        ExpectMarkupAnnotation<SquigglyAnnotationHandle, SquigglyAnnotation_CreateFromDocument, SquigglyAnnotation_ToBaseAnnotation, SquigglyAnnotation_GetAuthor, SquigglyAnnotation_Release>(document);
+    }
+
+    {
+        SCOPED_TRACE("Ink");
+        ExpectMarkupAnnotation<InkAnnotationHandle, InkAnnotation_CreateFromDocument, InkAnnotation_ToBaseAnnotation, InkAnnotation_GetAuthor, InkAnnotation_Release>(document);
+    }
+}
+
+TEST(MarkupAnnotation, FromBaseAnnotationRejectsWidget) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    HandleGuard<WidgetAnnotationHandle, WidgetAnnotation_Release> widget;
+    ASSERT_EQ(WidgetAnnotation_CreateFromDocument(memory_document.document, widget.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> base_annotation;
+    ASSERT_EQ(WidgetAnnotation_ToBaseAnnotation(widget, base_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    MarkupAnnotationHandle* markup_annotation = nullptr;
+    EXPECT_EQ(MarkupAnnotation_FromBaseAnnotation(base_annotation, &markup_annotation), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(markup_annotation, nullptr);
+}
+
+TEST(MarkupAnnotation, MissingEntries) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> annotation;
+    ASSERT_EQ(TextAnnotation_CreateFromDocument(memory_document.document, annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> base_annotation;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(annotation, base_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<MarkupAnnotationHandle, MarkupAnnotation_Release> markup_annotation;
+    ASSERT_EQ(MarkupAnnotation_FromBaseAnnotation(base_annotation, markup_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    AnnotationHandle* parent = nullptr;
+    EXPECT_EQ(MarkupAnnotation_GetInReplyTo(markup_annotation, &parent), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(parent, nullptr);
+
+    ReplyType reply_type = ReplyType_Undefined;
+    EXPECT_EQ(MarkupAnnotation_GetReplyType(markup_annotation, &reply_type), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(reply_type, ReplyType_Undefined);
+
+    StringObjectHandle* state = nullptr;
+    EXPECT_EQ(TextAnnotation_GetState(annotation, &state), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(TextAnnotation_GetStateModel(annotation, &state), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(state, nullptr);
+
+    StringObjectHandle* author = nullptr;
+    EXPECT_EQ(MarkupAnnotation_GetAuthor(markup_annotation, &author), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(author, nullptr);
+}
+
+TEST(MarkupAnnotation, NullChecks) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> annotation;
+    ASSERT_EQ(TextAnnotation_CreateFromDocument(memory_document.document, annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> base_annotation;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(annotation, base_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<MarkupAnnotationHandle, MarkupAnnotation_Release> markup_annotation;
+    ASSERT_EQ(MarkupAnnotation_FromBaseAnnotation(base_annotation, markup_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    AnnotationHandle* parent = nullptr;
+    ReplyType reply_type = ReplyType_Undefined;
+    StringObjectHandle* string_object = nullptr;
+
+    EXPECT_EQ(MarkupAnnotation_GetInReplyTo(nullptr, &parent), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(MarkupAnnotation_GetInReplyTo(markup_annotation, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(MarkupAnnotation_SetInReplyTo(nullptr, base_annotation), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(MarkupAnnotation_SetInReplyTo(markup_annotation, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(MarkupAnnotation_GetReplyType(nullptr, &reply_type), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(MarkupAnnotation_GetReplyType(markup_annotation, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(MarkupAnnotation_SetReplyType(nullptr, ReplyType_Reply), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(MarkupAnnotation_GetAuthor(nullptr, &string_object), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(MarkupAnnotation_SetAuthor(markup_annotation, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(TextAnnotation_GetState(nullptr, &string_object), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(TextAnnotation_SetState(annotation, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(TextAnnotation_GetStateModel(annotation, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(TextAnnotation_SetStateModel(nullptr, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    // Undefined and values outside of the enumeration are rejected
+    EXPECT_EQ(MarkupAnnotation_SetReplyType(markup_annotation, ReplyType_Undefined), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(MarkupAnnotation_SetReplyType(markup_annotation, static_cast<ReplyType>(42)), VANILLAPDF_ERROR_PARAMETER_VALUE);
+}
+
+static void ExpectStringValue(StringObjectHandle* string_object, const std::string& expected) {
+    HandleGuard<BufferHandle, Buffer_Release> value_buffer;
+    ASSERT_EQ(StringObject_GetValue(string_object, value_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    string_type data = nullptr;
+    size_type size = 0;
+    ASSERT_EQ(Buffer_GetData(value_buffer, &data, &size), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(std::string(data, size), expected);
+}
+
+static void GetAnnotationObjectNumber(AnnotationHandle* annotation, biguint_type& result) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> dictionary;
+    ASSERT_EQ(Annotation_GetBaseObject(annotation, dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> object;
+    ASSERT_EQ(DictionaryObject_ToObject(dictionary, object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Object_GetObjectNumber(object, &result), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// A review: a note, and a reply to it that accepts it.
+// The reply refers to the note through an indirect reference, which has to
+// survive a save and a reload.
+TEST(MarkupAnnotation, ReplyWithStateSurvivesSave) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    DocumentHandle* document = memory_document.document;
+
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    ASSERT_EQ(Document_GetCatalog(document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageTreeHandle, PageTree_Release> page_tree;
+    ASSERT_EQ(Catalog_GetPages(catalog, page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // Document_CreateFile creates one page, the page numbers start at 1
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    ASSERT_EQ(PageTree_GetPage(page_tree, 1, page.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageAnnotationsHandle, PageAnnotations_Release> annotations;
+    ASSERT_EQ(PageAnnotations_Create(annotations.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_SetAnnotations(page, annotations), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<RectangleHandle, Rectangle_Release> rect;
+    CreateTestRectangle(rect);
+
+    // The note
+    HandleGuard<StringObjectHandle, StringObject_Release> note_contents;
+    ASSERT_EQ(CreateDecodedString("Please check this paragraph", note_contents.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> note;
+    ASSERT_EQ(CreateTextAnnotationWithContents(document, rect, note_contents, note.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> note_base;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(note, note_base.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageAnnotations_Append(annotations, note_base), VANILLAPDF_ERROR_SUCCESS);
+
+    // The reply, with the review state
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> reply;
+    ASSERT_EQ(CreateTextAnnotation(document, rect, reply.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> reply_base;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(reply, reply_base.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<MarkupAnnotationHandle, MarkupAnnotation_Release> reply_markup;
+    ASSERT_EQ(MarkupAnnotation_FromBaseAnnotation(reply_base, reply_markup.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(MarkupAnnotation_SetInReplyTo(reply_markup, note_base), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(MarkupAnnotation_SetReplyType(reply_markup, ReplyType_Group), VANILLAPDF_ERROR_SUCCESS);
+
+    // The last value wins
+    ASSERT_EQ(MarkupAnnotation_SetReplyType(reply_markup, ReplyType_Reply), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> state;
+    ASSERT_EQ(CreateDecodedString("Accepted", state.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(TextAnnotation_SetState(reply, state), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> state_model;
+    ASSERT_EQ(CreateDecodedString("Review", state_model.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(TextAnnotation_SetStateModel(reply, state_model), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(PageAnnotations_Append(annotations, reply_base), VANILLAPDF_ERROR_SUCCESS);
+
+    // Read back before the save
+    {
+        HandleGuard<AnnotationHandle, Annotation_Release> parent;
+        ASSERT_EQ(MarkupAnnotation_GetInReplyTo(reply_markup, parent.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        biguint_type parent_number = 0;
+        ASSERT_NO_FATAL_FAILURE(GetAnnotationObjectNumber(parent, parent_number));
+
+        biguint_type note_number = 0;
+        ASSERT_NO_FATAL_FAILURE(GetAnnotationObjectNumber(note_base, note_number));
+        EXPECT_EQ(parent_number, note_number);
+    }
+
+    // Save to a separate stream and open it again
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(output_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> output_file;
+    ASSERT_EQ(File_CreateStream(output_stream, "output", output_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(document, output_file), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> reload_file;
+    ASSERT_EQ(File_OpenStream(output_stream, "output", reload_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(reload_file), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DocumentHandle, Document_Release> reload_document;
+    ASSERT_EQ(Document_OpenFile(reload_file, reload_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<CatalogHandle, Catalog_Release> reload_catalog;
+    ASSERT_EQ(Document_GetCatalog(reload_document, reload_catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageTreeHandle, PageTree_Release> reload_page_tree;
+    ASSERT_EQ(Catalog_GetPages(reload_catalog, reload_page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageObjectHandle, PageObject_Release> reload_page;
+    ASSERT_EQ(PageTree_GetPage(reload_page_tree, 1, reload_page.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageAnnotationsHandle, PageAnnotations_Release> reload_annotations;
+    ASSERT_EQ(PageObject_GetAnnotations(reload_page, reload_annotations.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    size_type annotation_count = 0;
+    ASSERT_EQ(PageAnnotations_GetSize(reload_annotations, &annotation_count), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(annotation_count, 2u);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> reload_note;
+    ASSERT_EQ(PageAnnotations_At(reload_annotations, 0, reload_note.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> reload_reply;
+    ASSERT_EQ(PageAnnotations_At(reload_annotations, 1, reload_reply.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<MarkupAnnotationHandle, MarkupAnnotation_Release> reload_reply_markup;
+    ASSERT_EQ(MarkupAnnotation_FromBaseAnnotation(reload_reply, reload_reply_markup.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // The reply refers to the note
+    HandleGuard<AnnotationHandle, Annotation_Release> reload_parent;
+    ASSERT_EQ(MarkupAnnotation_GetInReplyTo(reload_reply_markup, reload_parent.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    AnnotationType parent_type = AnnotationType_Undefined;
+    ASSERT_EQ(Annotation_GetAnnotationType(reload_parent, &parent_type), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(parent_type, AnnotationType_Text);
+
+    biguint_type parent_number = 0;
+    ASSERT_NO_FATAL_FAILURE(GetAnnotationObjectNumber(reload_parent, parent_number));
+
+    biguint_type note_number = 0;
+    ASSERT_NO_FATAL_FAILURE(GetAnnotationObjectNumber(reload_note, note_number));
+    EXPECT_EQ(parent_number, note_number);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> parent_contents;
+    ASSERT_EQ(Annotation_GetContentsString(reload_parent, parent_contents.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(ExpectStringValue(parent_contents, "Please check this paragraph"));
+
+    ReplyType reply_type = ReplyType_Undefined;
+    ASSERT_EQ(MarkupAnnotation_GetReplyType(reload_reply_markup, &reply_type), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(reply_type, ReplyType_Reply);
+
+    // The review state
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> reload_reply_text;
+    ASSERT_EQ(TextAnnotation_FromBaseAnnotation(reload_reply, reload_reply_text.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> read_state;
+    ASSERT_EQ(TextAnnotation_GetState(reload_reply_text, read_state.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(ExpectStringValue(read_state, "Accepted"));
+
+    HandleGuard<StringObjectHandle, StringObject_Release> read_state_model;
+    ASSERT_EQ(TextAnnotation_GetStateModel(reload_reply_text, read_state_model.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(ExpectStringValue(read_state_model, "Review"));
+}
+
+// /IRT holds an indirect reference, so an annotation stored directly in the
+// /Annots array cannot be the target
+TEST(MarkupAnnotation, SetInReplyToRejectsDirectAnnotation) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    DocumentHandle* document = memory_document.document;
+
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    ASSERT_EQ(Document_GetCatalog(document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageTreeHandle, PageTree_Release> page_tree;
+    ASSERT_EQ(Catalog_GetPages(catalog, page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    ASSERT_EQ(PageTree_GetPage(page_tree, 1, page.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // /Annots [<< /Type /Annot /Subtype /Text >>] with a direct dictionary
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> direct_dictionary;
+    ASSERT_EQ(DictionaryObject_Create(direct_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    {
+        HandleGuard<NameObjectHandle, NameObject_Release> type_value;
+        ASSERT_EQ(NameObject_CreateFromDecodedString("Annot", type_value.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        HandleGuard<ObjectHandle, Object_Release> type_object;
+        ASSERT_EQ(NameObject_ToObject(type_value, type_object.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(DictionaryObject_InsertConst(direct_dictionary, NameConstant_Type, type_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+        HandleGuard<NameObjectHandle, NameObject_Release> subtype_value;
+        ASSERT_EQ(NameObject_CreateFromDecodedString("Text", subtype_value.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        HandleGuard<ObjectHandle, Object_Release> subtype_object;
+        ASSERT_EQ(NameObject_ToObject(subtype_value, subtype_object.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(DictionaryObject_InsertConst(direct_dictionary, NameConstant_Subtype, subtype_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> annots_array;
+    ASSERT_EQ(ArrayObject_Create(annots_array.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> direct_object;
+    ASSERT_EQ(DictionaryObject_ToObject(direct_dictionary, direct_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_Append(annots_array, direct_object), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> annots_object;
+    ASSERT_EQ(ArrayObject_ToObject(annots_array, annots_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_InsertConst(page_dictionary, NameConstant_Annots, annots_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageAnnotationsHandle, PageAnnotations_Release> annotations;
+    ASSERT_EQ(PageObject_GetAnnotations(page, annotations.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> direct_annotation;
+    ASSERT_EQ(PageAnnotations_At(annotations, 0, direct_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // The reply is an indirect object, the target is not
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> reply;
+    ASSERT_EQ(TextAnnotation_CreateFromDocument(document, reply.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> reply_base;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(reply, reply_base.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<MarkupAnnotationHandle, MarkupAnnotation_Release> reply_markup;
+    ASSERT_EQ(MarkupAnnotation_FromBaseAnnotation(reply_base, reply_markup.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(MarkupAnnotation_SetInReplyTo(reply_markup, direct_annotation), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    AnnotationHandle* parent = nullptr;
+    EXPECT_EQ(MarkupAnnotation_GetInReplyTo(reply_markup, &parent), VANILLAPDF_ERROR_OBJECT_MISSING);
+}
+
+// /IRT holds an indirect reference, which only has a meaning within the
+// document of the annotation
+TEST(MarkupAnnotation, SetInReplyToRejectsAnnotationOfAnotherDocument) {
+    MemoryDocument reply_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(reply_document));
+
+    MemoryDocument other_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(other_document));
+
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> note;
+    ASSERT_EQ(TextAnnotation_CreateFromDocument(other_document.document, note.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> note_base;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(note, note_base.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> reply;
+    ASSERT_EQ(TextAnnotation_CreateFromDocument(reply_document.document, reply.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> reply_base;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(reply, reply_base.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<MarkupAnnotationHandle, MarkupAnnotation_Release> reply_markup;
+    ASSERT_EQ(MarkupAnnotation_FromBaseAnnotation(reply_base, reply_markup.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(MarkupAnnotation_SetInReplyTo(reply_markup, note_base), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    AnnotationHandle* parent = nullptr;
+    EXPECT_EQ(MarkupAnnotation_GetInReplyTo(reply_markup, &parent), VANILLAPDF_ERROR_OBJECT_MISSING);
+}
+
+TEST(MarkupAnnotation, SetInReplyToRejectsItself) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> note;
+    ASSERT_EQ(TextAnnotation_CreateFromDocument(memory_document.document, note.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> note_base;
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(note, note_base.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<MarkupAnnotationHandle, MarkupAnnotation_Release> note_markup;
+    ASSERT_EQ(MarkupAnnotation_FromBaseAnnotation(note_base, note_markup.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(MarkupAnnotation_SetInReplyTo(note_markup, note_base), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    AnnotationHandle* parent = nullptr;
+    EXPECT_EQ(MarkupAnnotation_GetInReplyTo(note_markup, &parent), VANILLAPDF_ERROR_OBJECT_MISSING);
+}
+
 } // namespace annotations

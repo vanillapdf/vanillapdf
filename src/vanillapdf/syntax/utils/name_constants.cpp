@@ -315,6 +315,14 @@ DECLARE_CONST_NAME(Matrix);
 DECLARE_CONST_NAME(MK);
 DECLARE_CONST_NAME(DR);
 
+// Markup annotation entries, see Table 170
+DECLARE_CONST_NAME(IRT);
+DECLARE_CONST_NAME(RT);
+
+// Text annotation entries, see Table 172
+DECLARE_CONST_NAME(State);
+DECLARE_CONST_NAME(StateModel);
+
 // Appearance characteristics dictionary entries, see Table 189
 DECLARE_CONST_NAME(BC);
 DECLARE_CONST_NAME(BG);

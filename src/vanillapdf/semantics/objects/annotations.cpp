@@ -22,24 +22,25 @@ namespace vanillapdf {
 namespace semantics {
 
 AnnotationBase::AnnotationBase(syntax::DictionaryObjectPtr root) : HighLevelObject(root) {}
-TextAnnotation::TextAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
+MarkupAnnotationBase::MarkupAnnotationBase(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
+TextAnnotation::TextAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
 LinkAnnotation::LinkAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-FreeTextAnnotation::FreeTextAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-LineAnnotation::LineAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-SquareAnnotation::SquareAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-CircleAnnotation::CircleAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-PolygonAnnotation::PolygonAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-PolyLineAnnotation::PolyLineAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-HighlightAnnotation::HighlightAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-UnderlineAnnotation::UnderlineAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-SquigglyAnnotation::SquigglyAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-StrikeOutAnnotation::StrikeOutAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-RubberStampAnnotation::RubberStampAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-CaretAnnotation::CaretAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-InkAnnotation::InkAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
+FreeTextAnnotation::FreeTextAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+LineAnnotation::LineAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+SquareAnnotation::SquareAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+CircleAnnotation::CircleAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+PolygonAnnotation::PolygonAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+PolyLineAnnotation::PolyLineAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+HighlightAnnotation::HighlightAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+UnderlineAnnotation::UnderlineAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+SquigglyAnnotation::SquigglyAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+StrikeOutAnnotation::StrikeOutAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+RubberStampAnnotation::RubberStampAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+CaretAnnotation::CaretAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+InkAnnotation::InkAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
 PopupAnnotation::PopupAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-FileAttachmentAnnotation::FileAttachmentAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-SoundAnnotation::SoundAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
+FileAttachmentAnnotation::FileAttachmentAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
+SoundAnnotation::SoundAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
 MovieAnnotation::MovieAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
 WidgetAnnotation::WidgetAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
 ScreenAnnotation::ScreenAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
@@ -47,7 +48,7 @@ PrinterMarkAnnotation::PrinterMarkAnnotation(syntax::DictionaryObjectPtr root) :
 TrapNetworkAnnotation::TrapNetworkAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
 WatermarkAnnotation::WatermarkAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
 TripleDAnnotation::TripleDAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
-RedactionAnnotation::RedactionAnnotation(syntax::DictionaryObjectPtr root) : AnnotationBase(root) {}
+RedactionAnnotation::RedactionAnnotation(syntax::DictionaryObjectPtr root) : MarkupAnnotationBase(root) {}
 PageAnnotations::PageAnnotations(syntax::ArrayObjectPtr<syntax::DictionaryObjectPtr> root) : HighLevelObject(root) {}
 
 types::size_type PageAnnotations::GetSize() const {
@@ -383,9 +384,9 @@ void AnnotationBase::SetColor(ColorPtr color) {
     _obj->Insert(constant::Name::C, color->GetObject());
 }
 
-// TextAnnotation - Markup annotation properties (Table 170)
+// MarkupAnnotationBase - Markup annotation properties (Table 170)
 
-bool TextAnnotation::GetAuthor(syntax::OutputStringObjectPtr& result) const {
+bool MarkupAnnotationBase::GetAuthor(syntax::OutputStringObjectPtr& result) const {
     if (!_obj->Contains(constant::Name::T)) {
         return false;
     }
@@ -394,12 +395,11 @@ bool TextAnnotation::GetAuthor(syntax::OutputStringObjectPtr& result) const {
     return true;
 }
 
-void TextAnnotation::SetAuthor(syntax::StringObjectPtr author) {
-    _obj->Remove(constant::Name::T);
-    _obj->Insert(constant::Name::T, author);
+void MarkupAnnotationBase::SetAuthor(syntax::StringObjectPtr author) {
+    _obj->Insert(constant::Name::T, author, true);
 }
 
-bool TextAnnotation::GetModificationDate(OutputDatePtr& result) const {
+bool MarkupAnnotationBase::GetModificationDate(OutputDatePtr& result) const {
     if (!_obj->Contains(constant::Name::M)) {
         return false;
     }
@@ -409,12 +409,11 @@ bool TextAnnotation::GetModificationDate(OutputDatePtr& result) const {
     return true;
 }
 
-void TextAnnotation::SetModificationDate(DatePtr date) {
-    _obj->Remove(constant::Name::M);
-    _obj->Insert(constant::Name::M, date->GetObject());
+void MarkupAnnotationBase::SetModificationDate(DatePtr date) {
+    _obj->Insert(constant::Name::M, date->GetObject(), true);
 }
 
-bool TextAnnotation::GetCreationDate(OutputDatePtr& result) const {
+bool MarkupAnnotationBase::GetCreationDate(OutputDatePtr& result) const {
     if (!_obj->Contains(constant::Name::CreationDate)) {
         return false;
     }
@@ -424,101 +423,108 @@ bool TextAnnotation::GetCreationDate(OutputDatePtr& result) const {
     return true;
 }
 
-void TextAnnotation::SetCreationDate(DatePtr date) {
-    _obj->Remove(constant::Name::CreationDate);
-    _obj->Insert(constant::Name::CreationDate, date->GetObject());
+void MarkupAnnotationBase::SetCreationDate(DatePtr date) {
+    _obj->Insert(constant::Name::CreationDate, date->GetObject(), true);
 }
 
-// HighlightAnnotation - Markup annotation properties (Table 170)
-
-bool HighlightAnnotation::GetAuthor(syntax::OutputStringObjectPtr& result) const {
-    if (!_obj->Contains(constant::Name::T)) {
+bool MarkupAnnotationBase::GetInReplyTo(OutputAnnotationPtr& result) const {
+    if (!_obj->Contains(constant::Name::IRT)) {
         return false;
     }
 
-    result = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::T);
+    auto parent_dictionary = _obj->FindAs<syntax::DictionaryObjectPtr>(constant::Name::IRT);
+    auto parent_unique = AnnotationBase::Create(parent_dictionary);
+    auto parent_raw = parent_unique.release();
+    result = AnnotationPtr(parent_raw);
     return true;
 }
 
-void HighlightAnnotation::SetAuthor(syntax::StringObjectPtr author) {
-    _obj->Remove(constant::Name::T);
-    _obj->Insert(constant::Name::T, author);
+void MarkupAnnotationBase::SetInReplyTo(AnnotationPtr value) {
+    auto parent_dictionary = value->GetObject();
+
+    // The specification requires an indirect reference (Table 170)
+    if (!_obj->IsIndirect() || !parent_dictionary->IsIndirect()) {
+        LOG_ERROR_AND_THROW(InvalidParameterException,
+            "The annotation and the annotation in /IRT have to be indirect objects, create them within the document");
+    }
+
+    // An annotation of another document would serialize as a dangling reference
+    auto annotation_file = _obj->GetFile();
+    auto parent_file = parent_dictionary->GetFile();
+    if (!annotation_file.Identity(parent_file)) {
+        LOG_ERROR_AND_THROW(InvalidParameterException,
+            "The annotation in /IRT belongs to a different document than the annotation");
+    }
+
+    // An annotation cannot be a reply to itself
+    if (_obj->Identity(parent_dictionary)) {
+        LOG_ERROR_AND_THROW(InvalidParameterException,
+            "The annotation cannot be in reply to itself");
+    }
+
+    syntax::IndirectReferenceObjectPtr reference = make_deferred<syntax::IndirectReferenceObject>(parent_dictionary);
+    _obj->Insert(constant::Name::IRT, reference, true);
 }
 
-bool HighlightAnnotation::GetModificationDate(OutputDatePtr& result) const {
-    if (!_obj->Contains(constant::Name::M)) {
+bool MarkupAnnotationBase::GetReplyType(ReplyType& result) const {
+    if (!_obj->Contains(constant::Name::RT)) {
         return false;
     }
 
-    auto date_obj = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::M);
-    result = make_deferred<Date>(date_obj);
-    return true;
+    auto reply_type = _obj->FindAs<syntax::NameObjectPtr>(constant::Name::RT);
+    if (reply_type == constant::Name::R) {
+        result = ReplyType::Reply;
+        return true;
+    }
+
+    if (reply_type == constant::Name::Group) {
+        result = ReplyType::Group;
+        return true;
+    }
+
+    LOG_ERROR_AND_THROW(syntax::ParseException, "Unknown annotation reply type: {}", reply_type->ToString());
 }
 
-void HighlightAnnotation::SetModificationDate(DatePtr date) {
-    _obj->Remove(constant::Name::M);
-    _obj->Insert(constant::Name::M, date->GetObject());
+void MarkupAnnotationBase::SetReplyType(ReplyType value) {
+    switch (value) {
+        case ReplyType::Reply:
+            _obj->Insert(constant::Name::RT, constant::Name::R.Clone(), true);
+            break;
+        case ReplyType::Group:
+            _obj->Insert(constant::Name::RT, constant::Name::Group.Clone(), true);
+            break;
+        case ReplyType::Undefined:
+        default:
+            LOG_ERROR_AND_THROW(InvalidParameterException, "Unknown annotation reply type: {}", static_cast<int32_t>(value));
+    }
 }
 
-bool HighlightAnnotation::GetCreationDate(OutputDatePtr& result) const {
-    if (!_obj->Contains(constant::Name::CreationDate)) {
+// TextAnnotation - Text annotation properties (Table 172)
+
+bool TextAnnotation::GetState(syntax::OutputStringObjectPtr& result) const {
+    if (!_obj->Contains(constant::Name::State)) {
         return false;
     }
 
-    auto date_obj = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::CreationDate);
-    result = make_deferred<Date>(date_obj);
+    result = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::State);
     return true;
 }
 
-void HighlightAnnotation::SetCreationDate(DatePtr date) {
-    _obj->Remove(constant::Name::CreationDate);
-    _obj->Insert(constant::Name::CreationDate, date->GetObject());
+void TextAnnotation::SetState(syntax::StringObjectPtr state) {
+    _obj->Insert(constant::Name::State, state, true);
 }
 
-// FreeTextAnnotation - Markup annotation properties (Table 170)
-
-bool FreeTextAnnotation::GetAuthor(syntax::OutputStringObjectPtr& result) const {
-    if (!_obj->Contains(constant::Name::T)) {
+bool TextAnnotation::GetStateModel(syntax::OutputStringObjectPtr& result) const {
+    if (!_obj->Contains(constant::Name::StateModel)) {
         return false;
     }
 
-    result = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::T);
+    result = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::StateModel);
     return true;
 }
 
-void FreeTextAnnotation::SetAuthor(syntax::StringObjectPtr author) {
-    _obj->Remove(constant::Name::T);
-    _obj->Insert(constant::Name::T, author);
-}
-
-bool FreeTextAnnotation::GetModificationDate(OutputDatePtr& result) const {
-    if (!_obj->Contains(constant::Name::M)) {
-        return false;
-    }
-
-    auto date_obj = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::M);
-    result = make_deferred<Date>(date_obj);
-    return true;
-}
-
-void FreeTextAnnotation::SetModificationDate(DatePtr date) {
-    _obj->Remove(constant::Name::M);
-    _obj->Insert(constant::Name::M, date->GetObject());
-}
-
-bool FreeTextAnnotation::GetCreationDate(OutputDatePtr& result) const {
-    if (!_obj->Contains(constant::Name::CreationDate)) {
-        return false;
-    }
-
-    auto date_obj = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::CreationDate);
-    result = make_deferred<Date>(date_obj);
-    return true;
-}
-
-void FreeTextAnnotation::SetCreationDate(DatePtr date) {
-    _obj->Remove(constant::Name::CreationDate);
-    _obj->Insert(constant::Name::CreationDate, date->GetObject());
+void TextAnnotation::SetStateModel(syntax::StringObjectPtr state_model) {
+    _obj->Insert(constant::Name::StateModel, state_model, true);
 }
 
 AnnotationBase::Flags AnnotationBase::GetFlags() const {
@@ -649,52 +655,6 @@ void UnderlineAnnotation::SetQuadPoints(syntax::MixedArrayObjectPtr quadPoints) 
     _obj->Insert(constant::Name::QuadPoints, quadPoints);
 }
 
-// UnderlineAnnotation - Markup annotation properties (Table 170)
-
-bool UnderlineAnnotation::GetAuthor(syntax::OutputStringObjectPtr& result) const {
-    if (!_obj->Contains(constant::Name::T)) {
-        return false;
-    }
-
-    result = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::T);
-    return true;
-}
-
-void UnderlineAnnotation::SetAuthor(syntax::StringObjectPtr author) {
-    _obj->Remove(constant::Name::T);
-    _obj->Insert(constant::Name::T, author);
-}
-
-bool UnderlineAnnotation::GetModificationDate(OutputDatePtr& result) const {
-    if (!_obj->Contains(constant::Name::M)) {
-        return false;
-    }
-
-    auto date_obj = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::M);
-    result = make_deferred<Date>(date_obj);
-    return true;
-}
-
-void UnderlineAnnotation::SetModificationDate(DatePtr date) {
-    _obj->Remove(constant::Name::M);
-    _obj->Insert(constant::Name::M, date->GetObject());
-}
-
-bool UnderlineAnnotation::GetCreationDate(OutputDatePtr& result) const {
-    if (!_obj->Contains(constant::Name::CreationDate)) {
-        return false;
-    }
-
-    auto date_obj = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::CreationDate);
-    result = make_deferred<Date>(date_obj);
-    return true;
-}
-
-void UnderlineAnnotation::SetCreationDate(DatePtr date) {
-    _obj->Remove(constant::Name::CreationDate);
-    _obj->Insert(constant::Name::CreationDate, date->GetObject());
-}
-
 // SquigglyAnnotation methods
 
 SquigglyAnnotationPtr SquigglyAnnotation::Create(DocumentPtr document) {
@@ -726,52 +686,6 @@ bool SquigglyAnnotation::GetQuadPoints(syntax::MixedArrayObjectPtr& result) cons
 void SquigglyAnnotation::SetQuadPoints(syntax::MixedArrayObjectPtr quadPoints) {
     _obj->Remove(constant::Name::QuadPoints);
     _obj->Insert(constant::Name::QuadPoints, quadPoints);
-}
-
-// SquigglyAnnotation - Markup annotation properties (Table 170)
-
-bool SquigglyAnnotation::GetAuthor(syntax::OutputStringObjectPtr& result) const {
-    if (!_obj->Contains(constant::Name::T)) {
-        return false;
-    }
-
-    result = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::T);
-    return true;
-}
-
-void SquigglyAnnotation::SetAuthor(syntax::StringObjectPtr author) {
-    _obj->Remove(constant::Name::T);
-    _obj->Insert(constant::Name::T, author);
-}
-
-bool SquigglyAnnotation::GetModificationDate(OutputDatePtr& result) const {
-    if (!_obj->Contains(constant::Name::M)) {
-        return false;
-    }
-
-    auto date_obj = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::M);
-    result = make_deferred<Date>(date_obj);
-    return true;
-}
-
-void SquigglyAnnotation::SetModificationDate(DatePtr date) {
-    _obj->Remove(constant::Name::M);
-    _obj->Insert(constant::Name::M, date->GetObject());
-}
-
-bool SquigglyAnnotation::GetCreationDate(OutputDatePtr& result) const {
-    if (!_obj->Contains(constant::Name::CreationDate)) {
-        return false;
-    }
-
-    auto date_obj = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::CreationDate);
-    result = make_deferred<Date>(date_obj);
-    return true;
-}
-
-void SquigglyAnnotation::SetCreationDate(DatePtr date) {
-    _obj->Remove(constant::Name::CreationDate);
-    _obj->Insert(constant::Name::CreationDate, date->GetObject());
 }
 
 // StrikeOutAnnotation methods
@@ -807,52 +721,6 @@ void StrikeOutAnnotation::SetQuadPoints(syntax::MixedArrayObjectPtr quadPoints) 
     _obj->Insert(constant::Name::QuadPoints, quadPoints);
 }
 
-// StrikeOutAnnotation - Markup annotation properties (Table 170)
-
-bool StrikeOutAnnotation::GetAuthor(syntax::OutputStringObjectPtr& result) const {
-    if (!_obj->Contains(constant::Name::T)) {
-        return false;
-    }
-
-    result = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::T);
-    return true;
-}
-
-void StrikeOutAnnotation::SetAuthor(syntax::StringObjectPtr author) {
-    _obj->Remove(constant::Name::T);
-    _obj->Insert(constant::Name::T, author);
-}
-
-bool StrikeOutAnnotation::GetModificationDate(OutputDatePtr& result) const {
-    if (!_obj->Contains(constant::Name::M)) {
-        return false;
-    }
-
-    auto date_obj = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::M);
-    result = make_deferred<Date>(date_obj);
-    return true;
-}
-
-void StrikeOutAnnotation::SetModificationDate(DatePtr date) {
-    _obj->Remove(constant::Name::M);
-    _obj->Insert(constant::Name::M, date->GetObject());
-}
-
-bool StrikeOutAnnotation::GetCreationDate(OutputDatePtr& result) const {
-    if (!_obj->Contains(constant::Name::CreationDate)) {
-        return false;
-    }
-
-    auto date_obj = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::CreationDate);
-    result = make_deferred<Date>(date_obj);
-    return true;
-}
-
-void StrikeOutAnnotation::SetCreationDate(DatePtr date) {
-    _obj->Remove(constant::Name::CreationDate);
-    _obj->Insert(constant::Name::CreationDate, date->GetObject());
-}
-
 // InkAnnotation methods
 
 InkAnnotationPtr InkAnnotation::Create(DocumentPtr document) {
@@ -884,52 +752,6 @@ bool InkAnnotation::GetInkList(syntax::MixedArrayObjectPtr& result) const {
 void InkAnnotation::SetInkList(syntax::MixedArrayObjectPtr inkList) {
     _obj->Remove(constant::Name::InkList);
     _obj->Insert(constant::Name::InkList, inkList);
-}
-
-// InkAnnotation - Markup annotation properties (Table 170)
-
-bool InkAnnotation::GetAuthor(syntax::OutputStringObjectPtr& result) const {
-    if (!_obj->Contains(constant::Name::T)) {
-        return false;
-    }
-
-    result = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::T);
-    return true;
-}
-
-void InkAnnotation::SetAuthor(syntax::StringObjectPtr author) {
-    _obj->Remove(constant::Name::T);
-    _obj->Insert(constant::Name::T, author);
-}
-
-bool InkAnnotation::GetModificationDate(OutputDatePtr& result) const {
-    if (!_obj->Contains(constant::Name::M)) {
-        return false;
-    }
-
-    auto date_obj = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::M);
-    result = make_deferred<Date>(date_obj);
-    return true;
-}
-
-void InkAnnotation::SetModificationDate(DatePtr date) {
-    _obj->Remove(constant::Name::M);
-    _obj->Insert(constant::Name::M, date->GetObject());
-}
-
-bool InkAnnotation::GetCreationDate(OutputDatePtr& result) const {
-    if (!_obj->Contains(constant::Name::CreationDate)) {
-        return false;
-    }
-
-    auto date_obj = _obj->FindAs<syntax::StringObjectPtr>(constant::Name::CreationDate);
-    result = make_deferred<Date>(date_obj);
-    return true;
-}
-
-void InkAnnotation::SetCreationDate(DatePtr date) {
-    _obj->Remove(constant::Name::CreationDate);
-    _obj->Insert(constant::Name::CreationDate, date->GetObject());
 }
 
 // WidgetAnnotation methods
