@@ -3977,4 +3977,198 @@ TEST(MarkupAnnotation, SetInReplyToRejectsItself) {
     EXPECT_EQ(MarkupAnnotation_GetInReplyTo(note_markup, &parent), VANILLAPDF_ERROR_OBJECT_MISSING);
 }
 
+// A text annotation created within the document, as its base annotation
+static void CreateBaseTextAnnotation(DocumentHandle* document, HandleGuard<AnnotationHandle, Annotation_Release>& result) {
+    HandleGuard<TextAnnotationHandle, TextAnnotation_Release> text_annotation;
+    ASSERT_EQ(TextAnnotation_CreateFromDocument(document, text_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(TextAnnotation_ToBaseAnnotation(text_annotation, result.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Appends a new page to the document's page tree
+static void AppendPage(DocumentHandle* document, HandleGuard<PageObjectHandle, PageObject_Release>& result) {
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> page_tree;
+    ASSERT_EQ(Document_GetCatalog(document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(catalog, page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_CreateFromDocument(document, result.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageTree_AppendPage(page_tree, result), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Two page handles are the same page when they wrap the same dictionary
+static void ExpectSamePage(PageObjectHandle* page, PageObjectHandle* other) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> other_dictionary;
+    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_GetBaseObject(other, other_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    DictionaryObjectHandle* page_dictionary_handle = page_dictionary;
+    DictionaryObjectHandle* other_dictionary_handle = other_dictionary;
+    EXPECT_EQ(page_dictionary_handle, other_dictionary_handle);
+}
+
+TEST(Annotation, GetAndSetPageNullParameters) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    HandleGuard<AnnotationHandle, Annotation_Release> annotation;
+    ASSERT_NO_FATAL_FAILURE(CreateBaseTextAnnotation(memory_document.document, annotation));
+
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    ASSERT_NO_FATAL_FAILURE(AppendPage(memory_document.document, page));
+
+    PageObjectHandle* result = nullptr;
+    EXPECT_EQ(Annotation_GetPage(nullptr, &result), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(Annotation_GetPage(annotation, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(Annotation_SetPage(nullptr, page), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(Annotation_SetPage(annotation, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+}
+
+TEST(Annotation, GetPageMissing) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    HandleGuard<AnnotationHandle, Annotation_Release> annotation;
+    ASSERT_NO_FATAL_FAILURE(CreateBaseTextAnnotation(memory_document.document, annotation));
+
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    EXPECT_EQ(Annotation_GetPage(annotation, page.out()), VANILLAPDF_ERROR_OBJECT_MISSING);
+}
+
+TEST(Annotation, GetAndSetPage) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    HandleGuard<PageObjectHandle, PageObject_Release> first_page;
+    HandleGuard<PageObjectHandle, PageObject_Release> second_page;
+    ASSERT_NO_FATAL_FAILURE(AppendPage(memory_document.document, first_page));
+    ASSERT_NO_FATAL_FAILURE(AppendPage(memory_document.document, second_page));
+
+    HandleGuard<AnnotationHandle, Annotation_Release> annotation;
+    ASSERT_NO_FATAL_FAILURE(CreateBaseTextAnnotation(memory_document.document, annotation));
+
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    ASSERT_EQ(Annotation_SetPage(annotation, first_page), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Annotation_GetPage(annotation, page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectSamePage(page, first_page);
+
+    // A second call replaces the entry
+    ASSERT_EQ(Annotation_SetPage(annotation, second_page), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Annotation_GetPage(annotation, page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectSamePage(page, second_page);
+}
+
+TEST(Annotation, SetPageRejectsDirectPage) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    // A page dictionary that is not registered within the document
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    HandleGuard<NameObjectHandle, NameObject_Release> page_type;
+    HandleGuard<ObjectHandle, Object_Release> page_type_object;
+    ASSERT_EQ(DictionaryObject_Create(page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_CreateFromDecodedString("Page", page_type.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_ToObject(page_type, page_type_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_InsertConst(page_dictionary, NameConstant_Type, page_type_object, VANILLAPDF_RV_FALSE), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageObjectHandle, PageObject_Release> direct_page;
+    ASSERT_EQ(PageObject_CreateFromObject(page_dictionary, direct_page.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> annotation;
+    ASSERT_NO_FATAL_FAILURE(CreateBaseTextAnnotation(memory_document.document, annotation));
+
+    EXPECT_EQ(Annotation_SetPage(annotation, direct_page), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    // The failed call leaves the annotation unchanged
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    EXPECT_EQ(Annotation_GetPage(annotation, page.out()), VANILLAPDF_ERROR_OBJECT_MISSING);
+}
+
+TEST(Annotation, GetPageNotAPage) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    HandleGuard<AnnotationHandle, Annotation_Release> annotation;
+    ASSERT_NO_FATAL_FAILURE(CreateBaseTextAnnotation(memory_document.document, annotation));
+
+    // /P holds a dictionary without /Type /Page
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> annotation_dictionary;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> not_a_page;
+    HandleGuard<ObjectHandle, Object_Release> not_a_page_object;
+    ASSERT_EQ(Annotation_GetBaseObject(annotation, annotation_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Create(not_a_page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_ToObject(not_a_page, not_a_page_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_InsertConst(annotation_dictionary, NameConstant_P, not_a_page_object, VANILLAPDF_RV_FALSE), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    error_type get_result = Annotation_GetPage(annotation, page.out());
+    EXPECT_NE(get_result, VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_NE(get_result, VANILLAPDF_ERROR_OBJECT_MISSING);
+}
+
+TEST(Annotation, SetPageSurvivesSave) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    DocumentHandle* document = memory_document.document;
+
+    // The annotation sits on the last of several pages, so the index tells
+    // the pages apart. A new document already has a page of its own.
+    HandleGuard<PageObjectHandle, PageObject_Release> first_page;
+    HandleGuard<PageObjectHandle, PageObject_Release> second_page;
+    ASSERT_NO_FATAL_FAILURE(AppendPage(document, first_page));
+    ASSERT_NO_FATAL_FAILURE(AppendPage(document, second_page));
+
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> page_tree;
+    size_type page_count = 0;
+    ASSERT_EQ(Document_GetCatalog(document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(catalog, page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageTree_GetPageCount(page_tree, &page_count), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_LT(1u, page_count);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> annotation;
+    ASSERT_NO_FATAL_FAILURE(CreateBaseTextAnnotation(document, annotation));
+
+    HandleGuard<PageAnnotationsHandle, PageAnnotations_Release> annotations;
+    ASSERT_EQ(PageAnnotations_Create(annotations.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_SetAnnotations(second_page, annotations), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageAnnotations_Append(annotations, annotation), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Annotation_SetPage(annotation, second_page), VANILLAPDF_ERROR_SUCCESS);
+
+    // Saving to the stream the document was created on loops (issue 156)
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    HandleGuard<FileHandle, File_Release> output_file;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(output_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(output_stream, "output", output_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(document, output_file), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> reload_file;
+    HandleGuard<DocumentHandle, Document_Release> reload_document;
+    HandleGuard<CatalogHandle, Catalog_Release> reload_catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> reload_page_tree;
+    HandleGuard<PageObjectHandle, PageObject_Release> reload_second_page;
+    HandleGuard<PageAnnotationsHandle, PageAnnotations_Release> reload_annotations;
+    HandleGuard<AnnotationHandle, Annotation_Release> reload_annotation;
+    ASSERT_EQ(File_OpenStream(output_stream, "output", reload_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(reload_file), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_OpenFile(reload_file, reload_document.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_GetCatalog(reload_document, reload_catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(reload_catalog, reload_page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageTree_GetPage(reload_page_tree, page_count, reload_second_page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_GetAnnotations(reload_second_page, reload_annotations.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageAnnotations_At(reload_annotations, 0, reload_annotation.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // The documented way to the page number: /P, then its index in the page tree
+    HandleGuard<PageObjectHandle, PageObject_Release> reload_page;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> reload_page_dictionary;
+    HandleGuard<ObjectHandle, Object_Release> reload_page_object;
+    ASSERT_EQ(Annotation_GetPage(reload_annotation, reload_page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_GetBaseObject(reload_page, reload_page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_ToObject(reload_page_dictionary, reload_page_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    size_type page_index = 0;
+    ASSERT_EQ(PageTree_FindPageIndex(reload_page_tree, reload_page_object, &page_index), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(page_index, page_count);
+}
+
 } // namespace annotations

@@ -485,6 +485,35 @@ extern "C"
     VANILLAPDF_API error_type CALLING_CONVENTION Annotation_SetFlags(AnnotationHandle* handle, AnnotationFlags value);
 
     /**
+    * \brief Get the page the annotation is associated with (P entry)
+    *
+    * The entry is optional. What places an annotation on a page is the page's
+    * annotation array (see \ref PageObject_GetAnnotations); an annotation
+    * without this entry can still be on a page. To get the page number, pass
+    * the dictionary of the page (\ref PageObject_GetBaseObject) to
+    * \ref PageTree_FindPageIndex.
+    * \param handle a handle to the annotation class
+    * \param result a pointer to variable that will contain the page upon success
+    * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING if the annotation has no P entry
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION Annotation_GetPage(AnnotationHandle* handle, PageObjectHandle** result);
+
+    /**
+    * \brief Set the page the annotation is associated with (P entry)
+    *
+    * The entry stores an indirect reference to the page, so the page has to be
+    * registered within the document - see \ref PageObject_CreateFromDocument.
+    * A page read from a file is registered already.
+    *
+    * The annotation is not added to the page's annotation array; use
+    * \ref PageAnnotations_Append for that.
+    * \param handle a handle to the annotation class
+    * \param value the page to associate the annotation with
+    * \returns \ref VANILLAPDF_ERROR_PARAMETER_VALUE if the page is not registered within the document
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION Annotation_SetPage(AnnotationHandle* handle, PageObjectHandle* value);
+
+    /**
     * \brief
     * Get the appearance currently in effect for the specified slot of the
     * appearance dictionary (AP entry).
