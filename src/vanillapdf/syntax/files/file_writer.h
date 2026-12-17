@@ -108,6 +108,14 @@ private:
     }
 };
 
+// Writes a file in full (Write) or as an incremental update (WriteIncremental).
+//
+// The flags of the writer are deliberately not in the C API.
+// The writer gives the callers an output of good quality, and they should not need to tweak it.
+// The stages behind the flags can change at any time, for example when we find problems in the writer,
+// and we can add new stages, options or events. Public flags would have to stay documented
+// and consistent with each other, and such changes would break the callers often.
+// Expose a flag only for a concrete need of a caller, as an option shaped for that need.
 class FileWriter : public IFileWriterObservable {
 public:
     bool ValidateConfiguration(FilePtr source, std::string& reason) const;
