@@ -18,4 +18,5 @@
 *.pdf binary
 *.pfx binary
 *.der binary
+*.crl binary
 *.smproj binary

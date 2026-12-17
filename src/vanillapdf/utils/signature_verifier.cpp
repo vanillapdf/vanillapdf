@@ -297,6 +297,50 @@ bool SignatureVerifier::ExtractSigningTime(CMS_ContentInfo* cms, time_t* signing
     return true;
 }
 
+bool SignatureVerifier::IsRevocationError(int error) noexcept {
+    switch (error) {
+        case X509_V_ERR_CERT_REVOKED:
+        case X509_V_ERR_UNABLE_TO_GET_CRL:
+        case X509_V_ERR_UNABLE_TO_GET_CRL_ISSUER:
+        case X509_V_ERR_UNABLE_TO_DECRYPT_CRL_SIGNATURE:
+        case X509_V_ERR_CRL_SIGNATURE_FAILURE:
+        case X509_V_ERR_CRL_NOT_YET_VALID:
+        case X509_V_ERR_CRL_HAS_EXPIRED:
+        case X509_V_ERR_ERROR_IN_CRL_LAST_UPDATE_FIELD:
+        case X509_V_ERR_ERROR_IN_CRL_NEXT_UPDATE_FIELD:
+        case X509_V_ERR_KEYUSAGE_NO_CRL_SIGN:
+        case X509_V_ERR_UNHANDLED_CRITICAL_CRL_EXTENSION:
+        case X509_V_ERR_DIFFERENT_CRL_SCOPE:
+        case X509_V_ERR_CRL_PATH_VALIDATION_ERROR:
+            return true;
+        default:
+            return false;
+    }
+}
+
+int SignatureVerifier::SkipTrustedRevocationCallback(int ok, X509_STORE_CTX* ctx) {
+    if (ok == 1) {
+        return ok;
+    }
+
+    int error = X509_STORE_CTX_get_error(ctx);
+    if (!IsRevocationError(error)) {
+        return ok;
+    }
+
+    // The chain holds the untrusted certificates first: depth 0 is the signer.
+    // A depth from num_untrusted on is a certificate of the trust store.
+    int depth = X509_STORE_CTX_get_error_depth(ctx);
+    int num_untrusted = X509_STORE_CTX_get_num_untrusted(ctx);
+    if (depth < num_untrusted) {
+        return ok;
+    }
+
+    const char* error_string = X509_verify_cert_error_string(error);
+    spdlog::info("Skipping the revocation check of trusted certificate at depth {}: {}", depth, error_string);
+    return 1;
+}
+
 // Helper to verify certificate chain.
 // Must be called after CMS_verify() so that signer certs are matched to signer infos.
 bool SignatureVerifier::VerifyCertificateChain(CMS_ContentInfo* cms, X509_STORE* store,
@@ -378,6 +422,24 @@ bool SignatureVerifier::VerifyCertificateChain(CMS_ContentInfo* cms, X509_STORE*
         spdlog::info("AllowPartialChainFlag is enabled, a trusted intermediate certificate can end the chain");
     }
 
+    // Check every certificate of the chain against the CRLs of the trust store.
+    // Set on the context for the same reason as the partial chain flag.
+    if (!settings.empty() && settings->GetCheckRevocationFlag()) {
+        X509_STORE_CTX_set_flags(ctx, X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL);
+        spdlog::info("CheckRevocationFlag is enabled, every certificate of the chain is checked against the CRLs");
+    }
+
+    // With a partial chain, the chain ends at a trusted intermediate certificate.
+    // Its CRL is issued by a root that is not in the store, so it never verifies,
+    // and every verification would give RevocationUnknown.
+    // RFC 5280 does not check the revocation of the trust anchor, and OpenSSL 4.1 skips it.
+    // Older versions check it, so the callback skips it for them.
+    //
+    // See also: https://github.com/openssl/openssl/pull/30945
+    if (!settings.empty() && settings->GetAllowPartialChainFlag() && settings->GetCheckRevocationFlag()) {
+        X509_STORE_CTX_set_verify_cb(ctx, SkipTrustedRevocationCallback);
+    }
+
     // Check if certificate validation should be skipped
     if (!settings.empty() && settings->GetSkipCertificateValidation()) {
         spdlog::info("SkipCertificateValidation is enabled, bypassing X509 chain validation");
@@ -412,6 +474,13 @@ bool SignatureVerifier::VerifyCertificateChain(CMS_ContentInfo* cms, X509_STORE*
                 result->SetStatus(SignatureVerificationStatus::CertificateUntrusted);
                 break;
             default:
+                // Revocation checking is on, but no usable CRL says whether
+                // the certificate is revoked. The revoked certificate has its own case above.
+                if (IsRevocationError(error)) {
+                    result->SetStatus(SignatureVerificationStatus::RevocationUnknown);
+                    break;
+                }
+
                 result->SetStatus(SignatureVerificationStatus::CertificateUntrusted);
                 break;
         }
@@ -437,8 +506,10 @@ SignatureVerificationResultPtr SignatureVerifier::Verify(
     auto result = make_deferred<SignatureVerificationResult>();
 
     // Settings are passed to verification functions for validation behavior control
-    // Currently implemented: SkipCertificateValidation, AllowWeakAlgorithmsFlag, CheckSigningTimeFlag, AllowPartialChainFlag
-    // TODO: CheckRevocationFlag - CRL/OCSP implementation (https://github.com/vanillapdf/vanillapdf/issues/157)
+    // Currently implemented: SkipCertificateValidation, AllowWeakAlgorithmsFlag, CheckSigningTimeFlag, AllowPartialChainFlag,
+    // CheckRevocationFlag (CRLs of the trust store only)
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/157
 
 #if VANILLAPDF_FEATURE_ENCRYPTION
 

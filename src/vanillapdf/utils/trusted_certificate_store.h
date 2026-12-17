@@ -37,6 +37,24 @@ public:
     void AddCertificateFromDER(const Buffer& der_data);
 
     /**
+    * \brief Add a certificate revocation list from PEM format
+    * \param pem_data PEM-encoded CRL data
+    *
+    * The CRL is used only when SignatureVerificationSettings::SetCheckRevocationFlag
+    * is set. Its signature and validity period are checked at that time.
+    */
+    void AddCrlFromPEM(const Buffer& pem_data);
+
+    /**
+    * \brief Add a certificate revocation list from DER format
+    * \param der_data DER-encoded CRL data
+    *
+    * The CRL is used only when SignatureVerificationSettings::SetCheckRevocationFlag
+    * is set. Its signature and validity period are checked at that time.
+    */
+    void AddCrlFromDER(const Buffer& der_data);
+
+    /**
     * \brief Load certificates from an OpenSSL hashed certificate directory
     * \param directory_path Path to the directory
     *                       Must be UTF-8 encoded on all platforms
