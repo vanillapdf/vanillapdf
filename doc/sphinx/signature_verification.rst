@@ -139,6 +139,11 @@ To load single certificate files instead, use
 or
 :cpp:func:`TrustedCertificateStore_AddCertificateFromDER <TrustedCertificateStoreHandle::TrustedCertificateStore_AddCertificateFromDER>`.
 
+CRLs for revocation checking are files named ``<hash>.r<N>`` in the same directory, or are added with
+:cpp:func:`TrustedCertificateStore_AddCrlFromPEM <TrustedCertificateStoreHandle::TrustedCertificateStore_AddCrlFromPEM>`
+or
+:cpp:func:`TrustedCertificateStore_AddCrlFromDER <TrustedCertificateStoreHandle::TrustedCertificateStore_AddCrlFromDER>`.
+
 Configuring verification settings
 ----------------------------------
 
@@ -156,8 +161,9 @@ Available settings:
 - :cpp:func:`SetAllowWeakAlgorithmsFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetAllowWeakAlgorithmsFlag>` - Allow MD5, SHA-1, small keys
 - :cpp:func:`SetCheckSigningTimeFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckSigningTimeFlag>` - Validate the certificates at the ``signingTime`` attribute of the signature instead of the current time. The signer chooses this time, and nothing confirms it
 - :cpp:func:`SetAllowPartialChainFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetAllowPartialChainFlag>` - Accept a trusted intermediate CA as the end of the chain, without its root (for example the qualified CAs of the EU trusted lists)
+- :cpp:func:`SetCheckRevocationFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckRevocationFlag>` - Check every certificate of the chain against the CRLs of the trust store. A certificate without a usable CRL gives ``SignatureStatus_RevocationUnknown``. Nothing is downloaded
 
-Revocation is not checked. The verification reads no CRL and makes no OCSP request, so a revoked certificate is not detected and :cpp:enumerator:`SignatureStatus_CertificateRevoked <SignatureVerificationStatusType::SignatureStatus_CertificateRevoked>` is not returned.
+Revocation is checked only with :cpp:func:`SetCheckRevocationFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckRevocationFlag>`, and only against the CRLs of the trust store. The verification makes no OCSP request and does not read the revocation data that the document embeds (``/DSS``).
 
 Verifying a signature
 ---------------------
@@ -216,7 +222,7 @@ Security recommendations
 4. **Use** :cpp:func:`SetCheckSigningTimeFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckSigningTimeFlag>` **only when you trust the signer** — It helps with old documents whose certificates have expired since. The signer chooses the ``signingTime`` value, so a signer with an expired certificate can put a time in its validity period into the signature. It is not a signature timestamp
 5. **Keep certificates updated** — Ensure your system's certificate store is current
 6. **Use** :cpp:func:`SetAllowPartialChainFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetAllowPartialChainFlag>` **only with a store you control** — With the flag, every certificate in the store is a trust anchor
-7. **Check revocation on your own when you need it** — The verification does not check it. The certificate chain of the result gives the certificates to check
+7. **Use** :cpp:func:`SetCheckRevocationFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckRevocationFlag>` **when you need revocation** — Add current CRLs of every CA of the chain to the trust store. Check OCSP on your own when you need it: the certificate chain of the result gives the certificates to check
 
 For a complete working example, see `verify.cpp
 <https://github.com/vanillapdf/vanillapdf/blob/main/src/vanillapdf.tools/verify.cpp>`_.

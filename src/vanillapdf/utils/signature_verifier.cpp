@@ -378,6 +378,13 @@ bool SignatureVerifier::VerifyCertificateChain(CMS_ContentInfo* cms, X509_STORE*
         spdlog::info("AllowPartialChainFlag is enabled, a trusted intermediate certificate can end the chain");
     }
 
+    // Check every certificate of the chain against the CRLs of the trust store.
+    // Set on the context for the same reason as the partial chain flag.
+    if (!settings.empty() && settings->GetCheckRevocationFlag()) {
+        X509_STORE_CTX_set_flags(ctx, X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL);
+        spdlog::info("CheckRevocationFlag is enabled, every certificate of the chain is checked against the CRLs");
+    }
+
     // Check if certificate validation should be skipped
     if (!settings.empty() && settings->GetSkipCertificateValidation()) {
         spdlog::info("SkipCertificateValidation is enabled, bypassing X509 chain validation");
@@ -405,6 +412,24 @@ bool SignatureVerifier::VerifyCertificateChain(CMS_ContentInfo* cms, X509_STORE*
             case X509_V_ERR_CERT_REVOKED:
                 result->SetStatus(SignatureVerificationStatus::CertificateRevoked);
                 break;
+
+            // Revocation checking is on, but no usable CRL says whether
+            // the certificate is revoked
+            case X509_V_ERR_UNABLE_TO_GET_CRL:
+            case X509_V_ERR_UNABLE_TO_GET_CRL_ISSUER:
+            case X509_V_ERR_UNABLE_TO_DECRYPT_CRL_SIGNATURE:
+            case X509_V_ERR_CRL_SIGNATURE_FAILURE:
+            case X509_V_ERR_CRL_NOT_YET_VALID:
+            case X509_V_ERR_CRL_HAS_EXPIRED:
+            case X509_V_ERR_ERROR_IN_CRL_LAST_UPDATE_FIELD:
+            case X509_V_ERR_ERROR_IN_CRL_NEXT_UPDATE_FIELD:
+            case X509_V_ERR_KEYUSAGE_NO_CRL_SIGN:
+            case X509_V_ERR_UNHANDLED_CRITICAL_CRL_EXTENSION:
+            case X509_V_ERR_DIFFERENT_CRL_SCOPE:
+            case X509_V_ERR_CRL_PATH_VALIDATION_ERROR:
+                result->SetStatus(SignatureVerificationStatus::RevocationUnknown);
+                break;
+
             case X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT:
             case X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY:
             case X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN:
@@ -437,8 +462,10 @@ SignatureVerificationResultPtr SignatureVerifier::Verify(
     auto result = make_deferred<SignatureVerificationResult>();
 
     // Settings are passed to verification functions for validation behavior control
-    // Currently implemented: SkipCertificateValidation, AllowWeakAlgorithmsFlag, CheckSigningTimeFlag, AllowPartialChainFlag
-    // TODO: CheckRevocationFlag - CRL/OCSP implementation (https://github.com/vanillapdf/vanillapdf/issues/157)
+    // Currently implemented: SkipCertificateValidation, AllowWeakAlgorithmsFlag, CheckSigningTimeFlag, AllowPartialChainFlag,
+    // CheckRevocationFlag (CRLs of the trust store only)
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/157
 
 #if VANILLAPDF_FEATURE_ENCRYPTION
 

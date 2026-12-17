@@ -40,12 +40,21 @@ extern "C"
         SignatureStatus_Invalid,                /**< Signature verification failed */
         SignatureStatus_CertificateExpired,     /**< Certificate has expired */
         SignatureStatus_CertificateNotYetValid, /**< Certificate not yet valid */
-        SignatureStatus_CertificateRevoked,     /**< Certificate has been revoked. Not returned yet: revocation is not checked, see \ref SignatureVerifier_Verify */
+        SignatureStatus_CertificateRevoked,     /**< Certificate has been revoked. Returned only with \ref SignatureVerificationSettings_SetCheckRevocationFlag */
         SignatureStatus_CertificateUntrusted,   /**< Certificate chain not trusted */
         SignatureStatus_DocumentModified,       /**< Document modified after signing */
         SignatureStatus_WeakAlgorithm,          /**< Weak digest algorithm (MD5, SHA1) */
         SignatureStatus_MissingCertificate,     /**< Signature missing certificate */
-        SignatureStatus_Unknown                 /**< Unable to determine status */
+        SignatureStatus_Unknown,                /**< Unable to determine status */
+
+        /**
+        * Revocation checking is on (\ref SignatureVerificationSettings_SetCheckRevocationFlag),
+        * but the revocation status of a certificate in the chain is not known:
+        * no CRL of its issuer was found, or the CRL could not be used
+        * (expired, not yet valid, or with a signature that does not verify).
+        * The message of the result names the reason.
+        */
+        SignatureStatus_RevocationUnknown
     } SignatureVerificationStatusType;
 
     /**
@@ -81,6 +90,34 @@ extern "C"
     );
 
     /**
+    * \brief Add a certificate revocation list (CRL) from PEM format
+    * \param handle The certificate store
+    * \param pem_data PEM-encoded CRL data (`-----BEGIN X509 CRL-----`)
+    *
+    * The CRL is used only when revocation checking is on, see
+    * \ref SignatureVerificationSettings_SetCheckRevocationFlag. Its signature
+    * and validity period are checked during verification, not when it is added.
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION TrustedCertificateStore_AddCrlFromPEM(
+        TrustedCertificateStoreHandle* handle,
+        const BufferHandle* pem_data
+    );
+
+    /**
+    * \brief Add a certificate revocation list (CRL) from DER format
+    * \param handle The certificate store
+    * \param der_data DER-encoded CRL data
+    *
+    * The CRL is used only when revocation checking is on, see
+    * \ref SignatureVerificationSettings_SetCheckRevocationFlag. Its signature
+    * and validity period are checked during verification, not when it is added.
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION TrustedCertificateStore_AddCrlFromDER(
+        TrustedCertificateStoreHandle* handle,
+        const BufferHandle* der_data
+    );
+
+    /**
     * \brief Load certificates from an OpenSSL hashed certificate directory (e.g., /etc/ssl/certs)
     * \param handle The certificate store
     * \param directory_path Path to the directory (UTF-8 encoded)
@@ -95,7 +132,8 @@ extern "C"
     *   from 0. CRLs use `<hash>.r<N>`. The search stops at the first missing
     *   number. Other files in the directory are ignored.
     * - **Format.** Each file holds one certificate or CRL, in PEM format.
-    *   DER files are ignored.
+    *   DER files are ignored. The CRLs are used only when revocation checking
+    *   is on (\ref SignatureVerificationSettings_SetCheckRevocationFlag).
     * - **Errors.** A directory that does not exist, or that is empty, is not
     *   an error. The files are read only when a verification looks for an issuer.
     * - **On demand.** Certificates are read during verification and then
@@ -183,12 +221,11 @@ extern "C"
     * The time at which the certificates are validated is set by
     * \ref SignatureVerificationSettings_SetCheckSigningTimeFlag.
     *
-    * \note Revocation is not checked. The verification reads no CRL and makes
-    * no OCSP request, also not from the document (/DSS) or from CRL files in a
-    * directory given to \ref TrustedCertificateStore_LoadFromDirectory, so
-    * \ref SignatureStatus_CertificateRevoked is not returned. The verification
-    * does no network I/O. A caller that needs revocation must check it on its
-    * own, for example with the certificate chain of the result.
+    * \note Revocation is checked only with
+    * \ref SignatureVerificationSettings_SetCheckRevocationFlag, and only against
+    * the CRLs of the trust store. The verification makes no OCSP request and does
+    * not read the revocation data that the document embeds (/DSS). It does no
+    * network I/O.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerifier_Verify(
         const BufferHandle* signed_data,

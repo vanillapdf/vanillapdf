@@ -25,7 +25,8 @@ enum class SignatureVerificationStatus {
     DocumentModified,            ///< Document modified after signing
     WeakAlgorithm,               ///< Weak digest algorithm (MD5, SHA1)
     MissingCertificate,          ///< Signature missing certificate
-    Unknown                      ///< Unable to determine status
+    Unknown,                     ///< Unable to determine status
+    RevocationUnknown            ///< Revocation checked, but no usable CRL for a certificate of the chain
 };
 
 /**
