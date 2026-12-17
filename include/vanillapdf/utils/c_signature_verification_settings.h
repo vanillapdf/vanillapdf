@@ -75,6 +75,11 @@ extern "C"
     * signing time, so a CRL issued after the signature was made is not yet
     * valid and gives \ref SignatureStatus_RevocationUnknown.
     *
+    * With \ref SignatureVerificationSettings_SetAllowPartialChainFlag, the
+    * certificates of the trust store are not checked: the check stops at the
+    * trusted certificate that ends the chain, as in RFC 5280. Its CRL is issued
+    * by a root that does not have to be in the store.
+    *
     * The flag has no effect with \ref SignatureVerificationSettings_SetSkipCertificateValidation.
     *
     * \param handle The settings handle

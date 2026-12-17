@@ -1162,12 +1162,15 @@ class RevocationTest : public ::testing::Test {
 protected:
     void SetUp() override {
         ASSERT_EQ(TrustedCertificateStore_Create(m_trust_store.out()), VANILLAPDF_ERROR_SUCCESS);
+        TrustCertificate(TEST_REVOCATION_ROOT_CERTIFICATE, TEST_REVOCATION_ROOT_CERTIFICATE_SIZE);
+    }
 
-        HandleGuard<BufferHandle, Buffer_Release> root_buffer;
-        ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(TEST_REVOCATION_ROOT_CERTIFICATE),
-                                         TEST_REVOCATION_ROOT_CERTIFICATE_SIZE, root_buffer.out()),
+    void TrustCertificate(const unsigned char* certificate, size_t certificate_size) {
+        HandleGuard<BufferHandle, Buffer_Release> certificate_buffer;
+        ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(certificate),
+                                         certificate_size, certificate_buffer.out()),
                   VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(TrustedCertificateStore_AddCertificateFromDER(m_trust_store, root_buffer),
+        ASSERT_EQ(TrustedCertificateStore_AddCertificateFromDER(m_trust_store, certificate_buffer),
                   VANILLAPDF_ERROR_SUCCESS);
     }
 
@@ -1222,6 +1225,8 @@ protected:
                   VANILLAPDF_ERROR_SUCCESS);
         ASSERT_EQ(SignatureVerificationSettings_SetSkipCertificateValidation(settings, skip_certificate_validation),
                   VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(SignatureVerificationSettings_SetAllowPartialChainFlag(settings, m_allow_partial_chain),
+                  VANILLAPDF_ERROR_SUCCESS);
 
         ASSERT_EQ(SignatureVerifier_Verify(m_message, m_signature, m_trust_store,
                   settings, verify_result.out()), VANILLAPDF_ERROR_SUCCESS);
@@ -1246,7 +1251,46 @@ protected:
     HandleGuard<BufferHandle, Buffer_Release> m_message;
     HandleGuard<BufferHandle, Buffer_Release> m_signature;
     HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> m_trust_store;
+    boolean_type m_allow_partial_chain = VANILLAPDF_RV_FALSE;
 };
+
+// The store trusts the intermediate only, without its root, as with the EU trusted lists.
+// The CRL of the root, which covers the intermediate, cannot be verified without the root.
+// The trusted intermediate is not checked, the leaf is.
+//
+// See also: https://github.com/openssl/openssl/pull/30945
+class PartialChainRevocationTest : public RevocationTest {
+protected:
+    void SetUp() override {
+        ASSERT_EQ(TrustedCertificateStore_Create(m_trust_store.out()), VANILLAPDF_ERROR_SUCCESS);
+        TrustCertificate(TEST_REVOCATION_INTERMEDIATE_CERTIFICATE, TEST_REVOCATION_INTERMEDIATE_CERTIFICATE_SIZE);
+        m_allow_partial_chain = VANILLAPDF_RV_TRUE;
+    }
+};
+
+TEST_F(PartialChainRevocationTest, Good_IntermediateCrl_Valid) {
+    Sign(TEST_REVOCATION_GOOD_CERTIFICATE, TEST_REVOCATION_GOOD_CERTIFICATE_SIZE);
+    AddCrl(TEST_REVOCATION_INTERMEDIATE_CRL, TEST_REVOCATION_INTERMEDIATE_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_Valid, VANILLAPDF_RV_TRUE);
+}
+
+TEST_F(PartialChainRevocationTest, Revoked_IntermediateCrl_Revoked) {
+    Sign(TEST_REVOCATION_REVOKED_CERTIFICATE, TEST_REVOCATION_REVOKED_CERTIFICATE_SIZE);
+    AddCrl(TEST_REVOCATION_INTERMEDIATE_CRL, TEST_REVOCATION_INTERMEDIATE_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_CertificateRevoked, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(PartialChainRevocationTest, Good_NoCrls_RevocationUnknown) {
+    // The leaf is still checked, it needs the CRL of the intermediate
+    Sign(TEST_REVOCATION_GOOD_CERTIFICATE, TEST_REVOCATION_GOOD_CERTIFICATE_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_RevocationUnknown, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(PartialChainRevocationTest, Good_ExpiredCrl_RevocationUnknown) {
+    Sign(TEST_REVOCATION_GOOD_CERTIFICATE, TEST_REVOCATION_GOOD_CERTIFICATE_SIZE);
+    AddCrl(TEST_REVOCATION_EXPIRED_CRL, TEST_REVOCATION_EXPIRED_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_RevocationUnknown, VANILLAPDF_RV_FALSE);
+}
 
 TEST_F(RevocationTest, Revoked_FlagOff_Valid) {
     // The default does not check revocation, even with the CRLs in the store
