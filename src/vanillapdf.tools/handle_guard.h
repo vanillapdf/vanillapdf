@@ -111,6 +111,16 @@ using NameObjectGuard = HandleGuard<NameObjectHandle, NameObject_Release>;
 using IntegerObjectGuard = HandleGuard<IntegerObjectHandle, IntegerObject_Release>;
 using DictionaryObjectGuard = HandleGuard<DictionaryObjectHandle, DictionaryObject_Release>;
 using StreamObjectGuard = HandleGuard<StreamObjectHandle, StreamObject_Release>;
+using ArrayObjectGuard = HandleGuard<ArrayObjectHandle, ArrayObject_Release>;
+using IndirectReferenceObjectGuard = HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release>;
+using StringObjectGuard = HandleGuard<StringObjectHandle, StringObject_Release>;
+using LiteralStringObjectGuard = HandleGuard<LiteralStringObjectHandle, LiteralStringObject_Release>;
+using HexadecimalStringObjectGuard = HandleGuard<HexadecimalStringObjectHandle, HexadecimalStringObject_Release>;
+
+// Object attributes
+using ObjectAttributeListGuard = HandleGuard<ObjectAttributeListHandle, ObjectAttributeList_Release>;
+using BaseObjectAttributeGuard = HandleGuard<BaseObjectAttributeHandle, BaseObjectAttribute_Release>;
+using SerializationOverrideObjectAttributeGuard = HandleGuard<SerializationOverrideObjectAttributeHandle, SerializationOverrideObjectAttribute_Release>;
 
 // Content streams
 using ContentInstructionCollectionGuard = HandleGuard<ContentInstructionCollectionHandle, ContentInstructionCollection_Release>;
@@ -122,6 +132,7 @@ using ContentObjectInlineImageGuard = HandleGuard<ContentObjectInlineImageHandle
 using BufferGuard = HandleGuard<BufferHandle, Buffer_Release>;
 using InputStreamGuard = HandleGuard<InputStreamHandle, InputStream_Release>;
 using OutputStreamGuard = HandleGuard<OutputStreamHandle, OutputStream_Release>;
+using InputOutputStreamGuard = HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>;
 using FlateDecodeFilterGuard = HandleGuard<FlateDecodeFilterHandle, FlateDecodeFilter_Release>;
 using DCTDecodeFilterGuard = HandleGuard<DCTDecodeFilterHandle, DCTDecodeFilter_Release>;
 using JPXDecodeFilterGuard = HandleGuard<JPXDecodeFilterHandle, JPXDecodeFilter_Release>;

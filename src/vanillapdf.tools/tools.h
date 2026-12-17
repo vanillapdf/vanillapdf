@@ -33,6 +33,7 @@ void register_extract(CLI::App& app, int& exit_code);
 void register_extract_object(CLI::App& app, int& exit_code);
 void register_sign(CLI::App& app, int& exit_code);
 void register_sign_custom(CLI::App& app, int& exit_code);
+void register_sign_observer(CLI::App& app, int& exit_code);
 void register_encrypt(CLI::App& app, int& exit_code);
 void register_decrypt(CLI::App& app, int& exit_code);
 void register_write_custom(CLI::App& app, int& exit_code);

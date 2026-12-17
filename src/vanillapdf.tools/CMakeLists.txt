@@ -20,6 +20,7 @@ set(VANILLAPDF_TOOLS_SOURCES
     remove_page.cpp
     sign.cpp
     sign_custom.cpp
+    sign_observer.cpp
     verify.cpp
     validate.cpp
     encrypt.cpp
@@ -27,10 +28,12 @@ set(VANILLAPDF_TOOLS_SOURCES
     write_custom.cpp
     generate.cpp
     stress_load.cpp
+    tools_utils.cpp
 )
 
 set(VANILLAPDF_TOOLS_HEADERS
     tools.h
+    tools_utils.h
     handle_guard.h
     concurrency.h
 )
