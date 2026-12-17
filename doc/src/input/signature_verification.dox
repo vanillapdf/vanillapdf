@@ -83,8 +83,10 @@ Configure verification behavior with custom settings:
 Available settings:
 - `SetSkipCertificateValidation` - Skip X509 chain validation (testing only)
 - `SetAllowWeakAlgorithmsFlag` - Allow MD5, SHA-1, small keys
-- `SetCheckSigningTimeFlag` - Validate cert at signing time instead of current time
+- `SetCheckSigningTimeFlag` - Validate the certificates at the `signingTime` attribute of the signature instead of the current time. The signer chooses this time, and nothing confirms it
 - `SetAllowPartialChainFlag` - Accept a trusted intermediate CA as the end of the chain, without its root (for example the qualified CAs of the EU trusted lists)
+
+Revocation is not checked. The verification reads no CRL and makes no OCSP request, so a revoked certificate is not detected and `SignatureStatus_CertificateRevoked` is not returned.
 
 \section sig_verify_basic Verifying a Signature
 
@@ -97,9 +99,10 @@ Call the verification API and inspect the results:
 1. **Always use system trust store** - Let the OS manage trusted root certificates (`TrustedCertificateStore_LoadSystemDefaults`)
 2. **Avoid `SetSkipCertificateValidation`** - Only use for testing self-signed certificates
 3. **Avoid `SetAllowWeakAlgorithmsFlag`** - Only enable when absolutely necessary for legacy documents
-4. **Use `SetCheckSigningTimeFlag`** - For old documents where certificates may have expired
+4. **Use `SetCheckSigningTimeFlag` only when you trust the signer** - It helps with old documents whose certificates have expired since. The signer chooses the `signingTime` value, so a signer with an expired certificate can put a time in its validity period into the signature. It is not a signature timestamp
 5. **Keep certificates updated** - Ensure your system's certificate store is current
 6. **Use `SetAllowPartialChainFlag` only with a store you control** - With the flag, every certificate in the store is a trust anchor
+7. **Check revocation on your own when you need it** - The verification does not check it. The certificate chain of the result gives the certificates to check
 
 \see \ref verify.cpp
 \see \ref TrustedCertificateStoreHandle::TrustedCertificateStore_Create "TrustedCertificateStore_Create"

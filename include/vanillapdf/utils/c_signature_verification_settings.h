@@ -120,6 +120,8 @@ extern "C"
     * \param handle The settings handle
     * \param result Output flag value
     * \return Error code
+    *
+    * \see \ref SignatureVerificationSettings_SetCheckSigningTimeFlag
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationSettings_GetCheckSigningTimeFlag(
         SignatureVerificationSettingsHandle* handle,
@@ -131,6 +133,24 @@ extern "C"
     * \param handle The settings handle
     * \param value Flag value to set
     * \return Error code
+    *
+    * Selects the time at which the certificate chain is validated, which
+    * decides \ref SignatureStatus_CertificateExpired and
+    * \ref SignatureStatus_CertificateNotYetValid:
+    *
+    * - **Off (default).** The current time of the computer.
+    * - **On.** The `signingTime` signed attribute of the first signer in the
+    *   CMS signature (PKCS #9). A signature without this attribute is
+    *   reported as \ref SignatureStatus_Invalid.
+    *
+    * The signer chooses the `signingTime` value, and nothing else confirms it.
+    * It is not the /M entry of the signature dictionary, and it is not the
+    * time of a signature timestamp token or a document timestamp: those are
+    * not read. A signer with an expired certificate can therefore put a time
+    * in its validity period into the signature.
+    *
+    * The time is used only for the certificate validity periods. It does not
+    * change how the signature value is checked.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationSettings_SetCheckSigningTimeFlag(
         SignatureVerificationSettingsHandle* handle,

@@ -154,8 +154,10 @@ Available settings:
 
 - :cpp:func:`SetSkipCertificateValidation <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetSkipCertificateValidation>` - Skip X509 chain validation (testing only)
 - :cpp:func:`SetAllowWeakAlgorithmsFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetAllowWeakAlgorithmsFlag>` - Allow MD5, SHA-1, small keys
-- :cpp:func:`SetCheckSigningTimeFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckSigningTimeFlag>` - Validate cert at signing time instead of current time
+- :cpp:func:`SetCheckSigningTimeFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckSigningTimeFlag>` - Validate the certificates at the ``signingTime`` attribute of the signature instead of the current time. The signer chooses this time, and nothing confirms it
 - :cpp:func:`SetAllowPartialChainFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetAllowPartialChainFlag>` - Accept a trusted intermediate CA as the end of the chain, without its root (for example the qualified CAs of the EU trusted lists)
+
+Revocation is not checked. The verification reads no CRL and makes no OCSP request, so a revoked certificate is not detected and :cpp:enumerator:`SignatureStatus_CertificateRevoked <SignatureVerificationStatusType::SignatureStatus_CertificateRevoked>` is not returned.
 
 Verifying a signature
 ---------------------
@@ -174,9 +176,10 @@ Security recommendations
 1. **Always use system trust store** — Let the OS manage trusted root certificates (:cpp:func:`TrustedCertificateStore_LoadSystemDefaults <TrustedCertificateStoreHandle::TrustedCertificateStore_LoadSystemDefaults>`)
 2. **Avoid** :cpp:func:`SetSkipCertificateValidation <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetSkipCertificateValidation>` — Only use for testing self-signed certificates
 3. **Avoid** :cpp:func:`SetAllowWeakAlgorithmsFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetAllowWeakAlgorithmsFlag>` — Only enable when absolutely necessary for legacy documents
-4. **Use** :cpp:func:`SetCheckSigningTimeFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckSigningTimeFlag>` — For old documents where certificates may have expired
+4. **Use** :cpp:func:`SetCheckSigningTimeFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckSigningTimeFlag>` **only when you trust the signer** — It helps with old documents whose certificates have expired since. The signer chooses the ``signingTime`` value, so a signer with an expired certificate can put a time in its validity period into the signature. It is not a signature timestamp
 5. **Keep certificates updated** — Ensure your system's certificate store is current
 6. **Use** :cpp:func:`SetAllowPartialChainFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetAllowPartialChainFlag>` **only with a store you control** — With the flag, every certificate in the store is a trust anchor
+7. **Check revocation on your own when you need it** — The verification does not check it. The certificate chain of the result gives the certificates to check
 
 For a complete working example, see `verify.cpp
 <https://github.com/vanillapdf/vanillapdf/blob/main/src/vanillapdf.tools/verify.cpp>`_.
