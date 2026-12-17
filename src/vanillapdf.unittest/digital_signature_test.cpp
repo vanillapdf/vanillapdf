@@ -518,39 +518,35 @@ TEST(Certification, NotCertified) {
     EXPECT_EQ(signature, nullptr);
 }
 
-TEST(Certification, CertificationLevels) {
-    struct Case {
-        Case(const char* name, TransformPermissions transform_permissions, bigint_type value, CertificationLevelType expected)
-            : name(name), transform_permissions(transform_permissions), value(value), expected(expected) {
-        }
+// Certifies a new document and checks the certification level read back
+static void ExpectCertificationLevel(
+    TransformPermissions transform_permissions,
+    bigint_type permissions_value,
+    CertificationLevelType expected_level
+) {
+    CertificationDocument certification_document;
+    ASSERT_NO_FATAL_FAILURE(CreateCertificationDocument(certification_document));
+    ASSERT_NO_FATAL_FAILURE(CertifyDocument(certification_document.file, "DocMDP", transform_permissions, permissions_value));
 
-        const char* name;
-        TransformPermissions transform_permissions;
-        bigint_type value;
-        CertificationLevelType expected;
-    };
+    CertificationLevelType level = CertificationLevel_Undefined;
+    ASSERT_EQ(ReadCertification(certification_document.catalog, &level), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(level, expected_level);
+}
 
-    const Case cases[] = {
-        Case("P 1", TransformPermissions::Value, 1, CertificationLevel_NoChanges),
-        Case("P 2", TransformPermissions::Value, 2, CertificationLevel_FormFillingAndSigning),
-        Case("P 3", TransformPermissions::Value, 3, CertificationLevel_FormFillingSigningAndAnnotations),
+TEST(Certification, PermissionsGiveTheLevel) {
+    ASSERT_NO_FATAL_FAILURE(ExpectCertificationLevel(TransformPermissions::Value, 1, CertificationLevel_NoChanges));
+    ASSERT_NO_FATAL_FAILURE(ExpectCertificationLevel(TransformPermissions::Value, 2, CertificationLevel_FormFillingAndSigning));
+    ASSERT_NO_FATAL_FAILURE(ExpectCertificationLevel(TransformPermissions::Value, 3, CertificationLevel_FormFillingSigningAndAnnotations));
+}
 
-        // The default is 2 (Table 254)
-        Case("no P", TransformPermissions::NoPermissions, 0, CertificationLevel_FormFillingAndSigning),
-        Case("no TransformParams", TransformPermissions::NoTransformParams, 0, CertificationLevel_FormFillingAndSigning),
-    };
+// The default P is 2 (Table 254)
+TEST(Certification, MissingPermissionsDefaultToFormFillingAndSigning) {
+    ExpectCertificationLevel(TransformPermissions::NoPermissions, 0, CertificationLevel_FormFillingAndSigning);
+}
 
-    for (const auto& test_case : cases) {
-        SCOPED_TRACE(test_case.name);
-
-        CertificationDocument certification_document;
-        ASSERT_NO_FATAL_FAILURE(CreateCertificationDocument(certification_document));
-        ASSERT_NO_FATAL_FAILURE(CertifyDocument(certification_document.file, "DocMDP", test_case.transform_permissions, test_case.value));
-
-        CertificationLevelType level = CertificationLevel_Undefined;
-        ASSERT_EQ(ReadCertification(certification_document.catalog, &level), VANILLAPDF_ERROR_SUCCESS);
-        EXPECT_EQ(level, test_case.expected);
-    }
+// The default P is 2 (Table 254)
+TEST(Certification, MissingTransformParamsDefaultToFormFillingAndSigning) {
+    ExpectCertificationLevel(TransformPermissions::NoTransformParams, 0, CertificationLevel_FormFillingAndSigning);
 }
 
 TEST(Certification, CertificationSurvivesSave) {

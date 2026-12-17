@@ -58,26 +58,16 @@ int process_verify(const VerifyOptions& options) {
         return VANILLAPDF_TOOLS_ERROR_FAILURE;
     }
 
-    // Get the certification signature, present only in a certified document.
-    // A certification that cannot be read fails the run, but does not stop the
-    // verification of the signatures.
-    bool certification_readable = true;
-
+    // Get the certification signature, present only in a certified document
     //! [Read certification]
     DigitalSignatureGuard certification_signature;
     error_type certification_result = Catalog_GetCertificationSignature(catalog, certification_signature.out());
-    if (certification_result == VANILLAPDF_ERROR_SUCCESS) {
+    if (certification_result != VANILLAPDF_ERROR_OBJECT_MISSING) {
+        RETURN_ERROR_IF_NOT_SUCCESS(certification_result);
+
         CertificationLevelType certification_level = CertificationLevel_Undefined;
-        error_type level_result = DigitalSignature_GetCertificationLevel(certification_signature, &certification_level);
-        if (level_result == VANILLAPDF_ERROR_SUCCESS) {
-            print_certification_level(certification_level);
-        } else {
-            printf("Warning: Failed to read the certification level (error %u)\n", level_result);
-            certification_readable = false;
-        }
-    } else if (certification_result != VANILLAPDF_ERROR_OBJECT_MISSING) {
-        printf("Warning: Failed to get the certification signature (error %u)\n", certification_result);
-        certification_readable = false;
+        RETURN_ERROR_IF_NOT_SUCCESS(DigitalSignature_GetCertificationLevel(certification_signature, &certification_level));
+        print_certification_level(certification_level);
     }
     //! [Read certification]
 
@@ -269,10 +259,6 @@ int process_verify(const VerifyOptions& options) {
         if (status != SignatureStatus_Valid) {
             overall_result = VANILLAPDF_TOOLS_ERROR_FAILURE;
         }
-    }
-
-    if (!certification_readable) {
-        overall_result = VANILLAPDF_TOOLS_ERROR_FAILURE;
     }
 
     // Print summary
