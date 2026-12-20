@@ -10,6 +10,7 @@ on:
       - 'include/**'
       - 'fixtures/certificates/**'
       - 'fixtures/sample-document.pdf'
+      - 'fixtures/certified-*.pdf'
       - 'scripts/pyhanko_sign.py'
       - '.github/workflows/signature-interop-check.yml'
 
@@ -160,6 +161,29 @@ jobs:
 
       - name: "[vanillapdf→pyhanko] Verify both signatures"
         run: pyhanko sign validate --trust /tmp/trust/Test_4kRSA_SHA3_512.pem --trust /tmp/trust/Test_EC384_SHA512.pem --trust-replace --no-revocation-check --pretty-print /tmp/vp_rsa_ec.pdf
+
+      # The certified fixtures carry a certification signature (/DocMDP) by pyhanko,
+      # made by scripts/generate_certified_fixtures.py. /P 2 permits signing:
+      # pyhanko fails the validation when it judges the added signature a
+      # change the certification does not permit.
+      - name: "[vanillapdf→pyhanko] Sign the document certified with /P 2"
+        run: |
+          install/bin/vanillapdf.tools sign -s fixtures/certified-form-filling.pdf -d /tmp/vp_certified.pdf -k fixtures/certificates/Test_4kRSA_SHA3_512.pfx -p test
+          cmp -n "$(stat -c %s fixtures/certified-form-filling.pdf)" fixtures/certified-form-filling.pdf /tmp/vp_certified.pdf
+
+      - name: "[vanillapdf→pyhanko] Verify the certification and the signature"
+        run: pyhanko sign validate --trust /tmp/trust/Test_4kRSA_SHA3_512.pem --trust /tmp/trust/Test_EC384_SHA512.pem --trust-replace --no-revocation-check --pretty-print /tmp/vp_certified.pdf
+
+      # /P 1 permits no changes, so vanillapdf must refuse to sign
+      - name: "[vanillapdf] Refuse to sign the document certified with /P 1"
+        run: |
+          if output=$(install/bin/vanillapdf.tools sign -s fixtures/certified-no-changes.pdf -d /tmp/vp_certified_no_changes.pdf -k fixtures/certificates/Test_4kRSA_SHA3_512.pfx -p test 2>&1); then
+            echo "$output"
+            echo "Signing a document certified with /P 1 must fail"
+            exit 1
+          fi
+          echo "$output"
+          echo "$output" | grep -q "certified with a signature that permits no changes"
 
       - name: "[vanillapdf→pyhanko] Sign Ed25519"
         run: install/bin/vanillapdf.tools sign -s fixtures/sample-document.pdf -d /tmp/vp_ed25519.pdf -k fixtures/certificates/Test_ED25519.pfx -p test --digest SHA512

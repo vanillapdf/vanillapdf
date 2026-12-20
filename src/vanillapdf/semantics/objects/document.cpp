@@ -751,6 +751,14 @@ void Document::UpdateSignatureFlags(InteractiveFormPtr interactive_form) {
 
 void Document::EnsureSignaturesSurvive() {
 
+    // A certification signature that permits no changes is broken by any
+    // later revision, an incremental update too (12.8.2.2)
+    auto certification_level = DigitalSignature::CertificationLevel::Undefined;
+    bool is_certified = GetCertificationLevel(certification_level);
+    if (is_certified && certification_level == DigitalSignature::CertificationLevel::NoChanges) {
+        LOG_ERROR_AND_THROW(NotSupportedException, "The document is certified with a signature that permits no changes");
+    }
+
     // An incremental update keeps the signed bytes unchanged
     bool has_original_revision = HasOriginalRevision();
     if (has_original_revision) {
@@ -786,6 +794,21 @@ bool Document::HasOriginalRevision() const {
     auto newest_xref = chain->Begin()->Value();
     auto newest_offset = newest_xref->GetOffset();
     return (newest_offset != constant::BAD_OFFSET);
+}
+
+bool Document::GetCertificationLevel(DigitalSignature::CertificationLevel& result) {
+
+    OutputCatalogPtr catalog;
+    if (!GetDocumentCatalog(catalog)) {
+        return false;
+    }
+
+    OuputDigitalSignaturePtr certification_signature;
+    if (!catalog->GetCertificationSignature(certification_signature)) {
+        return false;
+    }
+
+    return certification_signature->GetCertificationLevel(result);
 }
 
 bool Document::HasSignature() {

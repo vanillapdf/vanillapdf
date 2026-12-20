@@ -126,7 +126,9 @@ extern "C"
     * appended to, and is written whole.
     *
     * \returns \ref VANILLAPDF_ERROR_NOT_SUPPORTED when the document is written
-    * whole and already carries a signature, which would invalidate it.
+    * whole and already carries a signature, which would invalidate it, or
+    * when the document is certified with a signature that permits no changes
+    * (\ref DigitalSignatureHandle::DigitalSignature_GetCertificationLevel "DigitalSignature_GetCertificationLevel").
     */
     VANILLAPDF_API error_type CALLING_CONVENTION Document_Sign(DocumentHandle* handle, FileHandle* destination, DocumentSignatureSettingsHandle* settings);
 
@@ -158,7 +160,8 @@ extern "C"
     * \returns \ref VANILLAPDF_ERROR_PARAMETER_VALUE when the field is not a
     * signature field, or it is signed already.
     * \returns \ref VANILLAPDF_ERROR_NOT_SUPPORTED when the document is written
-    * whole and already carries a signature, which would invalidate it.
+    * whole and already carries a signature, which would invalidate it, or
+    * when the document is certified with a signature that permits no changes.
     *
     * A failed attempt leaves the unfinished signature in the field, so the
     * field is refused as signed already afterwards. To retry - with a

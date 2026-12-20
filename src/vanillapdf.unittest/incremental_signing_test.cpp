@@ -1,6 +1,7 @@
 #include "unittest.h"
 #include "handle_guard.h"
 #include "test_data.h"
+#include "test_fixtures.h"
 
 #include "vanillapdf/c_vanillapdf_api.h"
 
@@ -353,6 +354,59 @@ TEST(IncrementalSigning, SignedDocumentWithChangedEncryptionIsRefused) {
 
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> resigned_stream;
     EXPECT_EQ(SignInto(signed_document, "resigned.pdf", resigned_stream), VANILLAPDF_ERROR_NOT_SUPPORTED);
+}
+
+static void CreateFileFromFixture(
+    const unsigned char* fixture_bytes,
+    size_t fixture_length,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& stream
+) {
+    auto fixture_data = reinterpret_cast<string_type>(fixture_bytes);
+    auto fixture_size = static_cast<size_type>(fixture_length);
+
+    HandleGuard<BufferHandle, Buffer_Release> fixture_buffer;
+    ASSERT_EQ(Buffer_CreateFromData(fixture_data, fixture_size, fixture_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InputOutputStream_WriteBuffer(stream, fixture_buffer), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// A certification signature with /P 1 permits no changes at all (12.8.2.2),
+// an incremental update would break it too
+TEST(IncrementalSigning, CertifiedDocumentWithoutChangesIsRefused) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> certified_stream;
+    CreateFileFromFixture(CERTIFIED_NO_CHANGES_PDF, CERTIFIED_NO_CHANGES_PDF_SIZE, certified_stream);
+
+    HandleGuard<FileHandle, File_Release> certified_file;
+    HandleGuard<DocumentHandle, Document_Release> certified_document;
+    OpenDocument(certified_stream, "certified-no-changes.pdf", certified_file, certified_document);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    EXPECT_EQ(SignInto(certified_document, "signed.pdf", signed_stream), VANILLAPDF_ERROR_NOT_SUPPORTED);
+}
+
+// A certification signature with /P 2 permits signing, the certification
+// stays valid next to the new signature
+TEST(IncrementalSigning, CertifiedDocumentWithFormFillingIsSigned) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> certified_stream;
+    CreateFileFromFixture(CERTIFIED_FORM_FILLING_PDF, CERTIFIED_FORM_FILLING_PDF_SIZE, certified_stream);
+    auto certified_bytes = ReadAll(certified_stream);
+
+    HandleGuard<FileHandle, File_Release> certified_file;
+    HandleGuard<DocumentHandle, Document_Release> certified_document;
+    OpenDocument(certified_stream, "certified-form-filling.pdf", certified_file, certified_document);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    ASSERT_EQ(SignInto(certified_document, "signed.pdf", signed_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto signed_bytes = ReadAll(signed_stream);
+    ASSERT_GT(signed_bytes.size(), certified_bytes.size());
+    EXPECT_EQ(signed_bytes.compare(0, certified_bytes.size(), certified_bytes), 0);
+
+    HandleGuard<FileHandle, File_Release> signed_file;
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    OpenDocument(signed_stream, "signed.pdf", signed_file, signed_document);
+    ExpectSignaturesAreValid(signed_document, 2);
 }
 
 } // namespace incremental_signing

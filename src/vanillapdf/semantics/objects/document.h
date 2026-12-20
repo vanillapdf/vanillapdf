@@ -6,6 +6,7 @@
 #include "semantics/utils/document_signature_settings.h"
 
 #include "semantics/objects/catalog.h"
+#include "semantics/objects/digital_signature.h"
 #include "semantics/objects/document_info.h"
 
 #include "syntax/files/file.h"
@@ -63,6 +64,8 @@ public:
     // was recovered, or a document whose encryption was changed has no
     // revision an update could be appended to and is written whole:
     // NotSupportedException when it already carries a signature.
+    // NotSupportedException as well when the document is certified with a
+    // signature that permits no changes.
     void Sign(syntax::FilePtr destination, DocumentSignatureSettingsPtr options);
 
     // Signs into a signature field the caller has already built and attached,
@@ -79,7 +82,8 @@ public:
     // ObjectMissingException when no field of that name exists,
     // InvalidParameterException when it is not a signature field or it is
     // signed already, and NotSupportedException when the document is written
-    // whole and already carries a signature.
+    // whole and already carries a signature, or when it is certified with a
+    // signature that permits no changes.
     // A failed attempt leaves the unfinished signature in the field, so the
     // document has to be opened again to retry.
     void SignField(syntax::FilePtr destination, std::string_view qualified_name, DocumentSignatureSettingsPtr options);
@@ -114,6 +118,10 @@ private:
     // Whether the file has a revision an incremental update can be appended to,
     // with the encryption that the original bytes have
     bool HasOriginalRevision() const;
+
+    // The access permissions of the certification signature of the document.
+    // Returns false when the document has no certification signature.
+    bool GetCertificationLevel(DigitalSignature::CertificationLevel& result);
 
     // Whether any signature field of the document carries a signature
     bool HasSignature();
