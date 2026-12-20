@@ -17,6 +17,7 @@ Writes:
 - Test_Revocation_Intermediate.crl      CRL of the intermediate, DER, revokes Test_Revocation_Revoked,
                                         valid for 100 years
 - Test_Revocation_Intermediate_PEM.crl  the same CRL of the intermediate, PEM
+- Test_Revocation_Bundle_PEM.crl        the CRLs of the root and of the intermediate in one PEM file
 - Test_Revocation_Expired.crl          CRL of the intermediate, DER, no entries, valid only in 2000
 
 The PKCS#12 bags of the leaves also hold the intermediate, so a signature
@@ -131,8 +132,16 @@ def main():
         generate_crl(intermediate_configuration, intermediate_crl, "-crldays", CRL_DAYS)
 
         # The same CRL in PEM, for the tests of the PEM input
+        intermediate_pem_crl = arguments.output / "Test_Revocation_Intermediate_PEM.crl"
         openssl("crl", "-inform", "DER", "-in", str(intermediate_crl), "-outform", "PEM",
-                "-out", str(arguments.output / "Test_Revocation_Intermediate_PEM.crl"))
+                "-out", str(intermediate_pem_crl))
+
+        # The CRLs of the root and of the intermediate in one PEM file, for the tests of a PEM bundle
+        root_pem_crl = work / "root_crl.pem"
+        openssl("crl", "-inform", "DER", "-in", str(arguments.output / "Test_Revocation_Root.crl"), "-outform", "PEM",
+                "-out", str(root_pem_crl))
+        bundle = root_pem_crl.read_bytes() + intermediate_pem_crl.read_bytes()
+        (arguments.output / "Test_Revocation_Bundle_PEM.crl").write_bytes(bundle)
 
 
 if __name__ == "__main__":

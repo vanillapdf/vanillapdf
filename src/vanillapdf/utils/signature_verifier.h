@@ -104,7 +104,7 @@ private:
      * Installed with partial chain verification and revocation checking.
      * See the comment at the installation in VerifyCertificateChain.
      */
-    static int SkipTrustedRevocationCallback(int ok, X509_STORE_CTX* ctx);
+    static int SkipTrustedRevocationCallback(int ok, X509_STORE_CTX* ctx) noexcept;
 
 #endif
 };

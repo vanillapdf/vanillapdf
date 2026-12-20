@@ -157,15 +157,33 @@ void TrustedCertificateStore::TrustedCertificateStoreImpl::AddCrlFromPEM(const B
 
     SCOPE_GUARD([bio]() { BIO_free(bio); });
 
-    X509_CRL* crl = PEM_read_bio_X509_CRL(bio, nullptr, nullptr, nullptr);
-    if (!crl) {
+    // Reads every PEM block, the data can hold several CRLs, for example of the root and of the intermediate.
+    // A damaged block fails the whole read, so either all CRLs are added or none.
+    STACK_OF(X509_INFO)* pem_items = PEM_X509_INFO_read_bio(bio, nullptr, nullptr, nullptr);
+    if (!pem_items) {
         std::string error = CryptoUtils::GetLastOpensslError();
-        LOG_ERROR_AND_THROW(CryptoErrorException, "Failed to parse PEM CRL: {}", error);
+        LOG_ERROR_AND_THROW(CryptoErrorException, "Failed to parse PEM CRL data: {}", error);
     }
 
-    SCOPE_GUARD([crl]() { X509_CRL_free(crl); });
+    SCOPE_GUARD([pem_items]() { sk_X509_INFO_pop_free(pem_items, X509_INFO_free); });
 
-    AddCrl(crl);
+    types::size_type crl_count = 0;
+    int pem_item_count = sk_X509_INFO_num(pem_items);
+    for (int i = 0; i < pem_item_count; ++i) {
+        X509_INFO* pem_item = sk_X509_INFO_value(pem_items, i);
+
+        // A certificate or a key in the same data, not a CRL
+        if (pem_item->crl == nullptr) {
+            continue;
+        }
+
+        AddCrl(pem_item->crl);
+        crl_count += 1;
+    }
+
+    if (crl_count == 0) {
+        LOG_ERROR_AND_THROW(CryptoErrorException, "PEM data contains no CRL");
+    }
 }
 
 void TrustedCertificateStore::TrustedCertificateStoreImpl::AddCrlFromDER(const Buffer& der_data) {

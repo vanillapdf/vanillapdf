@@ -77,6 +77,10 @@ The verification result includes a status code indicating the outcome:
      - Weak cryptographic algorithm detected
    * - :cpp:enumerator:`SignatureStatus_DocumentModified <SignatureVerificationStatusType::SignatureStatus_DocumentModified>`
      - Document modified after signing
+   * - :cpp:enumerator:`SignatureStatus_CertificateRevoked <SignatureVerificationStatusType::SignatureStatus_CertificateRevoked>`
+     - A certificate of the chain is revoked. Only with :cpp:func:`SetCheckRevocationFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckRevocationFlag>`
+   * - :cpp:enumerator:`SignatureStatus_RevocationUnknown <SignatureVerificationStatusType::SignatureStatus_RevocationUnknown>`
+     - The revocation status of a certificate of the chain is not known: its CRL is missing, expired, not yet valid, or does not verify. Only with :cpp:func:`SetCheckRevocationFlag <SignatureVerificationSettingsHandle::SignatureVerificationSettings_SetCheckRevocationFlag>`
 
 Weak algorithm detection
 -------------------------
@@ -143,6 +147,20 @@ CRLs for revocation checking are files named ``<hash>.r<N>`` in the same directo
 :cpp:func:`TrustedCertificateStore_AddCrlFromPEM <TrustedCertificateStoreHandle::TrustedCertificateStore_AddCrlFromPEM>`
 or
 :cpp:func:`TrustedCertificateStore_AddCrlFromDER <TrustedCertificateStoreHandle::TrustedCertificateStore_AddCrlFromDER>`.
+In the directory:
+
+- A CRL file must be PEM. A DER file is ignored without an error, and most CAs publish their CRLs in DER.
+- ``<hash>`` is the hash of the issuer name of the CRL. ``openssl rehash`` names CRL files as well.
+- A CRL file is read once. A CRL file that is replaced later is not read again. Add a new CRL with the next number (``<hash>.r1`` after ``<hash>.r0``), which is read at the next verification, or create a new store.
+
+To convert a DER CRL and name it by hand:
+
+.. code-block:: console
+
+   openssl crl -inform DER -in ca.crl -outform PEM -out ca-crl.pem
+   openssl crl -hash -noout -in ca-crl.pem
+   # prints for example 9d66eef0, then:
+   copy ca-crl.pem 9d66eef0.r0
 
 Configuring verification settings
 ----------------------------------

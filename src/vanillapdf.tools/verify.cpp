@@ -136,10 +136,15 @@ int process_verify(const VerifyOptions& options) {
     }
 
     if (options.check_revocation) {
-        printf("Checking certificate revocation against the CRLs of the trusted certificate directory\n");
+        printf("Checking certificate revocation against the CRLs of the trust store\n");
         RETURN_ERROR_IF_NOT_SUCCESS(SignatureVerificationSettings_SetCheckRevocationFlag(settings, VANILLAPDF_RV_TRUE));
     }
     //! [Configure verification settings]
+
+    // The system store usually holds no CRLs, so every signature would report an unknown revocation status
+    if (options.check_revocation && options.certificates_path.empty()) {
+        printf("Warning: --check-revocation without --certificates uses the system store, which usually holds no CRLs\n");
+    }
 
     // Iterate through all fields and verify signature fields
     size_type signature_count = 0;

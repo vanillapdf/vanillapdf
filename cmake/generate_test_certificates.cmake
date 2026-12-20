@@ -9,7 +9,7 @@
 #
 # Embeds every *.pfx file (PKCS#12, password "test") and every *.der file
 # (a certificate without a key) as <NAME>_CERTIFICATE and <NAME>_CERTIFICATE_SIZE,
-# and every *.crl file (a DER encoded CRL) as <NAME>_CRL and <NAME>_CRL_SIZE.
+# and every *.crl file (a DER or PEM encoded CRL) as <NAME>_CRL and <NAME>_CRL_SIZE.
 
 function(generate_test_certificates_header)
     cmake_parse_arguments(GEN "" "OUTPUT_FILE;CERTIFICATES_DIR" "" ${ARGN})
@@ -91,7 +91,13 @@ function(generate_test_certificates_header)
         if(CERT_EXTENSION STREQUAL ".pfx")
             string(APPEND HEADER_CONTENT "// Password: \"test\" (standard test password)\n")
         elseif(CERT_EXTENSION STREQUAL ".crl")
-            string(APPEND HEADER_CONTENT "// DER encoded CRL\n")
+            # A PEM file starts with "-----BEGIN", whose first five bytes are 2d in hex
+            string(SUBSTRING "${CERT_HEX}" 0 10 CRL_START)
+            if(CRL_START STREQUAL "2d2d2d2d2d")
+                string(APPEND HEADER_CONTENT "// PEM encoded CRL\n")
+            else()
+                string(APPEND HEADER_CONTENT "// DER encoded CRL\n")
+            endif()
         else()
             string(APPEND HEADER_CONTENT "// DER encoded certificate, no private key\n")
         endif()

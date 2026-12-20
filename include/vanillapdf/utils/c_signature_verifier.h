@@ -92,7 +92,9 @@ extern "C"
     /**
     * \brief Add a certificate revocation list (CRL) from PEM format
     * \param handle The certificate store
-    * \param pem_data PEM-encoded CRL data (`-----BEGIN X509 CRL-----`)
+    * \param pem_data PEM-encoded CRL data (`-----BEGIN X509 CRL-----`). It can
+    * hold several CRLs, all of them are added. A damaged CRL fails the call,
+    * and no CRL is added. Other PEM blocks, such as certificates, are ignored.
     *
     * The CRL is used only when revocation checking is on, see
     * \ref SignatureVerificationSettings_SetCheckRevocationFlag. Its signature
@@ -129,15 +131,23 @@ extern "C"
     * - **File names.** A certificate is found only by its file name,
     *   `<hash>.<N>`. `<hash>` is the subject name hash
     *   (`openssl x509 -subject_hash -noout -in ca.pem`), and `<N>` counts up
-    *   from 0. CRLs use `<hash>.r<N>`. The search stops at the first missing
-    *   number. Other files in the directory are ignored.
+    *   from 0. CRLs use `<hash>.r<N>`, where `<hash>` is the hash of the
+    *   issuer name of the CRL (`openssl crl -hash -noout -in crl.pem`). The
+    *   search stops at the first missing number. Other files in the directory
+    *   are ignored.
     * - **Format.** Each file holds one certificate or CRL, in PEM format.
-    *   DER files are ignored. The CRLs are used only when revocation checking
-    *   is on (\ref SignatureVerificationSettings_SetCheckRevocationFlag).
+    *   DER files are ignored without an error, and most CAs publish their CRLs
+    *   in DER: convert them with `openssl crl -inform DER -outform PEM`. The
+    *   CRLs are used only when revocation checking is on
+    *   (\ref SignatureVerificationSettings_SetCheckRevocationFlag).
     * - **Errors.** A directory that does not exist, or that is empty, is not
     *   an error. The files are read only when a verification looks for an issuer.
     * - **On demand.** Certificates are read during verification and then
     *   cached. A certificate added to the directory later is also found.
+    *   A CRL file is read once: a CRL file that is replaced later is not read
+    *   again, and the store keeps the old CRL. A new CRL file with the next
+    *   number (`<hash>.r1` after `<hash>.r0`) is read at the next verification,
+    *   or create a new store.
     * - **Several directories.** The path is a list: `;` separates directories
     *   on Windows, `:` on other platforms. A directory name that contains the
     *   separator is split.

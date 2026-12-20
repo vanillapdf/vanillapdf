@@ -38,7 +38,7 @@ public:
 
     /**
     * \brief Add a certificate revocation list from PEM format
-    * \param pem_data PEM-encoded CRL data
+    * \param pem_data PEM-encoded CRL data, one or more CRLs
     *
     * The CRL is used only when SignatureVerificationSettings::SetCheckRevocationFlag
     * is set. Its signature and validity period are checked at that time.

@@ -1158,6 +1158,21 @@ TEST(TrustedCertificateStore, AddCrl_NotACrl) {
     EXPECT_NE(TrustedCertificateStore_AddCrlFromPEM(store, certificate_buffer), VANILLAPDF_ERROR_SUCCESS);
 }
 
+TEST(TrustedCertificateStore, AddCrlFromPEM_DamagedSecondCrl) {
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> store;
+    HandleGuard<BufferHandle, Buffer_Release> crl_buffer;
+
+    ASSERT_EQ(TrustedCertificateStore_Create(store.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // A valid CRL, then a PEM block whose content is not a CRL
+    std::string pem_data(reinterpret_cast<const char*>(TEST_REVOCATION_INTERMEDIATE_PEM_CRL),
+                         TEST_REVOCATION_INTERMEDIATE_PEM_CRL_SIZE);
+    pem_data += "-----BEGIN X509 CRL-----\nAAAA\n-----END X509 CRL-----\n";
+
+    ASSERT_EQ(Buffer_CreateFromData(pem_data.data(), pem_data.size(), crl_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_NE(TrustedCertificateStore_AddCrlFromPEM(store, crl_buffer), VANILLAPDF_ERROR_SUCCESS);
+}
+
 class RevocationTest : public ::testing::Test {
 protected:
     void SetUp() override {
@@ -1176,7 +1191,7 @@ protected:
 
     void Sign(const unsigned char* pkcs12, size_t pkcs12_size) {
         const char* test_message = "Test message for revocation checking";
-        const size_t test_message_len = strlen(test_message);
+        const size_t test_message_length = strlen(test_message);
 
         HandleGuard<BufferHandle, Buffer_Release> pkcs12_buffer;
         HandleGuard<PKCS12KeyHandle, PKCS12Key_Release> pkcs12_key;
@@ -1188,7 +1203,7 @@ protected:
         ASSERT_EQ(PKCS12Key_ToSigningKey(pkcs12_key, signing_key.out()), VANILLAPDF_ERROR_SUCCESS);
 
         ASSERT_EQ(SigningKey_SignInitialize(signing_key, MessageDigestAlgorithmType_SHA256), VANILLAPDF_ERROR_SUCCESS);
-        ASSERT_EQ(Buffer_CreateFromData(test_message, test_message_len, m_message.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(Buffer_CreateFromData(test_message, test_message_length, m_message.out()), VANILLAPDF_ERROR_SUCCESS);
         ASSERT_EQ(SigningKey_SignUpdate(signing_key, m_message), VANILLAPDF_ERROR_SUCCESS);
         ASSERT_EQ(SigningKey_SignFinal(signing_key, m_signature.out()), VANILLAPDF_ERROR_SUCCESS);
         ASSERT_EQ(SigningKey_SignCleanup(signing_key), VANILLAPDF_ERROR_SUCCESS);
@@ -1317,6 +1332,19 @@ TEST_F(RevocationTest, Revoked_PemCrl_Revoked) {
     AddCrl(TEST_REVOCATION_ROOT_CRL, TEST_REVOCATION_ROOT_CRL_SIZE);
     AddCrlFromPem(TEST_REVOCATION_INTERMEDIATE_PEM_CRL, TEST_REVOCATION_INTERMEDIATE_PEM_CRL_SIZE);
     Verify(VANILLAPDF_RV_TRUE, SignatureStatus_CertificateRevoked, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(RevocationTest, Revoked_PemBundle_Revoked) {
+    // One PEM file with the CRL of the root first, then the CRL of the intermediate
+    Sign(TEST_REVOCATION_REVOKED_CERTIFICATE, TEST_REVOCATION_REVOKED_CERTIFICATE_SIZE);
+    AddCrlFromPem(TEST_REVOCATION_BUNDLE_PEM_CRL, TEST_REVOCATION_BUNDLE_PEM_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_CertificateRevoked, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(RevocationTest, Good_PemBundle_Valid) {
+    Sign(TEST_REVOCATION_GOOD_CERTIFICATE, TEST_REVOCATION_GOOD_CERTIFICATE_SIZE);
+    AddCrlFromPem(TEST_REVOCATION_BUNDLE_PEM_CRL, TEST_REVOCATION_BUNDLE_PEM_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_Valid, VANILLAPDF_RV_TRUE);
 }
 
 TEST_F(RevocationTest, Good_NoCrls_RevocationUnknown) {

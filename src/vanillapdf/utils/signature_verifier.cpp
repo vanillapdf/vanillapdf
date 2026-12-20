@@ -318,7 +318,7 @@ bool SignatureVerifier::IsRevocationError(int error) noexcept {
     }
 }
 
-int SignatureVerifier::SkipTrustedRevocationCallback(int ok, X509_STORE_CTX* ctx) {
+int SignatureVerifier::SkipTrustedRevocationCallback(int ok, X509_STORE_CTX* ctx) noexcept {
     if (ok == 1) {
         return ok;
     }
@@ -336,8 +336,16 @@ int SignatureVerifier::SkipTrustedRevocationCallback(int ok, X509_STORE_CTX* ctx
         return ok;
     }
 
-    const char* error_string = X509_verify_cert_error_string(error);
-    spdlog::info("Skipping the revocation check of trusted certificate at depth {}: {}", depth, error_string);
+    // OpenSSL calls this function from C code, so no exception may leave it.
+    // The log line is only information, the verification continues without it.
+    try {
+        const char* error_string = X509_verify_cert_error_string(error);
+        spdlog::info("Skipping the revocation check of trusted certificate at depth {}: {}", depth, error_string);
+    } catch (...) {
+        // Intentionally empty: an exception must not unwind through the C code of OpenSSL.
+        // Losing the log line is harmless, the certificate is skipped either way.
+    }
+
     return 1;
 }
 
