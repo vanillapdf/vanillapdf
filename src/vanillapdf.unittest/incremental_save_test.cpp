@@ -850,6 +850,51 @@ TEST(IncrementalSave, ChangedHeaderOfUnreadStreamKeepsBody) {
     EXPECT_EQ(marker_value, 42);
 }
 
+// Object 3 of the fixture is the page, which only an object stream holds.
+// The update cannot refer into an object stream, so it writes the changed
+// page as a regular object.
+static void ExpectChangedPageIsReadBack(
+    const unsigned char* fixture_bytes,
+    size_t fixture_length,
+    const char* fixture_name,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& output_stream
+) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> fixture_stream;
+    CreateFileFromFixture(fixture_bytes, fixture_length, fixture_stream);
+    auto original_bytes = ReadAll(fixture_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(fixture_stream, fixture_name, file, document);
+    SetPageMarker(document, 42);
+
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto output_bytes = ReadAll(output_stream);
+    ASSERT_LT(original_bytes.size(), output_bytes.size());
+    EXPECT_EQ(output_bytes.compare(0, original_bytes.size(), original_bytes), 0);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened);
+
+    bigint_type marker = 0;
+    GetPageMarker(reopened, &marker);
+    EXPECT_EQ(marker, 42);
+}
+
+// Only the cross-reference stream of the hybrid file places the page (7.5.8.4).
+// The /XRefStm of the original trailer describes the original section, the
+// update does not copy it.
+TEST(IncrementalSave, ChangedObjectOfHybridFileIsReadBack) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ExpectChangedPageIsReadBack(HYBRID_XREF_PDF, HYBRID_XREF_PDF_SIZE, "hybrid-xref.pdf", output_stream);
+
+    boolean_type contains_xref_stream = VANILLAPDF_RV_TRUE;
+    NewestTrailerContains(output_stream, "incremental.pdf", "XRefStm", &contains_xref_stream);
+    EXPECT_EQ(contains_xref_stream, VANILLAPDF_RV_FALSE);
+}
+
 // Settings with the owner password "owner" and the given user password
 static void CreateEncryptionSettings(
     const std::string& user_password,
