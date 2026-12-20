@@ -683,6 +683,99 @@ TEST(StreamBody, GetBodyEncodedIsNotEncrypted_AES) {
     ExpectBodyEncodedOfEncryptedFile(EncryptionAlgorithmType_AES);
 }
 
+// The library cannot decode a stream with this filter
+static const char* UNKNOWN_FILTER = "UnknownFilter";
+
+// Opens the document in the memory stream and checks the encoded body of the test stream.
+// Unlike the stored bytes, the encoded body is not encrypted.
+static void ExpectEncodedBody(HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& io_stream, const std::string& expected) {
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> stream;
+    HandleGuard<BufferHandle, Buffer_Release> body;
+
+    OpenDocument(io_stream, "verify", file, document);
+    GetLastPageStream(document, stream);
+    ASSERT_EQ(StreamObject_GetBodyEncoded(stream, body.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectBufferData(body, expected);
+}
+
+// The append does not decode the streams of the appended document.
+// A stream that the library cannot decode is copied with its stored bytes.
+TEST(StreamBody, AppendedUndecodableStreamKeepsStoredBytes) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> target_io_stream;
+    HandleGuard<FileHandle, File_Release> target_file;
+    HandleGuard<DocumentHandle, Document_Release> target_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> target_stream;
+    OpenSavedDocumentWithStream("ASCIIHexDecode", EncodeHexLowercase(SECOND_CONTENTS), target_io_stream, target_file, target_document, target_stream, EncryptionAlgorithmType_None, 0);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> appended_io_stream;
+    HandleGuard<FileHandle, File_Release> appended_file;
+    HandleGuard<DocumentHandle, Document_Release> appended_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> appended_stream;
+    OpenSavedDocumentWithStream(UNKNOWN_FILTER, FIRST_CONTENTS, appended_io_stream, appended_file, appended_document, appended_stream, EncryptionAlgorithmType_None, 0);
+
+    ASSERT_EQ(Document_AppendDocument(target_document, appended_document), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_io_stream;
+    SaveDocument(target_document, destination_io_stream);
+
+    ExpectStoredBody(destination_io_stream, FIRST_CONTENTS);
+}
+
+// Adding the encryption does not decode the streams.
+// A stream that the library cannot decode is encrypted with its encoded body.
+TEST(StreamBody, UndecodableStreamIsEncrypted) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_io_stream;
+    HandleGuard<FileHandle, File_Release> saved_file;
+    HandleGuard<DocumentHandle, Document_Release> saved_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> saved_stream;
+    OpenSavedDocumentWithStream(UNKNOWN_FILTER, FIRST_CONTENTS, saved_io_stream, saved_file, saved_document, saved_stream, EncryptionAlgorithmType_None, 0);
+
+    AddEncryption(saved_document, EncryptionAlgorithmType_AES, 128);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> encrypted_io_stream;
+    SaveDocument(saved_document, encrypted_io_stream);
+
+    ExpectEncodedBody(encrypted_io_stream, FIRST_CONTENTS);
+}
+
+// The stored bytes of an untouched stream are decrypted before the encryption is removed.
+// The write of the document stores them decrypted.
+TEST(StreamBody, RemovedEncryptionWritesStreamDecrypted) {
+    const std::string encoded_contents = EncodeHexLowercase(FIRST_CONTENTS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_io_stream;
+    HandleGuard<FileHandle, File_Release> saved_file;
+    HandleGuard<DocumentHandle, Document_Release> saved_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> saved_stream;
+    OpenSavedDocumentWithStream("ASCIIHexDecode", encoded_contents, saved_io_stream, saved_file, saved_document, saved_stream, EncryptionAlgorithmType_AES, 128);
+
+    ASSERT_EQ(Document_RemoveEncryption(saved_document), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> decrypted_io_stream;
+    SaveDocument(saved_document, decrypted_io_stream);
+
+    ExpectStoredBody(decrypted_io_stream, encoded_contents);
+}
+
+// Removing the encryption does not decode the streams.
+// A stream that the library cannot decode is written with its decrypted encoded body.
+TEST(StreamBody, UndecodableStreamIsDecrypted) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_io_stream;
+    HandleGuard<FileHandle, File_Release> saved_file;
+    HandleGuard<DocumentHandle, Document_Release> saved_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> saved_stream;
+    OpenSavedDocumentWithStream(UNKNOWN_FILTER, FIRST_CONTENTS, saved_io_stream, saved_file, saved_document, saved_stream, EncryptionAlgorithmType_AES, 128);
+
+    ASSERT_EQ(Document_RemoveEncryption(saved_document), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> decrypted_io_stream;
+    SaveDocument(saved_document, decrypted_io_stream);
+
+    ExpectStoredBody(decrypted_io_stream, FIRST_CONTENTS);
+}
+
 // GetBodyEncoded returns the data from SetBodyEncoded, and SetBody encoded with the filter of the header
 TEST(StreamBody, GetBodyEncodedOfBodySetByCaller) {
     HandleGuard<BufferHandle, Buffer_Release> dct_body;

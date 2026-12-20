@@ -206,12 +206,14 @@ StreamObject* StreamObject::Clone(void) const {
             file_body_source = BodySource::Decoded;
             file_body = GetBody();
         } else {
-            auto locked_file = m_file.GetReference();
-            bool is_file_encrypted = locked_file->IsInitialized() && locked_file->IsEncrypted();
 
-            // Without encryption the stored bytes are the encoded body, do not cache a second copy
+            // Do not check whether the file is encrypted now.
+            // RemoveEncryption decrypts the stored bytes first, then removes the encryption.
+            // The stored bytes were written encrypted, and were copied without decryption.
+            //
+            // See also: https://github.com/vanillapdf/vanillapdf/issues/787
             file_body_source = BodySource::Encoded;
-            file_body = is_file_encrypted ? GetBodyEncoded() : GetBodyRaw();
+            file_body = GetBodyEncoded();
         }
     }
 
@@ -457,6 +459,18 @@ BufferPtr StreamObject::GetBody() const {
     auto body_decoded = DecodeBody(body_encoded, filter, decode_parameters);
     FillBody(state.body_decoded, body_decoded);
     return state.body_decoded;
+}
+
+void StreamObject::ForceBodyInitialization() const {
+    auto body_source = GetBodySource();
+
+    // Only the stored bytes are encrypted. Do not decode them,
+    // the library cannot decode every filter, for example CCITTFaxDecode or JBIG2Decode.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/787
+    if (body_source == BodySource::File) {
+        GetBodyEncoded();
+    }
 }
 
 BufferPtr StreamObject::GetBodySerialized() const {
