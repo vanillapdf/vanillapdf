@@ -27,6 +27,8 @@ The verification result includes a status code indicating the outcome:
 | `SignatureStatus_CertificateUntrusted` | Certificate chain does not lead to a trusted root |
 | `SignatureStatus_WeakAlgorithm` | Weak cryptographic algorithm detected |
 | `SignatureStatus_DocumentModified` | Document modified after signing |
+| `SignatureStatus_CertificateRevoked` | A certificate of the chain is revoked. Only with `SetCheckRevocationFlag` |
+| `SignatureStatus_RevocationUnknown` | The revocation status of a certificate of the chain is not known: its CRL is missing, expired, not yet valid, or does not verify. Only with `SetCheckRevocationFlag` |
 
 \section sig_verify_weak_algorithms Weak Algorithm Detection
 
@@ -74,6 +76,21 @@ copy ca.pem 9d66eef0.0
 
 To load single certificate files instead, use `TrustedCertificateStore_AddCertificateFromPEM` or `TrustedCertificateStore_AddCertificateFromDER`.
 
+CRLs for revocation checking are files named `<hash>.r<N>` in the same directory, or are added with `TrustedCertificateStore_AddCrlFromPEM` or `TrustedCertificateStore_AddCrlFromDER`. In the directory:
+
+- A CRL file must be PEM. A DER file is ignored without an error, and most CAs publish their CRLs in DER.
+- `<hash>` is the hash of the issuer name of the CRL. `openssl rehash` names CRL files as well.
+- A CRL file is read once. A CRL file that is replaced later is not read again. Add a new CRL with the next number (`<hash>.r1` after `<hash>.r0`), which is read at the next verification, or create a new store.
+
+To convert a DER CRL and name it by hand:
+
+\code{.sh}
+openssl crl -inform DER -in ca.crl -outform PEM -out ca-crl.pem
+openssl crl -hash -noout -in ca-crl.pem
+# prints for example 9d66eef0, then:
+copy ca-crl.pem 9d66eef0.r0
+\endcode
+
 \section sig_verify_settings Configuring Verification Settings
 
 Configure verification behavior with custom settings:
@@ -85,8 +102,9 @@ Available settings:
 - `SetAllowWeakAlgorithmsFlag` - Allow MD5, SHA-1, small keys
 - `SetCheckSigningTimeFlag` - Validate the certificates at the `signingTime` attribute of the signature instead of the current time. The signer chooses this time, and nothing confirms it
 - `SetAllowPartialChainFlag` - Accept a trusted intermediate CA as the end of the chain, without its root (for example the qualified CAs of the EU trusted lists)
+- `SetCheckRevocationFlag` - Check every certificate of the chain against the CRLs of the trust store. A certificate without a usable CRL gives `SignatureStatus_RevocationUnknown`. Nothing is downloaded
 
-Revocation is not checked. The verification reads no CRL and makes no OCSP request, so a revoked certificate is not detected and `SignatureStatus_CertificateRevoked` is not returned.
+Revocation is checked only with `SetCheckRevocationFlag`, and only against the CRLs of the trust store. The verification makes no OCSP request and does not read the revocation data that the document embeds (`/DSS`).
 
 \section sig_verify_basic Verifying a Signature
 
@@ -121,7 +139,7 @@ The library reads the certification, but does not enforce it:
 4. **Use `SetCheckSigningTimeFlag` only when you trust the signer** - It helps with old documents whose certificates have expired since. The signer chooses the `signingTime` value, so a signer with an expired certificate can put a time in its validity period into the signature. It is not a signature timestamp
 5. **Keep certificates updated** - Ensure your system's certificate store is current
 6. **Use `SetAllowPartialChainFlag` only with a store you control** - With the flag, every certificate in the store is a trust anchor
-7. **Check revocation on your own when you need it** - The verification does not check it. The certificate chain of the result gives the certificates to check
+7. **Use `SetCheckRevocationFlag` when you need revocation** - Add current CRLs of every CA of the chain to the trust store. Check OCSP on your own when you need it: the certificate chain of the result gives the certificates to check
 
 \see \ref verify.cpp
 \see \ref TrustedCertificateStoreHandle::TrustedCertificateStore_Create "TrustedCertificateStore_Create"

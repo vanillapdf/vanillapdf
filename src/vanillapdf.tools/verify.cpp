@@ -10,8 +10,7 @@ struct VerifyOptions {
     bool allow_weak_algorithms = false;
     bool check_signing_time = false;
     bool allow_partial_chain = false;
-    /* TODO: CRL/OCSP revocation checking (https://github.com/vanillapdf/vanillapdf/issues/157) */
-    /* bool check_revocation = false; */
+    bool check_revocation = false;
 };
 
 void print_certification_level(CertificationLevelType certification_level) {
@@ -135,14 +134,17 @@ int process_verify(const VerifyOptions& options) {
         printf("Accepting trusted intermediate certificates as trust anchors\n");
         RETURN_ERROR_IF_NOT_SUCCESS(SignatureVerificationSettings_SetAllowPartialChainFlag(settings, VANILLAPDF_RV_TRUE));
     }
-    //! [Configure verification settings]
 
-    /* TODO: CRL/OCSP revocation checking (https://github.com/vanillapdf/vanillapdf/issues/157)
     if (options.check_revocation) {
-        printf("Checking certificate revocation status\n");
+        printf("Checking certificate revocation against the CRLs of the trust store\n");
         RETURN_ERROR_IF_NOT_SUCCESS(SignatureVerificationSettings_SetCheckRevocationFlag(settings, VANILLAPDF_RV_TRUE));
     }
-    */
+    //! [Configure verification settings]
+
+    // The system store usually holds no CRLs, so every signature would report an unknown revocation status
+    if (options.check_revocation && options.certificates_path.empty()) {
+        printf("Warning: --check-revocation without --certificates uses the system store, which usually holds no CRLs\n");
+    }
 
     // Iterate through all fields and verify signature fields
     size_type signature_count = 0;
@@ -228,6 +230,9 @@ int process_verify(const VerifyOptions& options) {
             case SignatureStatus_WeakAlgorithm:
                 printf("WEAK CRYPTOGRAPHIC ALGORITHM\n");
                 break;
+            case SignatureStatus_RevocationUnknown:
+                printf("REVOCATION STATUS UNKNOWN\n");
+                break;
             default:
                 printf("UNKNOWN (%d)\n", status);
                 break;
@@ -288,9 +293,7 @@ void register_verify(CLI::App& app, int& exit_code) {
     command->add_flag("--allow-weak-algorithms", options->allow_weak_algorithms, "Allow weak cryptographic algorithms (MD5, SHA-1, RSA < 2048 bits)");
     command->add_flag("--check-signing-time", options->check_signing_time, "Validate certificate at signing time instead of current time");
     command->add_flag("--allow-partial-chain", options->allow_partial_chain, "Accept any trusted certificate, also an intermediate CA, as the end of the chain");
-    /* TODO: CRL/OCSP revocation checking (https://github.com/vanillapdf/vanillapdf/issues/157)
-    command->add_flag("--check-revocation", options->check_revocation, "Check certificate revocation (CRL/OCSP)");
-    */
+    command->add_flag("--check-revocation", options->check_revocation, "Check every certificate of the chain against the CRLs (<hash>.r<N> files) of the trusted certificate directory; nothing is downloaded");
 
     command->callback([options, &exit_code]() {
         exit_code = process_verify(*options);

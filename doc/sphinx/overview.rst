@@ -64,7 +64,7 @@ entries. It is not a rendering engine.
 - Rasterize or render PDF pages to images or screen
 - Lay out text with font shaping or line breaking
 - Validate PAdES compliance levels (BES, T, LTV)
-- Perform CRL or OCSP revocation checking (planned: `#157 <https://github.com/vanillapdf/vanillapdf/issues/157>`_)
+- Check revocation with OCSP, download CRLs, or read the revocation data embedded in the document. It checks only the CRLs that the caller provides (planned: `#157 <https://github.com/vanillapdf/vanillapdf/issues/157>`_)
 - Validate RFC 3161 timestamps
 
 Functionality

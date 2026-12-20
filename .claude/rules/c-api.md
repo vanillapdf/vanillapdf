@@ -230,7 +230,8 @@ SignatureStatus_Undefined, SignatureStatus_Valid, SignatureStatus_Invalid,
 SignatureStatus_CertificateExpired, SignatureStatus_CertificateNotYetValid,
 SignatureStatus_CertificateRevoked, SignatureStatus_CertificateUntrusted,
 SignatureStatus_DocumentModified, SignatureStatus_WeakAlgorithm,
-SignatureStatus_MissingCertificate, SignatureStatus_Unknown
+SignatureStatus_MissingCertificate, SignatureStatus_Unknown,
+SignatureStatus_RevocationUnknown
 ```
 
 ### CertificationLevelType (c_digital_signature.h)

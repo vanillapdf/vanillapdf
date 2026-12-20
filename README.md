@@ -123,7 +123,7 @@ Vanilla.PDF is a **document structure library**, not a rendering engine. It does
 Current known limitations:
 
 - No PDF rendering or rasterization
-- No CRL/OCSP revocation checking ([#157](https://github.com/vanillapdf/vanillapdf/issues/157))
+- Revocation is checked only against CRLs that the caller provides: no OCSP, no CRL download, no revocation data embedded in the document ([#157](https://github.com/vanillapdf/vanillapdf/issues/157))
 - No PAdES compliance levels (BES, T, LTV)
 - No RFC 3161 timestamp validation
 

@@ -55,6 +55,36 @@ VANILLAPDF_API error_type CALLING_CONVENTION TrustedCertificateStore_AddCertific
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
+VANILLAPDF_API error_type CALLING_CONVENTION TrustedCertificateStore_AddCrlFromPEM(
+    TrustedCertificateStoreHandle* handle,
+    const BufferHandle* pem_data) {
+
+    TrustedCertificateStore* store = reinterpret_cast<TrustedCertificateStore*>(handle);
+    const Buffer* buffer = reinterpret_cast<const Buffer*>(pem_data);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(store);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(buffer);
+
+    try {
+        store->AddCrlFromPEM(*buffer);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION TrustedCertificateStore_AddCrlFromDER(
+    TrustedCertificateStoreHandle* handle,
+    const BufferHandle* der_data) {
+
+    TrustedCertificateStore* store = reinterpret_cast<TrustedCertificateStore*>(handle);
+    const Buffer* buffer = reinterpret_cast<const Buffer*>(der_data);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(store);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(buffer);
+
+    try {
+        store->AddCrlFromDER(*buffer);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION TrustedCertificateStore_LoadFromDirectory(
     TrustedCertificateStoreHandle* handle,
     string_type directory_path) {
