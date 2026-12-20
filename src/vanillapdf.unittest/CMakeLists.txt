@@ -25,6 +25,8 @@ generate_test_fixtures_header(
         "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/indirect-stream-filter.pdf"
         "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/indirect-stream-filter-array.pdf"
         "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/hybrid-xref.pdf"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/certified-no-changes.pdf"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/certified-form-filling.pdf"
 )
 
 # Include directory for generated header
@@ -42,6 +44,7 @@ set(VANILLAPDF_UNITTEST_SOURCES
     document_test.cpp
     document_info_test.cpp
     incremental_save_test.cpp
+    incremental_signing_test.cpp
     destinations_test.cpp
     fields_test.cpp
     interactive_forms_test.cpp
