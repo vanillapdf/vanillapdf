@@ -171,25 +171,12 @@ ObjectPtr StreamObject::GetHeaderDecodeParameters() const {
 }
 
 bool StreamObject::IsFilterChanged() const {
-    ObjectPtr header_filter;
-    ObjectPtr header_decode_parameters;
-    ObjectPtr source_filter;
-    ObjectPtr source_decode_parameters;
+    auto state = GetBodyState();
+    auto header_filter = GetHeaderFilter();
+    auto header_decode_parameters = GetHeaderDecodeParameters();
 
-    {
-        // Only the copies are taken under the lock
-        ACCESS_LOCK_GUARD(_access_lock);
-
-        header_filter = GetHeaderFilter();
-        header_decode_parameters = GetHeaderDecodeParameters();
-        source_filter = m_source_filter;
-        source_decode_parameters = m_source_decode_parameters;
-    }
-
-    // Compare without _access_lock: Equals can resolve an indirect reference,
-    // which may trigger file I/O. See GetBodyRaw() for the lock-ordering rationale.
-    bool is_filter_equal = source_filter->Equals(header_filter);
-    bool is_decode_parameters_equal = source_decode_parameters->Equals(header_decode_parameters);
+    bool is_filter_equal = state.source_filter->Equals(header_filter);
+    bool is_decode_parameters_equal = state.source_decode_parameters->Equals(header_decode_parameters);
 
     return !is_filter_equal || !is_decode_parameters_equal;
 }
@@ -204,8 +191,8 @@ StreamObject* StreamObject::Clone(void) const {
     //   filters changed     -> the decoded body
     // The writer encrypts the body for the file and the object number of the clone.
     //
-    // Load the body before taking the recursive _access_lock: otherwise the unlock in GetBodyRaw()
-    // would not release it around the file I/O, and the I/O could deadlock with parsing.
+    // Load the body before taking _access_lock, the getters must not run with the lock held.
+    // See GetBodyState in the header.
     //
     // See also: https://github.com/vanillapdf/vanillapdf/issues/662
     // See also: https://github.com/vanillapdf/vanillapdf/issues/714
@@ -354,114 +341,102 @@ BufferPtr StreamObject::LoadBody(types::stream_offset offset) const {
     return body;
 }
 
-BufferPtr StreamObject::GetBodyRaw() const {
-    std::unique_lock<std::recursive_mutex> lock(*_access_lock);
+StreamObject::BodyState StreamObject::GetBodyState() const {
+    ACCESS_LOCK_GUARD(_access_lock);
 
     PromoteChangedBody();
 
-    switch (m_body_source) {
+    BodyState result;
+    result.source = m_body_source;
+    result.data_offset = _raw_data_offset;
+    result.body_raw = _body_raw;
+    result.body_encoded = _body_encoded;
+    result.body_decoded = _body_decoded;
+    result.source_filter = m_source_filter;
+    result.source_decode_parameters = m_source_decode_parameters;
+    return result;
+}
+
+void StreamObject::FillBody(BufferPtr body, BufferPtr data) const {
+    ACCESS_LOCK_GUARD(_access_lock);
+
+    if (body->IsInitialized()) {
+        return;
+    }
+
+    body->assign(data.begin(), data.end());
+    body->SetInitialized();
+}
+
+BufferPtr StreamObject::GetBodyRaw() const {
+    auto state = GetBodyState();
+
+    switch (state.source) {
         case BodySource::File:
             break;
 
         // The body is not in the file. Return the bytes that a write stores.
         case BodySource::Encoded:
         case BodySource::Decoded:
-            lock.unlock();
             return GetBodySerialized();
 
         default:
-            LOG_ERROR_AND_THROW(GeneralException, "Stream body source is not set: {}", static_cast<int>(m_body_source));
+            LOG_ERROR_AND_THROW(GeneralException, "Stream body source is not set: {}", static_cast<int>(state.source));
     }
 
-    if (_body_raw->IsInitialized()) {
-        return _body_raw;
+    if (state.body_raw->IsInitialized()) {
+        return state.body_raw;
     }
 
     if (!m_file.IsActive()) {
         throw FileDisposedException();
     }
 
-    if (_raw_data_offset == constant::BAD_OFFSET) {
+    if (state.data_offset == constant::BAD_OFFSET) {
         LOG_ERROR_AND_THROW(ParseException, "Stream object data offset is not initialized");
     }
 
-    auto offset = _raw_data_offset;
-
-    // Fill the buffer of this moment. SetBody or SetBodyEncoded during the load
-    // replaces the buffer, and the loaded bytes do not belong to the new body.
-    auto body_raw = _body_raw;
-
-    // Release _access_lock before file I/O to avoid the M_stream->M0 lock-order inversion:
-    // parsing holds M0 while calling SetFile() which acquires _access_lock on new objects.
-    lock.unlock();
-    auto body = LoadBody(offset);
-    lock.lock();
-
-    if (!body_raw->IsInitialized()) {
-        body_raw->assign(body.begin(), body.end());
-        body_raw->SetInitialized();
-    }
-
-    return body_raw;
+    auto body = LoadBody(state.data_offset);
+    FillBody(state.body_raw, body);
+    return state.body_raw;
 }
 
 BufferPtr StreamObject::GetBodyEncoded() const {
-    std::unique_lock<std::recursive_mutex> lock(*_access_lock);
-
-    PromoteChangedBody();
+    auto state = GetBodyState();
 
     // The decoded body is the original. Encode it each time,
     // because the caller can change it in place at any moment.
-    if (m_body_source == BodySource::Decoded) {
-        auto body_decoded = _body_decoded;
-
-        lock.unlock();
-        return EncodeBody(body_decoded);
+    if (state.source == BodySource::Decoded) {
+        return EncodeBody(state.body_decoded);
     }
 
     // The encoded body set by the caller, or the decrypted stored bytes
-    if (_body_encoded->IsInitialized()) {
-        return _body_encoded;
+    if (state.body_encoded->IsInitialized()) {
+        return state.body_encoded;
     }
 
-    // Fill the buffer of this moment, see GetBodyRaw
-    auto body_encoded = _body_encoded;
-    auto source_filter = m_source_filter;
-    auto source_decode_parameters = m_source_decode_parameters;
-
-    // Release _access_lock before GetBodyRaw() which may trigger file I/O.
-    // See GetBodyRaw() for the lock-ordering rationale (avoids M_stream -> M0 inversion).
-    lock.unlock();
     auto body_raw = GetBodyRaw();
-    auto body_decrypted = DecryptBody(body_raw, source_filter, source_decode_parameters);
-    lock.lock();
-
-    if (!body_encoded->IsInitialized()) {
-        body_encoded->assign(body_decrypted.begin(), body_decrypted.end());
-        body_encoded->SetInitialized();
-    }
-
-    return body_encoded;
+    auto body_decrypted = DecryptBody(body_raw, state.source_filter, state.source_decode_parameters);
+    FillBody(state.body_encoded, body_decrypted);
+    return state.body_encoded;
 }
 
 BufferPtr StreamObject::GetBody() const {
-    std::unique_lock<std::recursive_mutex> lock(*_access_lock);
+    auto state = GetBodyState();
 
-    PromoteChangedBody();
-
-    if (_body_decoded->IsInitialized()) {
-        return _body_decoded;
+    if (state.body_decoded->IsInitialized()) {
+        return state.body_decoded;
     }
 
     ObjectPtr filter;
     ObjectPtr decode_parameters;
 
-    switch (m_body_source) {
+    switch (state.source) {
 
         // The stored bytes are encoded with the filters the header had when the stream was parsed
         case BodySource::File:
-            filter = m_source_filter;
-            decode_parameters = m_source_decode_parameters;
+            filter = state.source_filter;
+            decode_parameters = state.source_decode_parameters;
             break;
 
         // The encoded body set by the caller is encoded with the filters of the header
@@ -475,36 +450,17 @@ BufferPtr StreamObject::GetBody() const {
             LOG_ERROR_AND_THROW(GeneralException, "Stream decoded body is not initialized");
 
         default:
-            LOG_ERROR_AND_THROW(GeneralException, "Stream body source is not set: {}", static_cast<int>(m_body_source));
+            LOG_ERROR_AND_THROW(GeneralException, "Stream body source is not set: {}", static_cast<int>(state.source));
     }
 
-    // Fill the buffer of this moment, see GetBodyRaw
-    auto body_decoded = _body_decoded;
-
-    // Release _access_lock before calling GetBodyEncoded() which may
-    // trigger file I/O via GetBodyRaw(). See GetBodyRaw() for the
-    // lock-ordering rationale (avoids M_stream -> M0 inversion).
-    lock.unlock();
     auto body_encoded = GetBodyEncoded();
-    auto result = DecodeBody(body_encoded, filter, decode_parameters);
-    lock.lock();
-
-    if (!body_decoded->IsInitialized()) {
-        body_decoded->assign(result.begin(), result.end());
-        body_decoded->SetInitialized();
-    }
-
-    return body_decoded;
+    auto body_decoded = DecodeBody(body_encoded, filter, decode_parameters);
+    FillBody(state.body_decoded, body_decoded);
+    return state.body_decoded;
 }
 
 BufferPtr StreamObject::GetBodySerialized() const {
-    std::unique_lock<std::recursive_mutex> lock(*_access_lock);
-
-    PromoteChangedBody();
-
-    auto body_source = m_body_source;
-
-    lock.unlock();
+    auto body_source = GetBodySource();
 
     switch (body_source) {
         case BodySource::File:
@@ -820,7 +776,7 @@ BufferPtr StreamObject::EncryptData(BufferPtr data, types::big_uint obj_number, 
 
 std::string StreamObject::ToString(void) const {
     // Call GetBodySerialized() before taking _access_lock, because it may trigger file I/O.
-    // See GetBodyRaw() for the lock-ordering rationale (avoids M_stream -> M0 inversion).
+    // See GetBodyState in the header.
     auto encoded = GetBodySerialized();
 
     ACCESS_LOCK_GUARD(_access_lock);
@@ -834,7 +790,7 @@ std::string StreamObject::ToString(void) const {
 
 void StreamObject::ToPdfStreamInternal(IOutputStreamPtr output) const {
     // Call GetBodySerialized() before taking _access_lock, because it may trigger file I/O.
-    // See GetBodyRaw() for the lock-ordering rationale (avoids M_stream -> M0 inversion).
+    // See GetBodyState in the header.
     auto encoded = GetBodySerialized();
 
     ACCESS_LOCK_GUARD(_access_lock);
@@ -860,7 +816,7 @@ bool StreamObject::Equals(ObjectPtr other) const {
     auto other_obj = ObjectUtils::ConvertTo<StreamObjectPtr>(other);
 
     // GetBodySerialized() may trigger file I/O, call it without _access_lock.
-    // See GetBodyRaw() for the lock-ordering rationale (avoids M_stream -> M0 inversion).
+    // See GetBodyState in the header.
     auto first_body = GetBodySerialized();
     auto second_body = other_obj->GetBodySerialized();
 

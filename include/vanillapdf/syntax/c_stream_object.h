@@ -55,6 +55,18 @@ extern "C"
     VANILLAPDF_API error_type CALLING_CONVENTION StreamObject_GetBodyRaw(StreamObjectHandle* handle, BufferHandle** result);
 
     /**
+    * \brief Get the stream body encoded with the filters of the header
+    *
+    * The data is not encrypted, also when the file is encrypted.
+    * For example, the JPEG data of an image with DCTDecode.
+    *
+    * For a body set with \ref StreamObject_SetBodyEncoded, it returns that data.
+    * For a body set with \ref StreamObject_SetBody, it returns the body encoded
+    * with the filters of the header.
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION StreamObject_GetBodyEncoded(StreamObjectHandle* handle, BufferHandle** result);
+
+    /**
     * \brief Get the decoded stream body
     *
     * The filters of the header are removed.

@@ -598,4 +598,120 @@ TEST(StreamBody, AppendedStreamWithIndirectDecodeParametersKeepsStoredBytes) {
     ExpectStoredBody(destination_io_stream, encoded_contents);
 }
 
+// The filter of an untouched stream changed before the append.
+// The copy gets the decoded body, and the write encodes it with the new filter.
+TEST(StreamBody, AppendedStreamWithChangedFilterIsEncodedAgain) {
+    const std::string encoded_contents = EncodeHexLowercase(FIRST_CONTENTS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> target_io_stream;
+    HandleGuard<FileHandle, File_Release> target_file;
+    HandleGuard<DocumentHandle, Document_Release> target_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> target_stream;
+    OpenSavedDocumentWithStream("ASCIIHexDecode", EncodeHexLowercase(SECOND_CONTENTS), target_io_stream, target_file, target_document, target_stream, EncryptionAlgorithmType_None, 0);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> appended_io_stream;
+    HandleGuard<FileHandle, File_Release> appended_file;
+    HandleGuard<DocumentHandle, Document_Release> appended_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> appended_stream;
+    OpenSavedDocumentWithStream("ASCIIHexDecode", encoded_contents, appended_io_stream, appended_file, appended_document, appended_stream, EncryptionAlgorithmType_None, 0);
+
+    SetFilter(appended_stream, "FlateDecode");
+
+    ASSERT_EQ(Document_AppendDocument(target_document, appended_document), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_io_stream;
+    SaveDocument(target_document, destination_io_stream);
+
+    ExpectLastPageStream(destination_io_stream, FIRST_CONTENTS);
+}
+
+// The body of a stream from the file was replaced with SetBodyEncoded before the append.
+// The copy keeps the encoded body, and the write stores it byte for byte.
+TEST(StreamBody, AppendedStreamWithBodyEncodedIsWrittenAsGiven) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> target_io_stream;
+    HandleGuard<FileHandle, File_Release> target_file;
+    HandleGuard<DocumentHandle, Document_Release> target_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> target_stream;
+    OpenSavedDocumentWithStream("ASCIIHexDecode", EncodeHexLowercase(SECOND_CONTENTS), target_io_stream, target_file, target_document, target_stream, EncryptionAlgorithmType_None, 0);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> appended_io_stream;
+    HandleGuard<FileHandle, File_Release> appended_file;
+    HandleGuard<DocumentHandle, Document_Release> appended_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> appended_stream;
+    OpenSavedDocumentWithStream("ASCIIHexDecode", EncodeHexLowercase(FIRST_CONTENTS), appended_io_stream, appended_file, appended_document, appended_stream, EncryptionAlgorithmType_None, 0);
+
+    // The append decodes every stream of the appended document, so the data must be decodable
+    const std::string encoded_contents = EncodeHexLowercase(SECOND_CONTENTS);
+
+    HandleGuard<BufferHandle, Buffer_Release> second_body;
+    CreateBuffer(encoded_contents, second_body);
+    ASSERT_EQ(StreamObject_SetBodyEncoded(appended_stream, second_body), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Document_AppendDocument(target_document, appended_document), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_io_stream;
+    SaveDocument(target_document, destination_io_stream);
+
+    ExpectStoredBody(destination_io_stream, encoded_contents);
+}
+
+// The encoded body of a stream from an encrypted file is not encrypted.
+// The stored bytes are encrypted, so they differ from it.
+static void ExpectBodyEncodedOfEncryptedFile(EncryptionAlgorithmType encryption_algorithm) {
+    const std::string encoded_contents = EncodeHexLowercase(FIRST_CONTENTS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_io_stream;
+    HandleGuard<FileHandle, File_Release> saved_file;
+    HandleGuard<DocumentHandle, Document_Release> saved_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> saved_stream;
+    OpenSavedDocumentWithStream("ASCIIHexDecode", encoded_contents, saved_io_stream, saved_file, saved_document, saved_stream, encryption_algorithm, 128);
+
+    HandleGuard<BufferHandle, Buffer_Release> encoded_body;
+    ASSERT_EQ(StreamObject_GetBodyEncoded(saved_stream, encoded_body.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectBufferData(encoded_body, encoded_contents);
+
+    HandleGuard<BufferHandle, Buffer_Release> raw_body;
+    ASSERT_EQ(StreamObject_GetBodyRaw(saved_stream, raw_body.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectBufferDataNotEqual(raw_body, encoded_contents);
+}
+
+TEST(StreamBody, GetBodyEncodedIsNotEncrypted_RC4) {
+    ExpectBodyEncodedOfEncryptedFile(EncryptionAlgorithmType_RC4);
+}
+
+TEST(StreamBody, GetBodyEncodedIsNotEncrypted_AES) {
+    ExpectBodyEncodedOfEncryptedFile(EncryptionAlgorithmType_AES);
+}
+
+// GetBodyEncoded returns the data from SetBodyEncoded, and SetBody encoded with the filter of the header
+TEST(StreamBody, GetBodyEncodedOfBodySetByCaller) {
+    HandleGuard<BufferHandle, Buffer_Release> dct_body;
+    CreateBuffer(FIRST_DCT_DATA, dct_body);
+
+    HandleGuard<StreamObjectHandle, StreamObject_Release> dct_stream;
+    CreateStream("DCTDecode", dct_stream);
+    ASSERT_EQ(StreamObject_SetBodyEncoded(dct_stream, dct_body), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<BufferHandle, Buffer_Release> dct_encoded_body;
+    ASSERT_EQ(StreamObject_GetBodyEncoded(dct_stream, dct_encoded_body.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectBufferData(dct_encoded_body, FIRST_DCT_DATA);
+
+    HandleGuard<BufferHandle, Buffer_Release> decoded_body;
+    CreateBuffer(FIRST_CONTENTS, decoded_body);
+
+    HandleGuard<StreamObjectHandle, StreamObject_Release> hex_stream;
+    CreateStream("ASCIIHexDecode", hex_stream);
+    ASSERT_EQ(StreamObject_SetBody(hex_stream, decoded_body), VANILLAPDF_ERROR_SUCCESS);
+
+    // The encoder of the library writes uppercase
+    std::string expected_hex = EncodeHexLowercase(FIRST_CONTENTS);
+    std::transform(expected_hex.begin(), expected_hex.end(), expected_hex.begin(), [](unsigned char value) {
+        return static_cast<char>(std::toupper(value));
+    });
+
+    HandleGuard<BufferHandle, Buffer_Release> hex_encoded_body;
+    ASSERT_EQ(StreamObject_GetBodyEncoded(hex_stream, hex_encoded_body.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectBufferData(hex_encoded_body, expected_hex);
+}
+
 } // stream_body

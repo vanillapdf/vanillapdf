@@ -98,13 +98,39 @@ private:
     // Protects concurrent access to the stream data
     std::unique_ptr<std::recursive_mutex> _access_lock;
 
+    // The state of the body at one moment, copied under _access_lock
+    struct BodyState {
+        BodySource source = BodySource::Undefined;
+        types::stream_offset data_offset = constant::BAD_OFFSET;
+
+        BufferPtr body_raw;
+        BufferPtr body_encoded;
+        BufferPtr body_decoded;
+
+        ObjectPtr source_filter;
+        ObjectPtr source_decode_parameters;
+    };
+
+    // The getters never hold _access_lock while they load, decode or encode the body:
+    //   GetBodyState -> load, decode or encode without the lock -> FillBody
+    //
+    // Loading reads the file and takes the input stream lock (M0).
+    // Parsing holds M0 while it calls SetFile, which takes _access_lock of the new objects.
+    // Holding _access_lock while loading would invert this order.
+    BodyState GetBodyState() const;
+
+    // Stores the data into a buffer from GetBodyState, unless another thread filled it first.
+    // A buffer that SetBody or SetBodyEncoded replaced meanwhile is no longer a part of the stream,
+    // so filling it does not change the stream.
+    void FillBody(BufferPtr body, BufferPtr data) const;
+
     BufferPtr LoadBody(types::stream_offset offset) const;
 
     // Call with _access_lock held
     void PromoteChangedBody() const;
 
-    // Call without _access_lock held, the comparison can resolve indirect references.
     // The /Filter or /DecodeParms of the header differs from the copy taken when the stream was parsed.
+    // The comparison can resolve indirect references, so it runs without _access_lock.
     bool IsFilterChanged() const;
 
     ObjectPtr GetHeaderFilter() const;
