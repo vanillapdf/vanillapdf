@@ -56,6 +56,32 @@ bool XrefChain::Contains(types::big_uint obj_number, types::ushort gen_number) c
     return false;
 }
 
+bool XrefChain::TryGetCurrentEntry(types::big_uint obj_number, OutputXrefEntryBasePtr& result) const {
+
+    // The sections are ordered from the newest. A hybrid section looks in its
+    // table first and then in its cross-reference stream (7.5.8.4).
+    for (auto& xref : _list) {
+        if (xref->TryFind(obj_number, result)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool XrefChain::IsCurrentEntry(XrefEntryBasePtr entry) const {
+    auto object_number = entry->GetObjectNumber();
+
+    OutputXrefEntryBasePtr current_entry;
+    bool has_current_entry = TryGetCurrentEntry(object_number, current_entry);
+    if (!has_current_entry) {
+        return false;
+    }
+
+    auto current_entry_value = *current_entry;
+    return current_entry_value.Identity(entry);
+}
+
 bool XrefChain::ReleaseEntry(XrefUsedEntryBasePtr entry) {
 
     for (auto& xref : _list) {

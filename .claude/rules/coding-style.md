@@ -86,6 +86,19 @@ Detailed coding style preferences for C++ code in this project. This file is con
 
 - Do not insert structurally different code into a group of similarly-looking lines without separating it with a blank line and a comment
 - Uniform blocks (e.g., a series of assignments, a series of `if`/`return` checks) should stay visually cohesive
+- In a class declaration, put a new member function with the functions of the same kind of return type: a function that returns an object (`HeaderPtr`, `DictionaryObjectPtr`, `ContainableObjectPtr`) goes with the other object-returning functions, not between `void` and `bool` ones. The declaration order in the header does not have to follow the order of the definitions
+  - Good:
+    ```cpp
+    XrefBasePtr CloneXref(FilePtr destination, XrefBasePtr source);
+    DictionaryObjectPtr CloneTrailerDictionary(FilePtr source, XrefBasePtr xref);
+    DictionaryObjectPtr CreateIncrementalTrailerDictionary(FilePtr destination, XrefChainPtr source_chain);
+    ```
+  - Avoid:
+    ```cpp
+    bool TryFindIncrementalDocumentKey(XrefChainPtr source_chain, const NameObject& name, OutputContainableObjectPtr& result);
+    DictionaryObjectPtr CreateIncrementalTrailerDictionary(FilePtr destination, XrefChainPtr source_chain);
+    bool TryCreateIncrementalDocumentId(XrefChainPtr source_chain, OutputPointer<MixedArrayObjectPtr>& result);
+    ```
 
 ## Consistency with Existing Patterns
 

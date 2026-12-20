@@ -210,6 +210,7 @@ set(VANILLAPDF_SYNTAX_SOURCES
     syntax/utils/name_constants.cpp
     syntax/utils/base_object_attribute.cpp
     syntax/utils/object_attribute_list.cpp
+    syntax/utils/object_utils.cpp
 )
 
 set(VANILLAPDF_UTILS_SOURCES

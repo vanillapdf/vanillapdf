@@ -167,7 +167,13 @@ private:
     XrefChainPtr CloneXrefChain(FilePtr source, FilePtr destination);
     XrefBasePtr CloneXref(FilePtr destination, XrefBasePtr source);
     DictionaryObjectPtr CloneTrailerDictionary(FilePtr source, XrefBasePtr xref);
-    XrefBasePtr CreateIncrementalXref(FilePtr source, FilePtr destination);
+    DictionaryObjectPtr CreateIncrementalTrailerDictionary(FilePtr destination, XrefChainPtr source_chain);
+    bool TryFindIncrementalDocumentKey(XrefChainPtr source_chain, const NameObject& name, OutputContainableObjectPtr& result);
+    bool TryCreateIncrementalDocumentId(XrefChainPtr source_chain, OutputPointer<MixedArrayObjectPtr>& result);
+    bool AddDirtyIncrementalEntries(XrefChainPtr source_chain, XrefBasePtr source_xref, FilePtr destination, XrefTablePtr new_table);
+    void CopyIncrementalStreamFilters(StreamObjectPtr source, StreamObjectPtr destination, FilePtr destination_file);
+    void CopyIncrementalStreamEntry(DictionaryObjectPtr source_header, DictionaryObjectPtr destination_header, const NameObject& name, FilePtr destination_file);
+    bool TryCreateIncrementalXref(FilePtr source, FilePtr destination, OutputPointer<XrefBasePtr>& result);
 
     void WriteHeader(IOutputStreamPtr output, HeaderPtr header);
     void WriteXrefObjects(IOutputStreamPtr output, XrefBasePtr source);
@@ -186,6 +192,7 @@ private:
     void CloneHybridStreams(FilePtr source, FilePtr destination);
     void FixStreamReferences(XrefChainPtr source, XrefChainPtr destination);
     void SetEncryptionData(FilePtr source, FilePtr destination);
+    void SetIncrementalEncryptionData(FilePtr source, FilePtr destination);
 
     void RecalculateXrefPrevOffset(XrefBasePtr source, XrefBasePtr prev);
     void RecalculateXrefHybridOffset(XrefTablePtr source);
@@ -193,6 +200,7 @@ private:
     void RecalculateStreamsLength(XrefBasePtr source);
     void RecalculateObjectStreamContent(XrefChainPtr chain, XrefBasePtr source);
     void RecalculateXrefSize(XrefChainPtr chain, XrefBasePtr source);
+    void RecalculateIncrementalXrefSize(XrefChainPtr source_chain, XrefBasePtr incremental_xref);
     void RecalculateXrefStreamWidth(XrefStreamPtr source);
 
     void CompressAndOptimize(FilePtr destination);

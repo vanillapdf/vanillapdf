@@ -47,6 +47,11 @@ public:
         return _initialized;
     }
 
+    // The structure could not be read and was recovered by scanning the whole file
+    bool IsRecovered(void) const noexcept {
+        return m_recovered;
+    }
+
     void InitializeObjectStream(types::big_uint object_stream_number);
 
     ObjectPtr GetIndirectObject(
@@ -144,6 +149,7 @@ private:
     XrefChainPtr _xref;
 
     std::atomic<bool> _initialized = false;
+    bool m_recovered = false;
     std::string _full_path;
     BufferPtr _filename;
 
@@ -170,7 +176,8 @@ private:
         types::big_uint obj_number,
         types::ushort gen_number) const;
 
-    types::big_uint m_next_allocation = 0;
+    // Object 0 heads the list of free objects and is never allocated (7.5.4)
+    types::big_uint m_next_allocation = 1;
 
     std::unique_ptr<std::recursive_mutex> m_object_stream_lock = std::unique_ptr<std::recursive_mutex>(pdf_new std::recursive_mutex());
 
@@ -197,9 +204,13 @@ private:
         _encryption_dictionary = object;
     }
 
-    BufferPtr GetEncryptionKey() const {
-        return _decryption_key;
-    }
+    // Derives the key from the default empty password, unless a key is already set.
+    // Encrypted documents shall be opened with the default empty password.
+    void EnsureEncryptionKey();
+
+    // Throws when no key is set. A copy of an empty BufferPtr allocates an empty
+    // buffer into the member, which would then pass for a key and never be derived.
+    BufferPtr GetEncryptionKey() const;
 
     // Each password and each recipient key of a file derive the same encryption key,
     // so only the access depends on what unlocked the file.

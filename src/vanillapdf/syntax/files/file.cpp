@@ -132,6 +132,10 @@ void File::ReadStructure() {
         spdlog::error("Reason: {}", e.what());
 
         _xref = stream.FindAllObjects();
+
+        // The chain does not match the file structure, so the file cannot be
+        // extended with an incremental update
+        m_recovered = true;
     }
 
     // Mark file as initialized before releasing the input lock so that any
@@ -375,6 +379,26 @@ bool File::SetEncryptionKey(IEncryptionKey& key) {
         spdlog::error("Error setting recipient encryption key");
         return false;
     }
+}
+
+void File::EnsureEncryptionKey() {
+    if (!_decryption_key.empty()) {
+        return;
+    }
+
+    // Encrypted documents shall be opened with default empty password
+    bool passed = SetEncryptionPassword("");
+    if (!passed) {
+        LOG_ERROR_AND_THROW(InvalidPasswordException, "Could not decrypt file using default password");
+    }
+}
+
+BufferPtr File::GetEncryptionKey() const {
+    if (_decryption_key.empty()) {
+        LOG_ERROR_AND_THROW(InvalidParameterException, "The encryption key of {} was not derived", GetFilenameString());
+    }
+
+    return _decryption_key;
 }
 
 bool File::SetEncryptionPassword(const std::string& password) {
@@ -698,14 +722,7 @@ BufferPtr File::DecryptData(const Buffer& data,
         return make_deferred_container<Buffer>(data);
     }
 
-    if (_decryption_key.empty()) {
-
-        // Encrypted documents shall be opened with default empty password
-        bool passed = SetEncryptionPassword("");
-        if (!passed) {
-            LOG_ERROR_AND_THROW(InvalidPasswordException, "Could not decrypt file using default password");
-        }
-    }
+    EnsureEncryptionKey();
 
     // AES 256 bits behaves differently
     // It was not part of the core specification, but it was added in extension
@@ -783,14 +800,7 @@ BufferPtr File::EncryptData(const Buffer& data,
         return make_deferred_container<Buffer>(data);
     }
 
-    if (_decryption_key.empty()) {
-
-        // Encrypted documents shall be opened with default empty password
-        bool passed = SetEncryptionPassword("");
-        if (!passed) {
-            LOG_ERROR_AND_THROW(InvalidPasswordException, "Could not decrypt file using default password");
-        }
-    }
+    EnsureEncryptionKey();
 
     auto encryption_dictionary = ObjectUtils::ConvertTo<DictionaryObjectPtr>(_encryption_dictionary);
 

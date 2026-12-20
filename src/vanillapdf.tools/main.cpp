@@ -31,6 +31,7 @@ int main(int argc, char *argv[]) {
     register_decrypt(app, exit_code);
     register_read(app, exit_code);
     register_resave(app, exit_code);
+    register_incremental(app, exit_code);
     register_remove_page(app, exit_code);
     register_write_custom(app, exit_code);
     register_generate(app, exit_code);
