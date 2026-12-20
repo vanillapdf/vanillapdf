@@ -1086,7 +1086,7 @@ void Document::ForceObjectInitialization(ObjectPtr obj) {
 
         // Force the object body initialization
         auto used_stream_object = ConvertUtils<ObjectPtr>::ConvertTo<StreamObjectPtr>(obj);
-        used_stream_object->GetBody();
+        used_stream_object->ForceBodyInitialization();
 
         // Initialize stream dictionary entries
         ForceObjectInitialization(used_stream_object->GetHeader());

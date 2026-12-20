@@ -69,6 +69,10 @@ public:
     void SetBody(BufferPtr value);
     void SetBodyEncoded(BufferPtr value);
 
+    // Loads the stored bytes and decrypts them with the current key of the file, without a decode.
+    // Call before the encryption of the file changes. A body set by the caller needs nothing.
+    void ForceBodyInitialization() const;
+
     virtual size_t Hash() const override;
     virtual StreamObject* Clone(void) const override;
     virtual bool Equals(ObjectPtr other) const override;
