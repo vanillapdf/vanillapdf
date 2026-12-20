@@ -883,6 +883,17 @@ static void ExpectChangedPageIsReadBack(
     EXPECT_EQ(marker, 42);
 }
 
+// The original bytes end in a cross-reference stream, and the page tree and
+// the page are in object stream 4. Reading the page through the page tree
+// loads object stream 4 before the page, which must not replace the page
+// of the update with its old version.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/775
+TEST(IncrementalSave, ChangedObjectOfObjectStreamIsReadBack) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ExpectChangedPageIsReadBack(XREF_STREAM_OBJSTM_PDF, XREF_STREAM_OBJSTM_PDF_SIZE, "xref-stream-objstm.pdf", output_stream);
+}
+
 // Only the cross-reference stream of the hybrid file places the page (7.5.8.4).
 // The /XRefStm of the original trailer describes the original section, the
 // update does not copy it.
