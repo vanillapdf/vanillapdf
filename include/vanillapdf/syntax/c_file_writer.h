@@ -53,10 +53,24 @@ extern "C"
     /**
     * \brief Save file state into new destination and create new section for all modifications done by user
     *
-    * This method creates a new section with all modified objects.
-    * Whole file content preceeding new section will be preserved.
+    * The destination gets the original bytes of the source unchanged,
+    * followed by an incremental update (7.5.6): the changed and the new objects
+    * and a new cross-reference section. When nothing changed, the destination
+    * gets only the original bytes.
     *
     * Unlike \ref FileWriter_Write, it does not merge the sections, leave out objects or number the objects again.
+    *
+    * - Only the current revision of an object is written. A change of an older
+    *   revision, loaded from an older cross-reference section, is not written,
+    *   and a warning is logged.
+    * - A new object gets an object number that no section of the source lists,
+    *   numbers of freed objects are not reused.
+    * - An encrypted source is updated with the same encryption.
+    *
+    * \returns \ref VANILLAPDF_ERROR_NOT_SUPPORTED when the source was recovered
+    * (\ref File_IsRecovered), because it has no cross-reference section the
+    * update could refer to, or when the encryption of the source was added,
+    * removed or changed, because the original bytes keep the old encryption.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION FileWriter_WriteIncremental(FileWriterHandle* handle, FileHandle* source, FileHandle* destination);
 
