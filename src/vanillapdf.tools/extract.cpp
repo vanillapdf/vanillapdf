@@ -117,7 +117,8 @@ error_type process_stream(StreamObjectHandle* stream, biguint_type object_number
     if (!processed_with_params) {
         BufferGuard encoded_body;
 
-        RETURN_ERROR_IF_NOT_SUCCESS(StreamObject_GetBodyRaw(stream, encoded_body.out()));
+        // Not encrypted, also when the file is encrypted
+        RETURN_ERROR_IF_NOT_SUCCESS(StreamObject_GetBodyEncoded(stream, encoded_body.out()));
         RETURN_ERROR_IF_NOT_SUCCESS(write_buffer_to_file(output_filename, encoded_body));
     }
 

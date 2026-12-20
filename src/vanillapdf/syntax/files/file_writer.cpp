@@ -801,7 +801,7 @@ void FileWriter::RecalculateStreamLength(StreamObjectPtr obj) {
         return;
     }
 
-    auto stream_data = obj->GetBodyEncoded();
+    auto stream_data = obj->GetBodySerialized();
     auto stream_header = obj->GetHeader();
 
     // Replace /Length with a direct integer holding the size of the encoded body.
@@ -813,9 +813,9 @@ void FileWriter::RecalculateStreamLength(StreamObjectPtr obj) {
     //   -> the destination holds only the new section, object 4 is missing -> null
     // And object 4 stays in the original bytes, holding the length of the original body.
     //
-    // Stamp /Length without dirtying: it is derived from the bytes being written, so
-    // dirtying here would send the body-write pass down a different GetBodyEncoded()
-    // branch and the two would disagree on the size.
+    // Stamp /Length without dirtying: it is derived from the bytes being written,
+    // and is not a change of the stream.
+    //
     // TODO(2.4.0): encode the body once and derive /Length from that buffer at write time.
     //
     // See also: https://github.com/vanillapdf/vanillapdf/issues/460
