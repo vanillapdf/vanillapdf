@@ -121,8 +121,9 @@ extern "C"
     * A document opened from a file is signed as an incremental update: the
     * destination holds the original bytes unchanged, followed by the
     * signature, so the signatures the document already carries stay valid.
-    * A new document, or a file whose structure was recovered, has no
-    * revision an update could be appended to, and is written whole.
+    * A new document, a file whose structure was recovered, or a document
+    * whose encryption was changed has no revision an update could be
+    * appended to, and is written whole.
     *
     * \returns \ref VANILLAPDF_ERROR_NOT_SUPPORTED when the document is written
     * whole and already carries a signature, which would invalidate it.

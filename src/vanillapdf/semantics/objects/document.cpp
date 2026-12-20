@@ -771,6 +771,12 @@ bool Document::HasOriginalRevision() const {
         return false;
     }
 
+    // The original bytes keep their encryption, so an update cannot change it
+    bool is_encryption_dirty = m_holder->IsEncryptionDirty();
+    if (is_encryption_dirty) {
+        return false;
+    }
+
     auto chain = m_holder->GetXrefChain();
     if (chain->Empty()) {
         return false;

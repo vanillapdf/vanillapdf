@@ -214,6 +214,26 @@ TEST(IncrementalSigning, RecoveredSignedDocumentIsRefused) {
     EXPECT_EQ(SignInto(recovered_document, "resigned.pdf", resigned_stream), VANILLAPDF_ERROR_NOT_SUPPORTED);
 }
 
+// Settings with the owner password "owner" and the given user password
+static void CreateEncryptionSettings(
+    const std::string& user_password,
+    EncryptionAlgorithmType encryption_algorithm,
+    integer_type encryption_key_length,
+    HandleGuard<DocumentEncryptionSettingsHandle, DocumentEncryptionSettings_Release>& encryption_settings
+) {
+    const std::string owner_password = "owner";
+    HandleGuard<BufferHandle, Buffer_Release> owner_password_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> user_password_buffer;
+    ASSERT_EQ(Buffer_CreateFromData(owner_password.data(), owner_password.size(), owner_password_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(user_password.data(), user_password.size(), user_password_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(DocumentEncryptionSettings_Create(encryption_settings.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetAlgorithm(encryption_settings, encryption_algorithm), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetKeyLength(encryption_settings, encryption_key_length), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetOwnerPassword(encryption_settings, owner_password_buffer), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DocumentEncryptionSettings_SetUserPassword(encryption_settings, user_password_buffer), VANILLAPDF_ERROR_SUCCESS);
+}
+
 // Saves a new one page document encrypted with the given user password
 static void CreateEncryptedDocument(
     const std::string& user_password,
@@ -228,18 +248,8 @@ static void CreateEncryptedDocument(
     ASSERT_EQ(File_CreateStream(source_stream, "source.pdf", source_file.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Document_CreateFile(source_file, source_document.out()), VANILLAPDF_ERROR_SUCCESS);
 
-    const std::string owner_password = "owner";
-    HandleGuard<BufferHandle, Buffer_Release> owner_password_buffer;
-    HandleGuard<BufferHandle, Buffer_Release> user_password_buffer;
-    ASSERT_EQ(Buffer_CreateFromData(owner_password.data(), owner_password.size(), owner_password_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(Buffer_CreateFromData(user_password.data(), user_password.size(), user_password_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
-
     HandleGuard<DocumentEncryptionSettingsHandle, DocumentEncryptionSettings_Release> encryption_settings;
-    ASSERT_EQ(DocumentEncryptionSettings_Create(encryption_settings.out()), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(DocumentEncryptionSettings_SetAlgorithm(encryption_settings, encryption_algorithm), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(DocumentEncryptionSettings_SetKeyLength(encryption_settings, encryption_key_length), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(DocumentEncryptionSettings_SetOwnerPassword(encryption_settings, owner_password_buffer), VANILLAPDF_ERROR_SUCCESS);
-    ASSERT_EQ(DocumentEncryptionSettings_SetUserPassword(encryption_settings, user_password_buffer), VANILLAPDF_ERROR_SUCCESS);
+    CreateEncryptionSettings(user_password, encryption_algorithm, encryption_key_length, encryption_settings);
     ASSERT_EQ(Document_AddEncryption(source_document, encryption_settings), VANILLAPDF_ERROR_SUCCESS);
 
     HandleGuard<FileHandle, File_Release> saved_file;
@@ -305,6 +315,44 @@ TEST(IncrementalSigning, NewDocumentIsSigned) {
     HandleGuard<DocumentHandle, Document_Release> signed_document;
     OpenDocument(signed_stream, "signed.pdf", signed_file, signed_document);
     ExpectSignaturesAreValid(signed_document, 1);
+}
+
+// The original bytes keep their encryption, so a document whose encryption
+// was changed is written whole, the same way as a new document
+TEST(IncrementalSigning, UnsignedDocumentWithChangedEncryptionIsSigned) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    CreateEncryptedDocument("", EncryptionAlgorithmType_AES, 256, saved_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(saved_stream, "saved.pdf", file, document);
+    ASSERT_EQ(Document_RemoveEncryption(document), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    ASSERT_EQ(SignInto(document, "signed.pdf", signed_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> signed_file;
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    OpenDocument(signed_stream, "signed.pdf", signed_file, signed_document);
+    ExpectSignaturesAreValid(signed_document, 1);
+}
+
+// Writing the signed document whole with a new encryption would break the
+// signature it already carries
+TEST(IncrementalSigning, SignedDocumentWithChangedEncryptionIsRefused) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    CreateSignedDocument(signed_stream);
+
+    HandleGuard<FileHandle, File_Release> signed_file;
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    OpenDocument(signed_stream, "signed.pdf", signed_file, signed_document);
+
+    HandleGuard<DocumentEncryptionSettingsHandle, DocumentEncryptionSettings_Release> encryption_settings;
+    CreateEncryptionSettings("user", EncryptionAlgorithmType_AES, 256, encryption_settings);
+    ASSERT_EQ(Document_AddEncryption(signed_document, encryption_settings), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> resigned_stream;
+    EXPECT_EQ(SignInto(signed_document, "resigned.pdf", resigned_stream), VANILLAPDF_ERROR_NOT_SUPPORTED);
 }
 
 } // namespace incremental_signing

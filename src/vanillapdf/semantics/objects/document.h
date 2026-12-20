@@ -59,9 +59,10 @@ public:
     // the first page.
     //
     // A document opened from a file is signed as an incremental update, so the
-    // signatures it already carries stay valid. A new document, or a file that
-    // was recovered, has no revision an update could be appended to and is
-    // written whole: NotSupportedException when it already carries a signature.
+    // signatures it already carries stay valid. A new document, a file that
+    // was recovered, or a document whose encryption was changed has no
+    // revision an update could be appended to and is written whole:
+    // NotSupportedException when it already carries a signature.
     void Sign(syntax::FilePtr destination, DocumentSignatureSettingsPtr options);
 
     // Signs into a signature field the caller has already built and attached,
@@ -110,7 +111,8 @@ private:
     // A document written whole would lose the signatures it carries
     void EnsureSignaturesSurvive();
 
-    // Whether the file has a revision an incremental update can be appended to
+    // Whether the file has a revision an incremental update can be appended to,
+    // with the encryption that the original bytes have
     bool HasOriginalRevision() const;
 
     // Whether any signature field of the document carries a signature
