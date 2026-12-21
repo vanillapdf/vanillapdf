@@ -114,6 +114,19 @@ void FileWriter::WriteIncremental(FilePtr source, FilePtr destination) {
         LOG_ERROR_AND_THROW(NotSupportedException, "Incremental update of a recovered file is not supported");
     }
 
+    // A new file has its section only in memory, without an offset in the file.
+    // There are no original bytes, and /Prev would have no section to refer to.
+    auto source_chain = source->GetXrefChain();
+    if (source_chain->Empty()) {
+        LOG_ERROR_AND_THROW(NotSupportedException, "Incremental update of a file without a cross-reference section is not supported");
+    }
+
+    auto newest_xref = source_chain->Begin()->Value();
+    auto newest_offset = newest_xref->GetOffset();
+    if (newest_offset == constant::BAD_OFFSET) {
+        LOG_ERROR_AND_THROW(NotSupportedException, "Incremental update of a new file is not supported, it has no original bytes");
+    }
+
     // The original bytes stay encrypted the way they were, so an update
     // cannot change the encryption of the document
     if (source->IsEncryptionDirty()) {
@@ -154,7 +167,6 @@ void FileWriter::WriteIncremental(FilePtr source, FilePtr destination) {
         RecalculateStreamsLength(new_xref);
 
         // The size covers the whole file, not only the new section
-        auto source_chain = source->GetXrefChain();
         RecalculateIncrementalXrefSize(source_chain, new_xref);
 
         // Write all body objects

@@ -68,9 +68,10 @@ extern "C"
     * - An encrypted source is updated with the same encryption.
     *
     * \returns \ref VANILLAPDF_ERROR_NOT_SUPPORTED when the source was recovered
-    * (\ref File_IsRecovered), because it has no cross-reference section the
-    * update could refer to, or when the encryption of the source was added,
-    * removed or changed, because the original bytes keep the old encryption.
+    * (\ref File_IsRecovered), or is a new file that was not written yet,
+    * because it has no cross-reference section the update could refer to,
+    * or when the encryption of the source was added, removed or changed,
+    * because the original bytes keep the old encryption.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION FileWriter_WriteIncremental(FileWriterHandle* handle, FileHandle* source, FileHandle* destination);
 

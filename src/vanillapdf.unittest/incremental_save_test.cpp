@@ -551,6 +551,20 @@ TEST(IncrementalSave, RecoveredFileIsRefused) {
     EXPECT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_NOT_SUPPORTED);
 }
 
+// A new document has its section only in memory: there are no original bytes,
+// and no section the update could refer to with /Prev
+TEST(IncrementalSave, NewDocumentIsRefused) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_stream;
+    HandleGuard<FileHandle, File_Release> source_file;
+    HandleGuard<DocumentHandle, Document_Release> source_document;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(source_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(source_stream, "source.pdf", source_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(source_file, source_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    EXPECT_EQ(SaveIncremental(source_document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_NOT_SUPPORTED);
+}
+
 // The first element of /ID in the newest trailer, the permanent identifier of the document (14.4)
 static void GetPermanentId(InputOutputStreamHandle* stream, const char* name, std::string& value) {
     HandleGuard<FileHandle, File_Release> file;
