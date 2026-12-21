@@ -48,7 +48,13 @@ void PageTree::BuildPageCache() const {
         }
 
         auto page = ConvertUtils<PageNodeBasePtr>::ConvertTo<PageObjectPtr>(node);
-        m_page_cache.push_back(page->GetObject());
+        auto page_dictionary = page->GetObject();
+        m_page_cache.push_back(page_dictionary);
+
+        // A page listed twice keeps its first page number
+        auto page_count = m_page_cache.size();
+        auto page_number = ValueConvertUtils::SafeConvert<types::size_type>(page_count);
+        m_page_numbers.emplace(page_dictionary, page_number);
     }
 
     m_cache_built = true;
@@ -86,45 +92,26 @@ void PageTree::InvalidatePageCache() {
     ACCESS_LOCK_GUARD(m_cache_lock);
 
     m_page_cache.clear();
+    m_page_numbers.clear();
     m_cache_built = false;
 }
 
 
 bool PageTree::FindPageIndex(DictionaryObjectPtr page_dict, types::size_type& result) const {
-    auto root = make_deferred<PageTreeNode>(_obj);
-    types::size_type current_index = 1;
-    if (FindPageIndexInternal(root, page_dict, current_index)) {
-        result = current_index;
-        return true;
+    ACCESS_LOCK_GUARD(m_cache_lock);
+
+    if (!m_cache_built) {
+        BuildPageCache();
     }
-    return false;
-}
 
-bool PageTree::FindPageIndexInternal(PageTreeNodePtr node, DictionaryObjectPtr page_dict, types::size_type& current_index) const {
-    auto kids = node->Kids();
-    auto count = kids->GetSize();
-    for (decltype(count) i = 0; i < count; ++i) {
-        auto kid = kids->GetValue(i);
-
-        if (kid->GetNodeType() == PageNodeBase::NodeType::Tree) {
-            auto tree_node = ConvertUtils<PageNodeBasePtr>::ConvertTo<PageTreeNodePtr>(kid);
-            if (FindPageIndexInternal(tree_node, page_dict, current_index)) {
-                return true;
-            }
-            continue;
-        }
-
-        if (kid->GetNodeType() == PageNodeBase::NodeType::Object) {
-            auto page_object = ConvertUtils<PageNodeBasePtr>::ConvertTo<PageObjectPtr>(kid);
-            if (page_object->GetObject()->Identity(page_dict)) {
-                return true;
-            }
-            current_index++;
-        }
+    auto found = m_page_numbers.find(page_dict);
+    if (found == m_page_numbers.end()) {
+        return false;
     }
-    return false;
-}
 
+    result = found->second;
+    return true;
+}
 
 PageTreeNodePtr PageTree::FindPageParent(types::size_type page_number, types::size_type& kid_index) const {
     auto root = make_deferred<PageTreeNode>(_obj);

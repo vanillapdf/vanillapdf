@@ -97,6 +97,11 @@ protected:
     void Insert(const KeyT& key, syntax::ContainableObjectPtr value);
     bool Remove(const KeyT& key);
 
+    // Looks up the key in the map of all keys, which Initialize reads
+    bool TryFindInMap(const KeyT& key, syntax::OutputContainableObjectPtr& result) const;
+
+    TreeNodeRootPtr GetRoot(void) const;
+
     // stl compatibility
     iterator begin();
     const_iterator begin() const;
@@ -111,10 +116,6 @@ private:
 
     void InsertPairsToMap(std::map<KeyT, syntax::ContainableObjectPtr>& map, const syntax::MixedArrayObjectPtr values) const;
     std::map<KeyT, syntax::ContainableObjectPtr> GetAllKeys(const TreeNodeBasePtr node) const;
-    bool ContainsInternal(const syntax::MixedArrayObjectPtr values, const KeyT& key) const;
-    bool ContainsInternal(const TreeNodeBasePtr node, const KeyT& key) const;
-    ValueT FindInternal(const syntax::MixedArrayObjectPtr values, const KeyT& key) const;
-    ValueT FindInternal(const TreeNodeBasePtr node, const KeyT& key) const;
 };
 
 template <typename ValueT>
@@ -200,6 +201,24 @@ public:
 
 private:
     std::function<ValueT(const syntax::ContainableObjectPtr&)> _conversion;
+
+    // Finds the value of the key without reading the whole tree: from the
+    // root it goes down only into the kids whose /Limits hold the key.
+    //
+    // root -> intermediate (/Limits, /Kids) -> ... -> leaf (/Limits, /Names)
+    //
+    // A document reads its named destinations one at a time, through a new
+    // tree object each time, so reading every key per lookup made the read of
+    // an outline grow with the bookmarks multiplied by the names.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/795
+    bool TryFindValue(const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const;
+    bool TryFindInNode(const TreeNodeBasePtr& node, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const;
+    bool TryFindInKids(const syntax::ArrayObjectPtr<TreeNodeBasePtr>& kids, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const;
+
+    static bool TryFindInValues(const syntax::MixedArrayObjectPtr& values, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result);
+    static bool LimitsMayContain(const syntax::MixedArrayObjectPtr& limits, const syntax::StringObjectPtr& key);
+    static bool KeyLessThan(const syntax::StringObjectPtr& left, const syntax::StringObjectPtr& right);
 };
 
 template <typename ValueT>
@@ -384,6 +403,24 @@ syntax::ContainableObjectPtr TreeBase<KeyT, ValueT>::Find(const KeyT& key) const
 }
 
 template <typename KeyT, typename ValueT>
+bool TreeBase<KeyT, ValueT>::TryFindInMap(const KeyT& key, syntax::OutputContainableObjectPtr& result) const {
+    Initialize();
+
+    auto found = m_map.find(key);
+    if (found == m_map.end()) {
+        return false;
+    }
+
+    result = found->second;
+    return true;
+}
+
+template <typename KeyT, typename ValueT>
+TreeNodeRootPtr TreeBase<KeyT, ValueT>::GetRoot(void) const {
+    return _root;
+}
+
+template <typename KeyT, typename ValueT>
 void TreeBase<KeyT, ValueT>::Insert(const KeyT& key, syntax::ContainableObjectPtr value) {
     Initialize();
 
@@ -465,125 +502,6 @@ std::map<KeyT, syntax::ContainableObjectPtr> TreeBase<KeyT, ValueT>::GetAllKeys(
     LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Unknown tree node type: {}", static_cast<int>(node_type));
 }
 
-template <typename KeyT, typename ValueT>
-bool TreeBase<KeyT, ValueT>::ContainsInternal(const syntax::MixedArrayObjectPtr values, const KeyT& key) const {
-    int size = values->GetSize();
-    for (int i = 0; i + 1 < size; i += 2) {
-        if (values->GetValue(i)->Equals(key)) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-template <typename KeyT, typename ValueT>
-bool TreeBase<KeyT, ValueT>::ContainsInternal(const TreeNodeBasePtr node, const KeyT& key) const {
-    auto node_type = node->NodeType();
-    if (node_type == TreeNodeBase::TreeNodeType::Root) {
-        auto root = ConvertUtils<TreeNodeBasePtr>::ConvertTo<TreeNodeRootPtr>(node);
-        if (root->HasKids()) {
-            auto kids = root->Kids();
-
-            bool contains = false;
-            for (auto item : kids) {
-                contains |= ContainsInternal(item, key);
-            }
-
-            return contains;
-        }
-
-        if (root->HasValues()) {
-            return ContainsInternal(root->Values(), key);
-        }
-
-        LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Tree root node has neither kids nor values");
-    }
-
-    if (node_type == TreeNodeBase::TreeNodeType::Intermediate) {
-        auto intermediate = ConvertUtils<TreeNodeBasePtr>::ConvertTo<TreeNodeIntermediatePtr>(node);
-        return ContainsInternal(intermediate, key);
-    }
-
-    if (node_type == TreeNodeBase::TreeNodeType::Leaf) {
-        auto leaf = ConvertUtils<TreeNodeBasePtr>::ConvertTo<TreeNodeLeafPtr>(node);
-        auto limits = leaf->Limits();
-        assert(limits->GetSize() == 2);
-        if (limits->GetSize() != 2)
-            return false;
-
-        if (key < limits->GetValue(0) || limits->GetValue(1) < key)
-            return false;
-
-        return ContainsInternal(leaf->Values(), key);
-    }
-
-    LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Unknown tree node type: {}", static_cast<int>(node_type));
-}
-
-template <typename KeyT, typename ValueT>
-ValueT TreeBase<KeyT, ValueT>::FindInternal(const syntax::MixedArrayObjectPtr values, const KeyT& key) const {
-    int size = values->GetSize();
-    for (int i = 0; i + 1 < size; i += 2) {
-        if (values->GetValue(i)->Equals(key)) {
-            return values->GetValue(i + 1);
-        }
-    }
-
-    LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Tree node does not contain item {}", key->ToString());
-}
-
-template <typename KeyT, typename ValueT>
-ValueT TreeBase<KeyT, ValueT>::FindInternal(const TreeNodeBasePtr node, const KeyT& key) const {
-    auto node_type = node->NodeType();
-    if (node_type == TreeNodeBase::TreeNodeType::Root) {
-        auto root = ConvertUtils<TreeNodeBasePtr>::ConvertTo<TreeNodeRootPtr>(node);
-        if (root->HasKids()) {
-            auto kids = root->Kids();
-            for (auto item : kids) {
-                if (ContainsInternal(item, key)) {
-                    return FindInternal(item, key);
-                }
-            }
-
-            LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Tree node does not contain item {}", key->ToString());
-        }
-
-        if (root->HasValues()) {
-            return FindInternal(root->Values(), key);
-        }
-
-        LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Tree root node has neither kids nor values");
-    }
-
-    if (node_type == TreeNodeBase::TreeNodeType::Intermediate) {
-        auto intermediate = ConvertUtils<TreeNodeBasePtr>::ConvertTo<TreeNodeIntermediatePtr>(node);
-        for (auto item : intermediate->Kids()) {
-            if (ContainsInternal(item, key)) {
-                return FindInternal(item, key);
-            }
-        }
-
-        LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Tree node does not contain item {}", key->ToString());
-    }
-
-    if (node_type == TreeNodeBase::TreeNodeType::Leaf) {
-        auto leaf = ConvertUtils<TreeNodeBasePtr>::ConvertTo<TreeNodeLeafPtr>(node);
-        auto limits = leaf->Limits();
-        if (limits->GetSize() != 2) {
-            LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Tree node limits shall contain two values, but contain {}", limits->GetSize());
-        }
-
-        if (key < limits->GetValue(0) || limits->GetValue(1) < key) {
-            LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Tree node does not contain item {}", key->ToString());
-        }
-
-        return FindInternal(leaf->Values(), key);
-    }
-
-    LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Unknown tree node type: {}", static_cast<int>(node_type));
-}
-
 #pragma endregion
 
 #pragma region Name Tree
@@ -601,21 +519,153 @@ inline const syntax::NameObject& NameTree<ValueT>::GetValueName(void) const {
 
 template <typename ValueT>
 inline bool NameTree<ValueT>::Contains(const syntax::StringObjectPtr& key) const {
-    return base_type::Contains(key);
+    syntax::OutputContainableObjectPtr found;
+    return TryFindValue(key, found);
 }
 
 template <typename ValueT>
 inline ValueT NameTree<ValueT>::Find(const syntax::StringObjectPtr& key) const {
-    return _conversion(base_type::Find(key));
+    syntax::OutputContainableObjectPtr found;
+    if (!TryFindValue(key, found)) {
+        LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Item {} was not found in the tree", key->ToString());
+    }
+
+    return _conversion(*found);
 }
 
 template <typename ValueT>
 inline bool NameTree<ValueT>::TryFind(const syntax::StringObjectPtr& key, syntax::OutputPointer<ValueT>& result) const {
-    if (!base_type::Contains(key)) {
+    syntax::OutputContainableObjectPtr found;
+    if (!TryFindValue(key, found)) {
         return false;
     }
-    result = _conversion(base_type::Find(key));
+
+    result = _conversion(*found);
     return true;
+}
+
+template <typename ValueT>
+bool NameTree<ValueT>::TryFindValue(const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const {
+
+    // Once the map is read, it holds the tree: Insert and Remove change the
+    // map and then write the tree from it
+    if (base_type::IsInitialized()) {
+        return base_type::TryFindInMap(key, result);
+    }
+
+    return TryFindInNode(base_type::GetRoot(), key, result);
+}
+
+template <typename ValueT>
+bool NameTree<ValueT>::TryFindInNode(const TreeNodeBasePtr& node, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const {
+    auto node_type = node->NodeType();
+
+    if (node_type == TreeNodeBase::TreeNodeType::Root) {
+        auto root = ConvertUtils<TreeNodeBasePtr>::ConvertTo<TreeNodeRootPtr>(node);
+        if (root->HasKids()) {
+            auto kids = root->Kids();
+            if (TryFindInKids(kids, key, result)) {
+                return true;
+            }
+        }
+
+        if (root->HasValues()) {
+            auto values = root->Values();
+            return TryFindInValues(values, key, result);
+        }
+
+        return false;
+    }
+
+    if (node_type == TreeNodeBase::TreeNodeType::Intermediate) {
+        auto intermediate = ConvertUtils<TreeNodeBasePtr>::ConvertTo<TreeNodeIntermediatePtr>(node);
+        auto limits = intermediate->Limits();
+        if (!LimitsMayContain(limits, key)) {
+            return false;
+        }
+
+        auto kids = intermediate->Kids();
+        return TryFindInKids(kids, key, result);
+    }
+
+    if (node_type == TreeNodeBase::TreeNodeType::Leaf) {
+        auto leaf = ConvertUtils<TreeNodeBasePtr>::ConvertTo<TreeNodeLeafPtr>(node);
+        auto limits = leaf->Limits();
+        if (!LimitsMayContain(limits, key)) {
+            return false;
+        }
+
+        auto values = leaf->Values();
+        return TryFindInValues(values, key, result);
+    }
+
+    LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Unknown tree node type: {}", static_cast<int>(node_type));
+}
+
+template <typename ValueT>
+bool NameTree<ValueT>::TryFindInKids(const syntax::ArrayObjectPtr<TreeNodeBasePtr>& kids, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const {
+    for (auto kid : kids) {
+        if (TryFindInNode(kid, key, result)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+template <typename ValueT>
+bool NameTree<ValueT>::TryFindInValues(const syntax::MixedArrayObjectPtr& values, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) {
+    auto size = values->GetSize();
+    for (decltype(size) i = 0; i + 1 < size; i += 2) {
+        auto value_key = values->GetValue(i);
+        if (!value_key->Equals(key)) {
+            continue;
+        }
+
+        result = values->GetValue(i + 1);
+        return true;
+    }
+
+    return false;
+}
+
+// /Limits gives the least and the greatest key of a node. Limits that cannot
+// be read do not exclude the node, so its kids are searched.
+template <typename ValueT>
+bool NameTree<ValueT>::LimitsMayContain(const syntax::MixedArrayObjectPtr& limits, const syntax::StringObjectPtr& key) {
+    if (limits->GetSize() != 2) {
+        return true;
+    }
+
+    auto lower_limit = limits->GetValue(0);
+    auto upper_limit = limits->GetValue(1);
+
+    bool lower_is_string = syntax::ObjectUtils::IsType<syntax::StringObjectPtr>(lower_limit);
+    bool upper_is_string = syntax::ObjectUtils::IsType<syntax::StringObjectPtr>(upper_limit);
+    if (!lower_is_string || !upper_is_string) {
+        return true;
+    }
+
+    auto lower_key = syntax::ObjectUtils::ConvertTo<syntax::StringObjectPtr>(lower_limit);
+    auto upper_key = syntax::ObjectUtils::ConvertTo<syntax::StringObjectPtr>(upper_limit);
+
+    return !KeyLessThan(key, lower_key) && !KeyLessThan(upper_key, key);
+}
+
+// Name tree keys are sorted in the lexical order of their bytes (ISO 32000-1,
+// 7.9.6). The bytes are compared unsigned: the comparison of Buffer uses char,
+// which is signed on most platforms and would sort bytes over 0x7F first.
+template <typename ValueT>
+bool NameTree<ValueT>::KeyLessThan(const syntax::StringObjectPtr& left, const syntax::StringObjectPtr& right) {
+    auto left_value = left->GetValue();
+    auto right_value = right->GetValue();
+
+    auto left_begin = reinterpret_cast<const unsigned char*>(left_value->data());
+    auto left_end = left_begin + left_value->size();
+    auto right_begin = reinterpret_cast<const unsigned char*>(right_value->data());
+    auto right_end = right_begin + right_value->size();
+
+    return std::lexicographical_compare(left_begin, left_end, right_begin, right_end);
 }
 
 template <typename ValueT>

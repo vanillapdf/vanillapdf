@@ -8,6 +8,7 @@
 #include "semantics/objects/page_object.h"
 
 #include <mutex>
+#include <unordered_map>
 #include <vector>
 
 namespace vanillapdf {
@@ -42,6 +43,18 @@ private:
     // never observes a half-updated tree.
     mutable std::unique_ptr<std::recursive_mutex> m_cache_lock;
     mutable std::vector<syntax::DictionaryObjectPtr> m_page_cache;
+
+    // The page number of each page dictionary, for FindPageIndex. Keyed by
+    // the object instance, as the page tree compares pages. Built and
+    // cleared together with m_page_cache.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/795
+    mutable std::unordered_map<
+        syntax::DictionaryObjectPtr,
+        types::size_type,
+        DeferredIdentityHash<syntax::DictionaryObject>,
+        DeferredIdentityEqual<syntax::DictionaryObject>> m_page_numbers;
+
     mutable bool m_cache_built = false;
 
     PageObjectPtr GetCachedPage(types::size_type page_number) const;
@@ -55,7 +68,6 @@ private:
     PageTreeNodePtr FindPageParent(types::size_type page_number, types::size_type& kid_index) const;
     bool FindPageParentInternal(PageTreeNodePtr node, types::size_type page_number, types::size_type& current_page_number, PageTreeNodePtr& parent_node, types::size_type& kid_index) const;
 
-    bool FindPageIndexInternal(PageTreeNodePtr node, syntax::DictionaryObjectPtr page_dict, types::size_type& current_index) const;
     void UpdateKidsCount();
 
     static syntax::ArrayObjectPtr<syntax::IndirectReferenceObjectPtr> GetKidsInternal(syntax::DictionaryObjectPtr node_dictionary);

@@ -24,6 +24,7 @@ corpus with per-file provenance instead.
 | `certified-no-changes.pdf`, `certified-form-filling.pdf` | vanillapdf-generated: `nested-pages.pdf` with a certification signature (`/DocMDP`) by pyHanko, as an incremental update, with the test key `certificates/Test_EC384_SHA512.pfx`. The access permissions are `/P 1` (no changes) and `/P 2` (form filling and signing). For the incremental signing tests. The writer cannot produce a certification signature | `python scripts/generate_certified_fixtures.py`, with pyHanko |
 | `objstm-self-contained.pdf` | vanillapdf-authored, a deliberately broken PDF whose cross-reference stream (ASCIIHex encoded, so the file stays readable) places object stream 3 inside itself, for the object stream cycle tests | hand-authored |
 | `flat-pages.pdf` | 1,450 empty pages in a flat `/Pages` tree, for the page-tree benchmark | `vanillapdf.tools generate -d fixtures/flat-pages.pdf -p 1450` |
+| `outline-named-destinations.pdf` | vanillapdf-authored, 500 empty pages in a nested page tree and an outline of 500 bookmarks, each going to a named destination of a `/Dests` name tree (10 leaves of 50 names, with `/Limits`), for the outline benchmark | `python scripts/generate_outline_fixtures.py` |
 | `sample-document.pdf` | A feature-rich document: standard PDF fonts (not embedded), a procedurally drawn image, an underline, internal + external links, and a table | `python scripts/generate_sample_documents.py` |
 | `certificates/*.pfx` | Internal test signing certificates (DSA/RSA/EC/Ed25519/Ed448, and ML-DSA below). Not real credentials — no trust path, password `test` | generated test fixtures |
 | `certificates/Test_MLDSA65.pfx` | Internal test signing certificate, ML-DSA-65 (FIPS 204), self-signed, valid for 100 years. Not a real credential — no trust path, password `test`. The key is stored in the seed-only format, which keeps the file at 6 KB | with OpenSSL 3.5 or later: `openssl genpkey -algorithm ML-DSA-65 -provparam ml-dsa.output_formats=seed-only -out key.pem`, then `openssl req -new -x509 -key key.pem -out cert.pem -days 36525 -subj "/O=Vanilla.PDF Labs/CN=Test_MLDSA65" -addext "basicConstraints=critical,CA:FALSE" -addext "keyUsage=critical,digitalSignature,nonRepudiation" -addext "subjectKeyIdentifier=hash"`, then `openssl pkcs12 -export -provparam ml-dsa.output_formats=seed-only -inkey key.pem -in cert.pem -name Test_MLDSA65 -passout pass:test -out Test_MLDSA65.pfx` |
@@ -33,7 +34,7 @@ corpus with per-file provenance instead.
 
 ## Consumers
 
-- `vanillapdf.benchmark` — `flat-pages.pdf` (page tree), `sample-document.pdf`
+- `vanillapdf.benchmark` — `flat-pages.pdf` (page tree), `outline-named-destinations.pdf` (outline), `sample-document.pdf`
   (content stream), and all three PDFs for the IO-strategy size range.
 - `vanillapdf.unittest` — `certificates/*.pfx`, `certificates/*.der`, `certificates/*.crl`, `indirect-stream-length.pdf`, `indirect-stream-filter.pdf`, `indirect-stream-filter-array.pdf`, `hybrid-xref.pdf`, `certified-no-changes.pdf` and `certified-form-filling.pdf`, compiled into headers.
 - `vanillapdf.tools` ctests — all five PDFs for the `remove_page` sanity tests,

@@ -1,4 +1,5 @@
 #include "unittest.h"
+#include "handle_guard.h"
 
 namespace page_tree {
 
@@ -217,6 +218,75 @@ TEST(PageTree, FindPageIndex) {
     ASSERT_EQ(Document_Release(doc), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(File_Release(file), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(InputOutputStream_Release(io_stream), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static void GetPageObject(PageObjectHandle* page, HandleGuard<ObjectHandle, Object_Release>& result) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_ToObject(page_dictionary, result.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// FindPageIndex answers from the page numbers built with the page cache, so
+// they have to follow every change of the page tree.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/795
+TEST(PageTree, FindPageIndexFollowsChanges) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> page_tree;
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(io_stream, "temp", file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(file, document.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_GetCatalog(document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(catalog, page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageObjectHandle, PageObject_Release> first_page;
+    HandleGuard<PageObjectHandle, PageObject_Release> second_page;
+    HandleGuard<PageObjectHandle, PageObject_Release> third_page;
+    HandleGuard<PageObjectHandle, PageObject_Release> detached_page;
+
+    ASSERT_EQ(PageTree_GetPage(page_tree, 1, first_page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_CreateFromDocument(document, second_page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_CreateFromDocument(document, third_page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_CreateFromDocument(document, detached_page.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> first_object;
+    HandleGuard<ObjectHandle, Object_Release> second_object;
+    HandleGuard<ObjectHandle, Object_Release> third_object;
+    HandleGuard<ObjectHandle, Object_Release> detached_object;
+
+    GetPageObject(first_page, first_object);
+    GetPageObject(second_page, second_object);
+    GetPageObject(third_page, third_object);
+    GetPageObject(detached_page, detached_object);
+
+    // Build the page numbers before the tree changes
+    size_type page_index = 0;
+    ASSERT_EQ(PageTree_FindPageIndex(page_tree, first_object, &page_index), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(page_index, 1u);
+
+    ASSERT_EQ(PageTree_AppendPage(page_tree, second_page), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageTree_AppendPage(page_tree, third_page), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(PageTree_FindPageIndex(page_tree, second_object, &page_index), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(page_index, 2u);
+    ASSERT_EQ(PageTree_FindPageIndex(page_tree, third_object, &page_index), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(page_index, 3u);
+
+    // A page that is not in the tree has no index
+    EXPECT_EQ(PageTree_FindPageIndex(page_tree, detached_object, &page_index), VANILLAPDF_ERROR_OBJECT_MISSING);
+
+    // Removing the first page moves the others one place forward
+    ASSERT_EQ(PageTree_RemovePage(page_tree, 1), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(PageTree_FindPageIndex(page_tree, first_object, &page_index), VANILLAPDF_ERROR_OBJECT_MISSING);
+    ASSERT_EQ(PageTree_FindPageIndex(page_tree, second_object, &page_index), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(page_index, 1u);
+    ASSERT_EQ(PageTree_FindPageIndex(page_tree, third_object, &page_index), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(page_index, 2u);
 }
 
 } // namespace page_tree
