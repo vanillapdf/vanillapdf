@@ -1,6 +1,7 @@
 #include "precompiled.h"
 
 #include "syntax/objects/mixed_array_object.h"
+#include "syntax/utils/output_pointer.h"
 #include "utils/streams/output_stream_interface.h"
 
 #include "utils/streams/stream_utils.h"
@@ -245,24 +246,51 @@ size_t MixedArrayObject::Hash() const {
     return result;
 }
 
-bool MixedArrayObject::Equals(ObjectPtr other) const {
+bool MixedArrayObject::TryGetValue(size_type at, OutputContainableObjectPtr& result) const {
     ACCESS_LOCK_GUARD(m_access_lock);
 
+    if (_list.size() <= at) {
+        return false;
+    }
+
+    result = _list[at];
+    return true;
+}
+
+bool MixedArrayObject::Equals(ObjectPtr other) const {
     if (!ObjectUtils::IsType<MixedArrayObjectPtr>(other)) {
         return false;
     }
 
     auto other_obj = ObjectUtils::ConvertTo<MixedArrayObjectPtr>(other);
 
+    // Do not hold the lock of this array while the other array takes its lock.
+    // Each call takes only the lock of its own array, and releases it before the next call.
+    // Two arrays compared in opposite order would take the locks in opposite order:
+    //   thread 1: lock A -> lock B
+    //   thread 2: lock B -> lock A
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/250
     auto first_size = GetSize();
     auto second_size = other_obj->GetSize();
     if (first_size != second_size) {
         return false;
     }
 
-    for (unsigned int i = 0; i < first_size; ++i) {
-        auto first_obj = GetValue(i);
-        auto second_obj = other_obj->GetValue(i);
+    for (size_type i = 0; i < first_size; ++i) {
+
+        // Another thread can remove items between the calls.
+        // A missing item means that the arrays are different.
+        OutputContainableObjectPtr first_found;
+        OutputContainableObjectPtr second_found;
+        bool first_contains = TryGetValue(i, first_found);
+        bool second_contains = other_obj->TryGetValue(i, second_found);
+        if (!first_contains || !second_contains) {
+            return false;
+        }
+
+        ContainableObjectPtr first_obj = *first_found;
+        ContainableObjectPtr second_obj = *second_found;
         if (!first_obj->Equals(second_obj)) {
             return false;
         }

@@ -73,6 +73,10 @@ public:
 protected:
     list_type _list;
     std::unique_ptr<std::recursive_mutex> m_access_lock;
+
+private:
+    // Returns false when the index is outside of the array, instead of throwing like GetValue
+    bool TryGetValue(size_type at, OutputContainableObjectPtr& result) const;
 };
 
 } // syntax
