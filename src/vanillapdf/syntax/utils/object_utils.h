@@ -143,13 +143,11 @@ public:
             throw ConversionExceptionFactory<IndirectReferenceObject>::Construct(ptr);
         }
 
-        auto obj_number = converted->GetReferencedObjectNumber();
-        auto gen_number = converted->GetReferencedGenerationNumber();
-        IndirectReferenceId id(obj_number, gen_number);
+        auto id = converted->GetReferencedId();
 
         auto found = visited.find(id);
         if (found != visited.end() && found->second) {
-            LOG_ERROR_AND_THROW(ConversionException, "Cyclic reference was found for {} {} R", obj_number, gen_number);
+            LOG_ERROR_AND_THROW(ConversionException, "Cyclic reference was found for {} {} R", id.obj_number, id.gen_number);
         }
 
         visited[id] = true;

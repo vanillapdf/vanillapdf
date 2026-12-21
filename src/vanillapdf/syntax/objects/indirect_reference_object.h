@@ -23,6 +23,10 @@ struct IndirectReferenceId {
 
         return gen_number < other.gen_number;
     }
+
+    bool operator==(const IndirectReferenceId& other) const {
+        return (obj_number == other.obj_number) && (gen_number == other.gen_number);
+    }
 };
 
 class IndirectReferenceObject : public ContainableObject {
@@ -54,6 +58,10 @@ public:
 
     types::big_uint GetReferencedObjectNumber() const;
     types::ushort GetReferencedGenerationNumber() const;
+
+    // Reads the object and the generation number under one lock,
+    // so that a concurrent change of the reference cannot mix them
+    IndirectReferenceId GetReferencedId() const;
 
     void SetReferencedObjectNumber(types::big_uint value);
     void SetReferencedGenerationNumber(types::ushort value);

@@ -28,13 +28,11 @@ ContainableObjectPtr ObjectUtils::RemoveIndirection(ContainableObjectPtr value, 
             return value;
         }
 
-        auto object_number = reference->GetReferencedObjectNumber();
-        auto generation_number = reference->GetReferencedGenerationNumber();
-        IndirectReferenceId reference_id(object_number, generation_number);
+        auto reference_id = reference->GetReferencedId();
 
         bool is_visited = visited[reference_id];
         if (is_visited) {
-            LOG_ERROR_AND_THROW(ParseException, "Cyclic reference was found for {} {} R", object_number, generation_number);
+            LOG_ERROR_AND_THROW(ParseException, "Cyclic reference was found for {} {} R", reference_id.obj_number, reference_id.gen_number);
         }
 
         // The referenced object belongs to the document. Inserting it into the
