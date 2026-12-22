@@ -47,6 +47,12 @@ Detailed coding style preferences for C++ code in this project. This file is con
   - Good: `if (m_data.size() <= at)` / `if (m_data.size() < at)` (insert, where `at == size()` appends)
   - Avoid: `if (at >= m_data.size())` / `if (at > m_data.size())`
 
+## Comparisons with Constants
+
+- In a comparison with a constant, put the value on the left and the constant on the right (`value <=> constant`), never the constant first
+  - Good: `if (m_parser.m_nesting_depth >= constant::MAX_NESTING_DEPTH)` / `if (total_size > constant::MAX_IMAGE_SIZE)`
+  - Avoid: `if (constant::MAX_NESTING_DEPTH <= m_parser.m_nesting_depth)`
+
 ## Function Bodies
 
 - Put the opening brace at the end of the signature line and the body on the following lines, even for one-statement getters and setters

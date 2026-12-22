@@ -15,6 +15,16 @@ paths:
 - Integration tests in `src/vanillapdf.test/`
 - Benchmarks in `src/vanillapdf.benchmark/`
 
+## Test Fixtures
+
+- New PDF fixtures go into the external [vanillapdf-testdata](https://github.com/vanillapdf/vanillapdf-testdata) corpus, not into `fixtures/` of this repository. The `fixtures/` folder has grown once already and must not grow again.
+  1. Add the file to `corpus/custom/` of vanillapdf-testdata, with its entry in `manifest.json` (a `note` that says why it exists, and `skip` for the stages it cannot pass).
+  2. Cut a new release of vanillapdf-testdata and bump the URL and hashes in `cmake/testdata.cmake`.
+  3. Check the behavior with a `vanillapdf.tools` subcommand and a ctest in `src/vanillapdf.tools/CMakeLists.txt` that reads `${VANILLAPDF_CORPUS_DIR}`. The corpus run of `vanillapdf.test` covers every `valid` fixture automatically.
+- Keep the generator of a synthetic fixture with the fixture in vanillapdf-testdata, not in `scripts/` of this repository.
+- Add a file to `fixtures/` only when the corpus cannot work, and say why in `fixtures/README.md`. Examples: a unit test that compiles the file into a header (unit tests never read the corpus), or a non-ASCII file name that the archive extraction breaks.
+- An expected failure in a tool test matches the error that the library logs (`PASS_REGULAR_EXPRESSION`), not the exit code: a crash also fails, and in Debug the tool stops on an `assert` before its own `printf` output is flushed.
+
 ## Running Tests
 
 `VANILLAPDF_ENABLE_TESTS` defaults to OFF (package/consumer builds get the library alone); every CMake preset sets it ON, as it does `VANILLAPDF_ENABLE_TOOLS`. Run:
