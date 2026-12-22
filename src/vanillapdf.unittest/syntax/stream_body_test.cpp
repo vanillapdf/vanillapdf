@@ -3,8 +3,11 @@
 #include "test_document.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <string>
+#include <thread>
+#include <vector>
 
 namespace stream_body {
 
@@ -471,6 +474,173 @@ TEST(StreamBody, FileStreamWithOtherHeaderChangeKeepsStoredBytes) {
     SaveDocument(saved_document, second_io_stream);
 
     ExpectStoredBody(second_io_stream, encoded_contents);
+}
+
+// Creates a document with a stream whose /DecodeParms is an indirect reference, saves it, and opens the saved document:
+//   /Filter /ASCIIHexDecode
+//   /DecodeParms <reference to an empty dictionary>
+// The parse keeps a copy of both entries, and the serialization compares the copy with the header.
+static void OpenSavedDocumentWithIndirectDecodeParameters(
+    const std::string& encoded_contents,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& saved_io_stream,
+    HandleGuard<FileHandle, File_Release>& saved_file,
+    HandleGuard<DocumentHandle, Document_Release>& saved_document,
+    HandleGuard<StreamObjectHandle, StreamObject_Release>& saved_stream
+) {
+    HandleGuard<BufferHandle, Buffer_Release> encoded_body;
+    CreateBuffer(encoded_contents, encoded_body);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> stream;
+    CreateDocumentWithStream("ASCIIHexDecode", encoded_body, io_stream, file, document, stream);
+
+    // /DecodeParms <reference to an empty dictionary>
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> decode_parameters;
+    HandleGuard<ObjectHandle, Object_Release> decode_parameters_object;
+    HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release> decode_parameters_entry;
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> decode_parameters_reference;
+    HandleGuard<ObjectHandle, Object_Release> decode_parameters_reference_object;
+    HandleGuard<NameObjectHandle, NameObject_Release> decode_parameters_key;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> stream_header;
+
+    ASSERT_EQ(DictionaryObject_Create(decode_parameters.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_ToObject(decode_parameters, decode_parameters_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_AllocateNewEntry(file, decode_parameters_entry.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefUsedEntry_SetReference(decode_parameters_entry, decode_parameters_object), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_Create(decode_parameters_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(decode_parameters_reference, decode_parameters_object), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_ToObject(decode_parameters_reference, decode_parameters_reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_CreateFromEncodedString("DecodeParms", decode_parameters_key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StreamObject_GetHeader(stream, stream_header.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(stream_header, decode_parameters_key, decode_parameters_reference_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    SaveDocument(document, saved_io_stream);
+
+    OpenDocument(saved_io_stream, "saved", saved_file, saved_document);
+    GetLastPageStream(saved_document, saved_stream);
+}
+
+// The /DecodeParms of an untouched stream is an indirect reference.
+// The copy of the entry is made with the lock of the header reference held:
+//   lock of the header reference -> lock of the copy
+// The comparison used to hold the lock of the copy while it took the lock of the header reference:
+//   lock of the copy -> lock of the header reference
+// The TSan build reported the lock order inversion.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/250
+TEST(StreamBody, FileStreamWithIndirectDecodeParametersKeepsStoredBytes) {
+    const std::string encoded_contents = EncodeHexLowercase(FIRST_CONTENTS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_io_stream;
+    HandleGuard<FileHandle, File_Release> saved_file;
+    HandleGuard<DocumentHandle, Document_Release> saved_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> saved_stream;
+    OpenSavedDocumentWithIndirectDecodeParameters(encoded_contents, saved_io_stream, saved_file, saved_document, saved_stream);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> second_io_stream;
+    SaveDocument(saved_document, second_io_stream);
+
+    ExpectStoredBody(second_io_stream, encoded_contents);
+}
+
+// Some threads serialize the stream, which compares the copy of /DecodeParms with the header.
+// Other threads point the reference in the header to the same dictionary again,
+// which writes its object and generation number.
+// The filters never change, so every serialization holds the stored bytes.
+// A comparison that mixed the numbers of the reference would encode the body again.
+// The TSan build checks the lock order and the data races.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/250
+TEST(StreamBodyThreadSafety, ConcurrentIndirectDecodeParametersComparisonAndChange) {
+    constexpr int NUM_READER_THREADS = 4;
+    constexpr int NUM_WRITER_THREADS = 4;
+    constexpr int ITERATIONS_PER_THREAD = 200;
+
+    const std::string encoded_contents = EncodeHexLowercase(FIRST_CONTENTS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_io_stream;
+    HandleGuard<FileHandle, File_Release> saved_file;
+    HandleGuard<DocumentHandle, Document_Release> saved_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> saved_stream;
+    OpenSavedDocumentWithIndirectDecodeParameters(encoded_contents, saved_io_stream, saved_file, saved_document, saved_stream);
+
+    // The reference in /DecodeParms and the dictionary it points to
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> stream_header;
+    HandleGuard<NameObjectHandle, NameObject_Release> decode_parameters_key;
+    HandleGuard<ObjectHandle, Object_Release> decode_parameters_reference_object;
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> decode_parameters_reference;
+    HandleGuard<ObjectHandle, Object_Release> decode_parameters_dictionary;
+
+    ASSERT_EQ(StreamObject_GetHeader(saved_stream, stream_header.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_CreateFromEncodedString("DecodeParms", decode_parameters_key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Find(stream_header, decode_parameters_key, decode_parameters_reference_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_FromObject(decode_parameters_reference_object, decode_parameters_reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_GetReferencedObject(decode_parameters_reference, decode_parameters_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // The serialization before any change is the expected result
+    HandleGuard<ObjectHandle, Object_Release> stream_object;
+    HandleGuard<BufferHandle, Buffer_Release> expected_pdf;
+    ASSERT_EQ(StreamObject_ToObject(saved_stream, stream_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Object_ToPdf(stream_object, expected_pdf.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    std::atomic<int> ready = 0;
+    std::atomic<bool> go = false;
+    std::atomic<int> error_count = 0;
+    std::atomic<int> mismatch_count = 0;
+
+    std::vector<std::thread> threads;
+
+    for (int t = 0; t < NUM_READER_THREADS; ++t) {
+        threads.emplace_back([&]() {
+            ready.fetch_add(1);
+            while (!go.load()) { std::this_thread::yield(); }
+
+            for (int i = 0; i < ITERATIONS_PER_THREAD; ++i) {
+                HandleGuard<BufferHandle, Buffer_Release> pdf;
+                if (Object_ToPdf(stream_object, pdf.out()) != VANILLAPDF_ERROR_SUCCESS) {
+                    error_count.fetch_add(1);
+                    continue;
+                }
+
+                boolean_type equal = VANILLAPDF_RV_FALSE;
+                if (Buffer_Equals(pdf, expected_pdf, &equal) != VANILLAPDF_ERROR_SUCCESS) {
+                    error_count.fetch_add(1);
+                    continue;
+                }
+
+                if (equal != VANILLAPDF_RV_TRUE) {
+                    mismatch_count.fetch_add(1);
+                }
+            }
+        });
+    }
+
+    for (int t = 0; t < NUM_WRITER_THREADS; ++t) {
+        threads.emplace_back([&]() {
+            ready.fetch_add(1);
+            while (!go.load()) { std::this_thread::yield(); }
+
+            for (int i = 0; i < ITERATIONS_PER_THREAD; ++i) {
+
+                // The same target, which sets the same object and generation number again
+                if (IndirectReferenceObject_SetReferencedObject(decode_parameters_reference, decode_parameters_dictionary) != VANILLAPDF_ERROR_SUCCESS) {
+                    error_count.fetch_add(1);
+                }
+            }
+        });
+    }
+
+    while (ready.load() < NUM_READER_THREADS + NUM_WRITER_THREADS) { std::this_thread::yield(); }
+    go.store(true);
+
+    for (auto& thread : threads) {
+        thread.join();
+    }
+
+    EXPECT_EQ(error_count.load(), 0);
+    EXPECT_EQ(mismatch_count.load(), 0);
 }
 
 // The caller keeps the header in sync with the encoded body.

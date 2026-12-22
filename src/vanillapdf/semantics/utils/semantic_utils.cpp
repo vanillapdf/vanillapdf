@@ -29,9 +29,7 @@ bool SemanticUtils::TryGetParentDictionary(
 
     auto parent_reference = syntax::ObjectUtils::ConvertTo<syntax::IndirectReferenceObjectPtr>(parent_obj);
 
-    auto object_number = parent_reference->GetReferencedObjectNumber();
-    auto generation_number = parent_reference->GetReferencedGenerationNumber();
-    syntax::IndirectReferenceId parent_id(object_number, generation_number);
+    auto parent_id = parent_reference->GetReferencedId();
 
     auto found = visited.find(parent_id);
     if (found != visited.end() && found->second) {

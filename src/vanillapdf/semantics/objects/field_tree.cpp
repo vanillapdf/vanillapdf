@@ -341,16 +341,14 @@ void FieldTree::BuildFieldCacheInternal(
     const std::string& parent_name,
     std::map<syntax::IndirectReferenceId, bool>& visited) const {
 
-    auto object_number = node_reference->GetReferencedObjectNumber();
-    auto generation_number = node_reference->GetReferencedGenerationNumber();
-    syntax::IndirectReferenceId node_id(object_number, generation_number);
+    auto node_id = node_reference->GetReferencedId();
 
     // A node reached a second time is a cycle when it is an ancestor and a
     // node shared by two parents otherwise; either way it is one node and
     // is enumerated where it was first reached
     auto found = visited.find(node_id);
     if (found != visited.end() && found->second) {
-        spdlog::warn("Field {} {} R is reached by more than one /Fields or /Kids entry - a cycle or a node shared by two parents; only the first path is enumerated", object_number, generation_number);
+        spdlog::warn("Field {} {} R is reached by more than one /Fields or /Kids entry - a cycle or a node shared by two parents; only the first path is enumerated", node_id.obj_number, node_id.gen_number);
         return;
     }
 
@@ -374,10 +372,10 @@ void FieldTree::BuildFieldCacheInternal(
         }
 
         if (!parent_matches) {
-            spdlog::warn("Field {} {} R has a /Parent entry that does not reference the node whose /Kids contains it", object_number, generation_number);
+            spdlog::warn("Field {} {} R has a /Parent entry that does not reference the node whose /Kids contains it", node_id.obj_number, node_id.gen_number);
         }
     } else if (!parent_is_root) {
-        spdlog::warn("Field {} {} R is a /Kids entry without the /Parent entry required by Table 220", object_number, generation_number);
+        spdlog::warn("Field {} {} R is a /Kids entry without the /Parent entry required by Table 220", node_id.obj_number, node_id.gen_number);
     }
 
     // Names are indexed for the nodes that carry a /T of their own - a node
