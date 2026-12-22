@@ -266,6 +266,21 @@ if(VANILLAPDF_ENABLE_TESTS)
         PASS_REGULAR_EXPRESSION "Issues: 2 \\(2 error\\(s\\), 0 warning\\(s\\)\\)[\r\n]+\\[severity=3 code=304\\]"
     )
 
+    # nesting_too_deep.pdf: object 4 holds 10,000 nested arrays and dictionaries, which
+    # exhausted the stack of the recursive parser. The save reads the object, which
+    # fails with a parse error. The test matches the log line of the library: in Debug
+    # the tool stops on an assert before its own error message is flushed. The limit
+    # in the message depends on VANILLAPDF_MAX_NESTING_DEPTH.
+    #
+    # See also: https://github.com/vanillapdf/vanillapdf/issues/801
+    add_test(
+        NAME "Tools.resave.custom.nesting_too_deep"
+        COMMAND vanillapdf.tools resave -s "${VANILLAPDF_CORPUS_DIR}/custom/nesting_too_deep.pdf" -d "${CMAKE_CURRENT_BINARY_DIR}/resave-nesting_too_deep.pdf"
+    )
+    set_tests_properties("Tools.resave.custom.nesting_too_deep" PROPERTIES
+        PASS_REGULAR_EXPRESSION "Arrays and dictionaries are nested deeper than [0-9]+ levels"
+    )
+
     # Read tests using memory IO strategy (paths are relative to the fetched corpus)
     set(MEMORY_STRATEGY_TEST_FILES
         "example.pdf"

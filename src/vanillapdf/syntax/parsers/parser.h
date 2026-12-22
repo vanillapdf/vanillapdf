@@ -52,6 +52,25 @@ public:
 
 protected:
     WeakReference<File> _file;
+
+private:
+    // Counts the arrays and dictionaries that are being read, and refuses to read
+    // deeper than constant::MAX_NESTING_DEPTH
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/801
+    class NestingDepthGuard {
+    public:
+        explicit NestingDepthGuard(ParserBase& parser);
+        ~NestingDepthGuard();
+
+        NestingDepthGuard(const NestingDepthGuard&) = delete;
+        NestingDepthGuard& operator=(const NestingDepthGuard&) = delete;
+
+    private:
+        ParserBase& m_parser;
+    };
+
+    types::size_type m_nesting_depth = 0;
 };
 
 class Parser : public ParserBase, public IParser {
