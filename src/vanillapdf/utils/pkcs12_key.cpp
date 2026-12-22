@@ -5,6 +5,7 @@
 #include "utils/pkcs12_key.h"
 #include "utils/license_info.h"
 #include "utils/streams/input_stream.h"
+#include "utils/streams/stream_utils.h"
 
 #include <fstream>
 
@@ -126,7 +127,8 @@ BufferPtr PKCS12Key::GetCertificate() const {
     // Actual implementation
 PKCS12Key::PKCS12KeyImpl::PKCS12KeyImpl(const std::string& path) : PKCS12KeyImpl(path, std::string_view()) {}
 PKCS12Key::PKCS12KeyImpl::PKCS12KeyImpl(const std::string& path, std::string_view password) {
-    std::ifstream file(path, std::ios::in | std::ios::binary);
+    auto file_path = StreamUtils::GetFileSystemPath(path);
+    std::ifstream file(file_path, std::ios::in | std::ios::binary);
     SCOPE_GUARD_CAPTURE_REFERENCES(file.close());
 
     if (!file || !file.good()) {
