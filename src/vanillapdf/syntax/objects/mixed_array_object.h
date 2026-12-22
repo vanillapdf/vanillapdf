@@ -44,6 +44,11 @@ public:
     ContainableObjectPtr& operator[](size_type i) { return _list[i]; }
     ContainableObjectPtr GetValue(size_type at) const;
     ContainableObjectPtr GetValue(size_type at);
+
+    // Copies the items under the lock of the array. The copy holds the
+    // items as they were at one moment, and it can be read without the lock.
+    list_type GetEntries(void) const;
+
     void SetValue(size_type at, ContainableObjectPtr value);
 
     void Append(ContainableObjectPtr value);
@@ -73,10 +78,6 @@ public:
 protected:
     list_type _list;
     std::unique_ptr<std::recursive_mutex> m_access_lock;
-
-private:
-    // Returns false when the index is outside of the array, instead of throwing like GetValue
-    bool TryGetValue(size_type at, OutputContainableObjectPtr& result) const;
 };
 
 } // syntax

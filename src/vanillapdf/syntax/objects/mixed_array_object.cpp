@@ -1,7 +1,6 @@
 #include "precompiled.h"
 
 #include "syntax/objects/mixed_array_object.h"
-#include "syntax/utils/output_pointer.h"
 #include "utils/streams/output_stream_interface.h"
 
 #include "utils/streams/stream_utils.h"
@@ -59,6 +58,12 @@ ContainableObjectPtr MixedArrayObject::GetValue(size_type at) {
     }
 
     return _list[at];
+}
+
+MixedArrayObject::list_type MixedArrayObject::GetEntries(void) const {
+    ACCESS_LOCK_GUARD(m_access_lock);
+
+    return _list;
 }
 
 void MixedArrayObject::SetFile(WeakReference<File> file) {
@@ -246,17 +251,6 @@ size_t MixedArrayObject::Hash() const {
     return result;
 }
 
-bool MixedArrayObject::TryGetValue(size_type at, OutputContainableObjectPtr& result) const {
-    ACCESS_LOCK_GUARD(m_access_lock);
-
-    if (_list.size() <= at) {
-        return false;
-    }
-
-    result = _list[at];
-    return true;
-}
-
 bool MixedArrayObject::Equals(ObjectPtr other) const {
     if (!ObjectUtils::IsType<MixedArrayObjectPtr>(other)) {
         return false;
@@ -265,32 +259,26 @@ bool MixedArrayObject::Equals(ObjectPtr other) const {
     auto other_obj = ObjectUtils::ConvertTo<MixedArrayObjectPtr>(other);
 
     // Do not hold the lock of this array while the other array takes its lock.
-    // Each call takes only the lock of its own array, and releases it before the next call.
     // Two arrays compared in opposite order would take the locks in opposite order:
     //   thread 1: lock A -> lock B
     //   thread 2: lock B -> lock A
     //
+    // Each array is copied under its own lock, then the copies are compared
+    // with no lock held. Each copy holds its array as it was at one moment,
+    // so a concurrent change can not mix two states of one array.
+    //
     // See also: https://github.com/vanillapdf/vanillapdf/issues/250
-    auto first_size = GetSize();
-    auto second_size = other_obj->GetSize();
-    if (first_size != second_size) {
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/610
+    auto first_entries = GetEntries();
+    auto second_entries = other_obj->GetEntries();
+    if (first_entries.size() != second_entries.size()) {
         return false;
     }
 
-    for (size_type i = 0; i < first_size; ++i) {
-
-        // Another thread can remove items between the calls.
-        // A missing item means that the arrays are different.
-        OutputContainableObjectPtr first_found;
-        OutputContainableObjectPtr second_found;
-        bool first_contains = TryGetValue(i, first_found);
-        bool second_contains = other_obj->TryGetValue(i, second_found);
-        if (!first_contains || !second_contains) {
-            return false;
-        }
-
-        ContainableObjectPtr first_obj = *first_found;
-        ContainableObjectPtr second_obj = *second_found;
+    auto size = first_entries.size();
+    for (decltype(size) i = 0; i < size; ++i) {
+        auto first_obj = first_entries[i];
+        auto second_obj = second_entries[i];
         if (!first_obj->Equals(second_obj)) {
             return false;
         }
