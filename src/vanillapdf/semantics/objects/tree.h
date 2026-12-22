@@ -212,13 +212,11 @@ private:
     // an outline grow with the bookmarks multiplied by the names.
     //
     // See also: https://github.com/vanillapdf/vanillapdf/issues/795
-    bool TryFindValue(const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const;
-    bool TryFindInNode(const TreeNodeBasePtr& node, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const;
-    bool TryFindInKids(const syntax::ArrayObjectPtr<TreeNodeBasePtr>& kids, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const;
+    bool TryFind(const TreeNodeBasePtr& node, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const;
 
-    static bool TryFindInValues(const syntax::MixedArrayObjectPtr& values, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result);
-    static bool LimitsMayContain(const syntax::MixedArrayObjectPtr& limits, const syntax::StringObjectPtr& key);
-    static bool KeyLessThan(const syntax::StringObjectPtr& left, const syntax::StringObjectPtr& right);
+    static bool TryFind(const syntax::MixedArrayObjectPtr& values, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result);
+    static bool InRange(const syntax::MixedArrayObjectPtr& limits, const syntax::StringObjectPtr& key);
+    static bool LessThan(const syntax::StringObjectPtr& left, const syntax::StringObjectPtr& right);
 };
 
 template <typename ValueT>
@@ -520,23 +518,37 @@ inline const syntax::NameObject& NameTree<ValueT>::GetValueName(void) const {
 template <typename ValueT>
 inline bool NameTree<ValueT>::Contains(const syntax::StringObjectPtr& key) const {
     syntax::OutputContainableObjectPtr found;
-    return TryFindValue(key, found);
+
+    // Once the map is read, it holds the tree: Insert and Remove change the
+    // map and then write the tree from it
+    if (base_type::IsInitialized()) {
+        return base_type::TryFindInMap(key, found);
+    }
+
+    return TryFind(base_type::GetRoot(), key, found);
 }
 
 template <typename ValueT>
 inline ValueT NameTree<ValueT>::Find(const syntax::StringObjectPtr& key) const {
-    syntax::OutputContainableObjectPtr found;
-    if (!TryFindValue(key, found)) {
+    syntax::OutputPointer<ValueT> result;
+    if (!TryFind(key, result)) {
         LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Item {} was not found in the tree", key->ToString());
     }
 
-    return _conversion(*found);
+    return *result;
 }
 
 template <typename ValueT>
 inline bool NameTree<ValueT>::TryFind(const syntax::StringObjectPtr& key, syntax::OutputPointer<ValueT>& result) const {
     syntax::OutputContainableObjectPtr found;
-    if (!TryFindValue(key, found)) {
+
+    // Once the map is read, it holds the tree: Insert and Remove change the
+    // map and then write the tree from it
+    bool contains = base_type::IsInitialized()
+        ? base_type::TryFindInMap(key, found)
+        : TryFind(base_type::GetRoot(), key, found);
+
+    if (!contains) {
         return false;
     }
 
@@ -545,33 +557,23 @@ inline bool NameTree<ValueT>::TryFind(const syntax::StringObjectPtr& key, syntax
 }
 
 template <typename ValueT>
-bool NameTree<ValueT>::TryFindValue(const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const {
-
-    // Once the map is read, it holds the tree: Insert and Remove change the
-    // map and then write the tree from it
-    if (base_type::IsInitialized()) {
-        return base_type::TryFindInMap(key, result);
-    }
-
-    return TryFindInNode(base_type::GetRoot(), key, result);
-}
-
-template <typename ValueT>
-bool NameTree<ValueT>::TryFindInNode(const TreeNodeBasePtr& node, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const {
+bool NameTree<ValueT>::TryFind(const TreeNodeBasePtr& node, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const {
     auto node_type = node->NodeType();
 
     if (node_type == TreeNodeBase::TreeNodeType::Root) {
         auto root = ConvertUtils<TreeNodeBasePtr>::ConvertTo<TreeNodeRootPtr>(node);
         if (root->HasKids()) {
             auto kids = root->Kids();
-            if (TryFindInKids(kids, key, result)) {
-                return true;
+            for (auto kid : kids) {
+                if (TryFind(kid, key, result)) {
+                    return true;
+                }
             }
         }
 
         if (root->HasValues()) {
             auto values = root->Values();
-            return TryFindInValues(values, key, result);
+            return TryFind(values, key, result);
         }
 
         return false;
@@ -580,41 +582,36 @@ bool NameTree<ValueT>::TryFindInNode(const TreeNodeBasePtr& node, const syntax::
     if (node_type == TreeNodeBase::TreeNodeType::Intermediate) {
         auto intermediate = ConvertUtils<TreeNodeBasePtr>::ConvertTo<TreeNodeIntermediatePtr>(node);
         auto limits = intermediate->Limits();
-        if (!LimitsMayContain(limits, key)) {
+        if (!InRange(limits, key)) {
             return false;
         }
 
         auto kids = intermediate->Kids();
-        return TryFindInKids(kids, key, result);
+        for (auto kid : kids) {
+            if (TryFind(kid, key, result)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     if (node_type == TreeNodeBase::TreeNodeType::Leaf) {
         auto leaf = ConvertUtils<TreeNodeBasePtr>::ConvertTo<TreeNodeLeafPtr>(node);
         auto limits = leaf->Limits();
-        if (!LimitsMayContain(limits, key)) {
+        if (!InRange(limits, key)) {
             return false;
         }
 
         auto values = leaf->Values();
-        return TryFindInValues(values, key, result);
+        return TryFind(values, key, result);
     }
 
     LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Unknown tree node type: {}", static_cast<int>(node_type));
 }
 
 template <typename ValueT>
-bool NameTree<ValueT>::TryFindInKids(const syntax::ArrayObjectPtr<TreeNodeBasePtr>& kids, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) const {
-    for (auto kid : kids) {
-        if (TryFindInNode(kid, key, result)) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-template <typename ValueT>
-bool NameTree<ValueT>::TryFindInValues(const syntax::MixedArrayObjectPtr& values, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) {
+bool NameTree<ValueT>::TryFind(const syntax::MixedArrayObjectPtr& values, const syntax::StringObjectPtr& key, syntax::OutputContainableObjectPtr& result) {
     auto size = values->GetSize();
     for (decltype(size) i = 0; i + 1 < size; i += 2) {
         auto value_key = values->GetValue(i);
@@ -632,7 +629,7 @@ bool NameTree<ValueT>::TryFindInValues(const syntax::MixedArrayObjectPtr& values
 // /Limits gives the least and the greatest key of a node. Limits that cannot
 // be read do not exclude the node, so its kids are searched.
 template <typename ValueT>
-bool NameTree<ValueT>::LimitsMayContain(const syntax::MixedArrayObjectPtr& limits, const syntax::StringObjectPtr& key) {
+bool NameTree<ValueT>::InRange(const syntax::MixedArrayObjectPtr& limits, const syntax::StringObjectPtr& key) {
     if (limits->GetSize() != 2) {
         return true;
     }
@@ -649,14 +646,14 @@ bool NameTree<ValueT>::LimitsMayContain(const syntax::MixedArrayObjectPtr& limit
     auto lower_key = syntax::ObjectUtils::ConvertTo<syntax::StringObjectPtr>(lower_limit);
     auto upper_key = syntax::ObjectUtils::ConvertTo<syntax::StringObjectPtr>(upper_limit);
 
-    return !KeyLessThan(key, lower_key) && !KeyLessThan(upper_key, key);
+    return !LessThan(key, lower_key) && !LessThan(upper_key, key);
 }
 
 // Name tree keys are sorted in the lexical order of their bytes (ISO 32000-1,
-// 7.9.6). The bytes are compared unsigned: the comparison of Buffer uses char,
+// 7.9.6). The bytes are compared unsigned: Buffer::LessThan compares char,
 // which is signed on most platforms and would sort bytes over 0x7F first.
 template <typename ValueT>
-bool NameTree<ValueT>::KeyLessThan(const syntax::StringObjectPtr& left, const syntax::StringObjectPtr& right) {
+bool NameTree<ValueT>::LessThan(const syntax::StringObjectPtr& left, const syntax::StringObjectPtr& right) {
     auto left_value = left->GetValue();
     auto right_value = right->GetValue();
 
