@@ -26,21 +26,27 @@ protected:
         m_root = temp_directory / root_name;
         m_directory = m_root;
 
+        auto extended_root = GetExtendedPath(m_root);
+
         std::error_code error;
-        std::filesystem::remove_all(GetExtendedPath(m_root), error);
+        std::filesystem::remove_all(extended_root, error);
 
         // The test itself creates the folders with the prefix,
         // because std::filesystem does not add it
-        std::filesystem::create_directory(GetExtendedPath(m_directory));
+        std::filesystem::create_directory(extended_root);
         while (m_directory.native().size() < 300) {
             m_directory /= std::string(40, 'a');
-            std::filesystem::create_directory(GetExtendedPath(m_directory));
+
+            auto extended_directory = GetExtendedPath(m_directory);
+            std::filesystem::create_directory(extended_directory);
         }
     }
 
     void TearDown() override {
+        auto extended_root = GetExtendedPath(m_root);
+
         std::error_code error;
-        std::filesystem::remove_all(GetExtendedPath(m_root), error);
+        std::filesystem::remove_all(extended_root, error);
     }
 
     static std::filesystem::path GetExtendedPath(const std::filesystem::path& path) {
@@ -140,7 +146,8 @@ TEST_F(LongPathTest, LoadsSigningKey) {
     auto key_path = GetFilePath("signing-key.p12");
 
     {
-        auto extended_path = GetExtendedPath(m_directory / "signing-key.p12");
+        auto file_path = m_directory / "signing-key.p12";
+        auto extended_path = GetExtendedPath(file_path);
         std::ofstream key_file(extended_path, std::ios::out | std::ios::binary);
         key_file.write(reinterpret_cast<const char*>(SIGNING_CERTIFICATE), static_cast<std::streamsize>(SIGNING_CERTIFICATE_SIZE));
         ASSERT_TRUE(key_file.good());
