@@ -40,18 +40,25 @@ std::wstring WindowsUtils::MultiByteToWideChar(const std::string& data, int code
 // Java, Go and Rust add the prefix from the same length.
 static constexpr size_t EXTENDED_LENGTH_PATH_THRESHOLD = 248;
 
-std::wstring WindowsUtils::GetExtendedLengthPath(const std::wstring& path) {
-    const std::wstring verbatim_prefix = L"\\\\?\\";
-    const std::wstring verbatim_nt_prefix = L"\\??\\";
-    const std::wstring device_prefix = L"\\\\.\\";
-    const std::wstring unc_prefix = L"\\\\";
-    const std::wstring verbatim_unc_prefix = L"\\\\?\\UNC\\";
+static constexpr std::wstring_view VERBATIM_PREFIX = L"\\\\?\\";
+static constexpr std::wstring_view VERBATIM_NT_PREFIX = L"\\??\\";
+static constexpr std::wstring_view DEVICE_PREFIX = L"\\\\.\\";
+static constexpr std::wstring_view UNC_PREFIX = L"\\\\";
+static constexpr std::wstring_view VERBATIM_UNC_PREFIX = L"\\\\?\\UNC\\";
 
-    // A verbatim or a device path is already passed to the system unchanged
-    bool is_verbatim = (path.compare(0, verbatim_prefix.size(), verbatim_prefix) == 0);
-    bool is_verbatim_nt = (path.compare(0, verbatim_nt_prefix.size(), verbatim_nt_prefix) == 0);
-    bool is_device = (path.compare(0, device_prefix.size(), device_prefix) == 0);
-    if (is_verbatim || is_verbatim_nt || is_device) {
+static bool StartsWith(const std::wstring& path, std::wstring_view prefix) {
+    auto prefix_size = prefix.size();
+    return (path.compare(0, prefix_size, prefix) == 0);
+}
+
+// A verbatim path is passed to the system unchanged: no normalization, no length limit
+static bool IsVerbatimPath(const std::wstring& path) {
+    return StartsWith(path, VERBATIM_PREFIX)
+        || StartsWith(path, VERBATIM_NT_PREFIX);
+}
+
+std::wstring WindowsUtils::GetExtendedLengthPath(const std::wstring& path) {
+    if (IsVerbatimPath(path)) {
         return path;
     }
 
@@ -84,14 +91,32 @@ std::wstring WindowsUtils::GetExtendedLengthPath(const std::wstring& path) {
         return path;
     }
 
-    // \\server\share\... -> \\?\UNC\server\share\...
-    bool is_unc = (full_path.compare(0, unc_prefix.size(), unc_prefix) == 0);
-    if (is_unc) {
-        auto share_path = full_path.substr(unc_prefix.size());
-        return verbatim_unc_prefix + share_path;
+    // A prefix written with forward slashes is a prefix after the resolution,
+    // and must not be taken for a network path:
+    //
+    // //?/C:/... -> \\?\C:\...
+    if (IsVerbatimPath(full_path)) {
+        return full_path;
     }
 
-    return verbatim_prefix + full_path;
+    // A device path keeps the length limit. After the resolution it names the
+    // same object as the verbatim path, which has no limit:
+    //
+    // \\.\C:\... or //./C:/... -> \\.\C:\... -> \\?\C:\...
+    if (StartsWith(full_path, DEVICE_PREFIX)) {
+        auto device_prefix_size = DEVICE_PREFIX.size();
+        auto device_path = full_path.substr(device_prefix_size);
+        return std::wstring(VERBATIM_PREFIX) + device_path;
+    }
+
+    // \\server\share\... -> \\?\UNC\server\share\...
+    if (StartsWith(full_path, UNC_PREFIX)) {
+        auto unc_prefix_size = UNC_PREFIX.size();
+        auto share_path = full_path.substr(unc_prefix_size);
+        return std::wstring(VERBATIM_UNC_PREFIX) + share_path;
+    }
+
+    return std::wstring(VERBATIM_PREFIX) + full_path;
 }
 
 } // vanillapdf

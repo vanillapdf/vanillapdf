@@ -133,6 +133,45 @@ TEST_F(LongPathTest, AcceptsExtendedLengthPrefix) {
     EXPECT_TRUE(FileExists("document.pdf"));
 }
 
+// A prefix written with forward slashes becomes a prefix after the resolution:
+//   //?/C:/.../sub/../document.pdf -> \\?\C:\...\document.pdf
+// It must not be taken for a network path and get \\?\UNC\ in front of it.
+TEST_F(LongPathTest, AcceptsExtendedLengthPrefixWithForwardSlashes) {
+    auto file_path = "\\\\?\\" + GetFilePath("sub\\..\\document.pdf");
+    std::replace(file_path.begin(), file_path.end(), '\\', '/');
+
+    HandleGuard<DocumentHandle, Document_Release> document;
+    ASSERT_EQ(Document_Create(file_path.c_str(), document.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_Save(document, file_path.c_str()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_TRUE(FileExists("document.pdf"));
+}
+
+// A device path keeps the length limit of the system, so a long one gets the
+// verbatim prefix after the resolution, with backslashes or forward slashes:
+//   \\.\C:\...\document.pdf -> \\?\C:\...\document.pdf
+//   //./C:/.../document.pdf -> \\?\C:\...\document.pdf
+TEST_F(LongPathTest, AcceptsDevicePrefix) {
+    auto file_path = "\\\\.\\" + GetFilePath("document.pdf");
+
+    HandleGuard<DocumentHandle, Document_Release> document;
+    ASSERT_EQ(Document_Create(file_path.c_str(), document.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_Save(document, file_path.c_str()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_TRUE(FileExists("document.pdf"));
+}
+
+TEST_F(LongPathTest, AcceptsDevicePrefixWithForwardSlashes) {
+    auto file_path = "\\\\.\\" + GetFilePath("document.pdf");
+    std::replace(file_path.begin(), file_path.end(), '\\', '/');
+
+    HandleGuard<DocumentHandle, Document_Release> document;
+    ASSERT_EQ(Document_Create(file_path.c_str(), document.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_Save(document, file_path.c_str()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_TRUE(FileExists("document.pdf"));
+}
+
 TEST_F(LongPathTest, MissingFileReportsError) {
     auto file_path = GetFilePath("missing.pdf");
 
