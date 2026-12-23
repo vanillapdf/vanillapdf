@@ -5,11 +5,11 @@ SigningOperation::SigningOperation(SigningKeyHandle* signing_key, MessageDigestA
 }
 
 SigningOperation::~SigningOperation() {
-    // The cleanup result is ignored: a destructor must not throw, and on this path
-    // an earlier failure is the one reported
-    if (!m_cleaned_up) {
-        SigningKey_SignCleanup(m_signing_key);
-    }
+
+    // The cleanup runs exactly once, here, on every path out of the scope, the same
+    // as in the DocumentSigner of the library. Its result is ignored: a destructor
+    // must not throw, and the signature value is complete by then.
+    SigningKey_SignCleanup(m_signing_key);
 }
 
 void SigningOperation::Update(BufferHandle* data) {
@@ -17,12 +17,9 @@ void SigningOperation::Update(BufferHandle* data) {
 }
 
 BufferGuard SigningOperation::Final() {
+
     // SigningKey_SignFinal gives the caller its own reference, so the value stays valid after the cleanup
     BufferGuard result;
     THROW_IF_NOT_SUCCESS(SigningKey_SignFinal(m_signing_key, result.out()));
-
-    // The cleanup runs once, even when it fails
-    m_cleaned_up = true;
-    THROW_IF_NOT_SUCCESS(SigningKey_SignCleanup(m_signing_key));
     return result;
 }

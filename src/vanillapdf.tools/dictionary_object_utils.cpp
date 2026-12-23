@@ -108,6 +108,27 @@ bool DictionaryObjectUtils::TryFindInteger(DictionaryObjectHandle* dictionary, c
     return true;
 }
 
+bool DictionaryObjectUtils::TryFindString(DictionaryObjectHandle* dictionary, const char* key, std::string& result) {
+    ObjectGuard value;
+    if (!TryFind(dictionary, key, value)) {
+        return false;
+    }
+
+    ObjectUtils::ResolveReference(value);
+
+    StringObjectGuard string_object;
+    BufferGuard string_value;
+    THROW_IF_NOT_SUCCESS(StringObject_FromObject(value, string_object.out()));
+    THROW_IF_NOT_SUCCESS(StringObject_GetValue(string_object, string_value.out()));
+
+    string_type string_data = nullptr;
+    size_type string_size = 0;
+    THROW_IF_NOT_SUCCESS(Buffer_GetData(string_value, &string_data, &string_size));
+
+    result.assign(string_data, string_size);
+    return true;
+}
+
 ArrayObjectGuard DictionaryObjectUtils::FindOrCreateArray(DictionaryObjectHandle* dictionary, const char* key) {
     ArrayObjectGuard result;
     if (TryFindArray(dictionary, key, result)) {

@@ -4,6 +4,8 @@
 #include "object_utils.h"
 #include "array_object_utils.h"
 
+#include <string>
+
 // A helper class for the syntax objects. The rules of these classes are in object_utils.h.
 
 class DictionaryObjectUtils {
@@ -27,6 +29,9 @@ public:
     static bool TryFindDictionary(DictionaryObjectHandle* dictionary, const char* key, DictionaryObjectGuard& result);
     static bool TryFindArray(DictionaryObjectHandle* dictionary, const char* key, ArrayObjectGuard& result);
     static bool TryFindInteger(DictionaryObjectHandle* dictionary, const char* key, bigint_type& result);
+
+    // The bytes of a literal or a hexadecimal string, as they are after decoding
+    static bool TryFindString(DictionaryObjectHandle* dictionary, const char* key, std::string& result);
 
     // Finds an array entry, or creates and inserts an empty one
     static ArrayObjectGuard FindOrCreateArray(DictionaryObjectHandle* dictionary, const char* key);

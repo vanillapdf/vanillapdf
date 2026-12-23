@@ -6,6 +6,7 @@
 #include "file_utils.h"
 #include "signing_operation.h"
 
+#include <set>
 #include <string>
 #include <utility>
 
@@ -127,6 +128,36 @@ bool is_document_signed(DictionaryObjectHandle* catalog) {
     return (signature_flags & SIGNATURES_EXIST_FLAG) != 0;
 }
 
+// The first name Signature1, Signature2, ... that no top-level field has. The new field is
+// a top-level field, so its fully qualified name is its partial name.
+std::string get_unused_field_name(ArrayObjectHandle* fields) {
+    std::set<std::string> used_names;
+
+    size_type field_count = ArrayObjectUtils::GetSize(fields);
+    for (size_type index = 0; index < field_count; index += 1) {
+        ObjectGuard field_object = ArrayObjectUtils::GetValue(fields, index);
+        ObjectUtils::ResolveReference(field_object);
+
+        DictionaryObjectGuard field;
+        THROW_IF_NOT_SUCCESS(DictionaryObject_FromObject(field_object, field.out()));
+
+        std::string field_name;
+        if (DictionaryObjectUtils::TryFindString(field, "T", field_name)) {
+            used_names.insert(field_name);
+        }
+    }
+
+    // There are at most field_count used names, so one of the first field_count + 1 names is free
+    for (size_type number = 1; number <= field_count + 1; number += 1) {
+        std::string result = "Signature" + std::to_string(number);
+        if (used_names.count(result) == 0) {
+            return result;
+        }
+    }
+
+    throw ToolsException(VANILLAPDF_ERROR_GENERAL, "Could not find an unused field name");
+}
+
 // Builds the signature objects in the source file
 void prepare_signature(FileHandle* file, int certification_level) {
     DictionaryObjectGuard catalog = FileUtils::GetCatalog(file);
@@ -135,9 +166,8 @@ void prepare_signature(FileHandle* file, int certification_level) {
     // The command writes the whole file again (FileWriter_Write), so the signatures of
     // the source would no longer match their bytes. A signed document is refused. This
     // also keeps a certification the first signature of the document, as it has to be.
-    // An incremental update would keep the earlier signatures.
-    //
-    // See also: https://github.com/vanillapdf/vanillapdf/issues/265
+    // An incremental update (FileWriter_WriteIncremental) would keep the earlier
+    // signatures, but this command does not use it.
     if (is_document_signed(catalog)) {
         throw ToolsException("The document is already signed. The command writes the whole file again, which would break the existing signatures");
     }
@@ -156,8 +186,7 @@ void prepare_signature(FileHandle* file, int certification_level) {
     DictionaryObjectUtils::InsertInteger(acro_form, "SigFlags", SIGNATURES_EXIST_FLAG | APPEND_ONLY_FLAG);
 
     // The field name. An application makes sure that the fully qualified name is unique.
-    size_type field_count = ArrayObjectUtils::GetSize(fields);
-    std::string field_name_text = "Signature" + std::to_string(field_count + 1);
+    std::string field_name_text = get_unused_field_name(fields);
     ObjectGuard field_name = ObjectUtils::CreateLiteralString(field_name_text.c_str());
 
     // An invisible widget of the signature field on the first page
