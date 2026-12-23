@@ -293,12 +293,13 @@ DestinationPtr DestinationBase::ResolveDestination(syntax::ObjectPtr dest_obj) {
 
         auto destination_name = syntax::ObjectUtils::ConvertTo<syntax::StringObjectPtr>(dest_obj);
 
-        if (!destinations->Contains(destination_name)) {
+        // One lookup in the name tree instead of Contains and then Find
+        syntax::OutputPointer<DestinationPtr> found_dest;
+        if (!destinations->TryFind(destination_name, found_dest)) {
             LOG_ERROR_AND_THROW(syntax::ObjectMissingException, "Referenced destination does not exist");
         }
 
-        auto found_dest = destinations->Find(destination_name);
-        return found_dest;
+        return *found_dest;
     }
 
     // Handle name object reference to named destinations (via Destinations dictionary)
