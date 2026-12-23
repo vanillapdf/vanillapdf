@@ -7,6 +7,7 @@
 #include "semantics/objects/page_tree_node.h"
 #include "semantics/objects/page_object.h"
 
+#include <map>
 #include <mutex>
 #include <vector>
 
@@ -33,6 +34,12 @@ public:
     void WarmPageCache() const;
 
 private:
+    // The Pages nodes a walk of the tree has reached, by their object identity,
+    // the same way the field tree guards its /Kids walk
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/802
+    using VisitedNodeMap = std::map<syntax::IndirectReferenceId, bool>;
+
     // Flat cache of page dictionary pointers in document order.
     // Built in full on first access (by GetCachedPage or WarmPageCache).
     // Cleared by Insert/Remove/Append so structural changes are reflected
@@ -53,13 +60,22 @@ private:
     // returns the node holding the given page and the position of the page
     // within its Kids array. Throws when the document has no such page.
     PageTreeNodePtr FindPageParent(types::size_type page_number, types::size_type& kid_index) const;
-    bool FindPageParentInternal(PageTreeNodePtr node, types::size_type page_number, types::size_type& current_page_number, PageTreeNodePtr& parent_node, types::size_type& kid_index) const;
+    bool FindPageParentInternal(PageTreeNodePtr node, types::size_type page_number, types::size_type& current_page_number, PageTreeNodePtr& parent_node, types::size_type& kid_index, VisitedNodeMap& visited) const;
 
-    bool FindPageIndexInternal(PageTreeNodePtr node, syntax::DictionaryObjectPtr page_dict, types::size_type& current_index) const;
+    bool FindPageIndexInternal(PageTreeNodePtr node, syntax::DictionaryObjectPtr page_dict, types::size_type& current_index, VisitedNodeMap& visited) const;
     void UpdateKidsCount();
 
     static syntax::ArrayObjectPtr<syntax::IndirectReferenceObjectPtr> GetKidsInternal(syntax::DictionaryObjectPtr node_dictionary);
-    static types::size_type UpdateKidsCount(PageNodeBasePtr node);
+    static types::size_type UpdateKidsCount(PageNodeBasePtr node, VisitedNodeMap& visited);
+
+    // Records the Pages node behind the /Kids entry kid_index of a node as
+    // reached by a walk, by the reference of that entry. A node reached a
+    // second time is in a cycle, or is shared by two parents: the page tree is
+    // not a tree (ISO 32000-1, 7.7.3.2), and the walk stops with ParseException.
+    //
+    // The root is not marked: it is not reached through /Kids, and a cycle back
+    // to it still repeats a /Kids reference on its way around.
+    static void MarkKidVisited(syntax::DictionaryObjectPtr node_dictionary, types::size_type kid_index, VisitedNodeMap& visited);
 
 };
 
