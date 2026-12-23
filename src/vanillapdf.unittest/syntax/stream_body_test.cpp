@@ -713,6 +713,12 @@ TEST(StreamBody, FileStreamWithFilterArrayKeepsStoredBytes) {
 // A comparison that failed on an array changed during it would encode the body again.
 // The TSan build checks the lock order and the data races.
 //
+// In a normal build this test cannot deadlock, even with the old comparison: every reader
+// compares the copy with the header array, always in that direction. The opposite lock order
+// comes only from the copy made by the parse, which runs before the threads start. A return
+// of the inversion is therefore caught only by the lock order check of the TSan build.
+// A normal build checks that the serialization stays the same.
+//
 // See also: https://github.com/vanillapdf/vanillapdf/issues/250
 TEST(StreamBodyThreadSafety, ConcurrentFilterArrayComparisonAndChange) {
     constexpr int NUM_READER_THREADS = 4;
