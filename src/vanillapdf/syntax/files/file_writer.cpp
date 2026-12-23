@@ -1945,8 +1945,40 @@ void FileWriter::ApplyWatermark(FilePtr destination) {
 
     auto watermark_font = AddWatermarkFont(destination);
 
-    for (auto kid : *kids) {
-        ApplyWatermarkPageNode(kid, watermark_font);
+    // The Pages nodes the walk has reached, by the /Kids references that lead
+    // to them. The root is not marked: it is not reached through /Kids, and a
+    // cycle back to it still repeats a /Kids reference on its way around.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/802
+    std::map<IndirectReferenceId, bool> visited;
+    ApplyWatermarkPageKids(*pages, watermark_font, visited);
+}
+
+void FileWriter::ApplyWatermarkPageKids(DictionaryObjectPtr obj, DictionaryObjectPtr watermark_font, std::map<IndirectReferenceId, bool>& visited) {
+    auto kids = obj->FindAs<MixedArrayObjectPtr>(constant::Name::Kids);
+
+    for (auto kid_entry : kids) {
+        auto kid = ObjectUtils::ConvertTo<DictionaryObjectPtr>(kid_entry);
+
+        // A Pages node reached a second time is in a cycle, or is shared by
+        // two parents: the page tree is not a tree (ISO 32000-1, 7.7.3.2).
+        // A direct /Kids entry is not tracked: a cycle has to pass through a
+        // reference, so it still repeats an indirect /Kids entry.
+        bool is_pages_node = kid->Contains(constant::Name::Kids);
+        bool is_reference = ObjectUtils::IsType<IndirectReferenceObjectPtr>(kid_entry);
+        if (is_pages_node && is_reference) {
+            auto kid_reference = ObjectUtils::ConvertTo<IndirectReferenceObjectPtr>(kid_entry);
+            auto kid_id = kid_reference->GetReferencedId();
+
+            auto found = visited.find(kid_id);
+            if (found != visited.end() && found->second) {
+                LOG_ERROR_AND_THROW(ParseException, "The page tree reaches the node {} {} R more than once, in a cycle or from two parents", kid_id.obj_number, kid_id.gen_number);
+            }
+
+            visited[kid_id] = true;
+        }
+
+        ApplyWatermarkPageNode(kid, watermark_font, visited);
     }
 }
 
@@ -1965,14 +1997,10 @@ DictionaryObjectPtr FileWriter::AddWatermarkFont(FilePtr destination) {
     return watermark_font;
 }
 
-void FileWriter::ApplyWatermarkPageNode(DictionaryObjectPtr obj, DictionaryObjectPtr watermark_font) {
+void FileWriter::ApplyWatermarkPageNode(DictionaryObjectPtr obj, DictionaryObjectPtr watermark_font, std::map<IndirectReferenceId, bool>& visited) {
 
     if (obj->Contains(constant::Name::Kids)) {
-        auto kids = obj->FindAs<ArrayObjectPtr<DictionaryObjectPtr>>(constant::Name::Kids);
-
-        for (auto kid : *kids) {
-            ApplyWatermarkPageNode(kid, watermark_font);
-        }
+        ApplyWatermarkPageKids(obj, watermark_font, visited);
     }
 
     if (obj->Contains(constant::Name::Type)) {
