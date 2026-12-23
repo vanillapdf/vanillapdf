@@ -115,15 +115,12 @@ bool IndirectReferenceObject::IsReferenceInitialized(void) const {
 //}
 
 size_t IndirectReferenceObject::Hash() const {
-    ACCESS_LOCK_GUARD(m_access_lock);
+    auto referenced_id = GetReferencedId();
 
-    auto object_number = GetReferencedObjectNumber();
-    auto generation_number = GetReferencedGenerationNumber();
+    std::hash<decltype(referenced_id.obj_number)> obj_hasher;
+    std::hash<decltype(referenced_id.gen_number)> gen_hasher;
 
-    std::hash<decltype(object_number)> obj_hasher;
-    std::hash<decltype(generation_number)> gen_hasher;
-
-    return obj_hasher(object_number) ^ gen_hasher(generation_number);
+    return obj_hasher(referenced_id.obj_number) ^ gen_hasher(referenced_id.gen_number);
 }
 
 void IndirectReferenceObject::SetReferencedObject(ObjectPtr obj) {
@@ -174,44 +171,46 @@ ObjectPtr IndirectReferenceObject::GetReferencedObject() const {
     return new_reference;
 }
 
-bool IndirectReferenceObject::Equals(const IndirectReferenceObject& other) const {
+IndirectReferenceId IndirectReferenceObject::GetReferencedId() const {
     ACCESS_LOCK_GUARD(m_access_lock);
 
+    // Read both numbers under one lock, so that a concurrent change of the reference cannot mix them
     auto object_number = GetReferencedObjectNumber();
-    auto other_object_number = other.GetReferencedObjectNumber();
     auto generation_number = GetReferencedGenerationNumber();
-    auto other_generation_number = other.GetReferencedGenerationNumber();
 
-    bool object_numbers_equals = (object_number == other_object_number);
-    bool generation_numbers_equals = (generation_number == other_generation_number);
+    return IndirectReferenceId(object_number, generation_number);
+}
 
-    return (object_numbers_equals && generation_numbers_equals);
+bool IndirectReferenceObject::Equals(const IndirectReferenceObject& other) const {
+
+    // Do not hold the lock of this reference while the other reference takes its lock.
+    // GetReferencedId takes only the lock of its own reference, and releases it before it returns.
+    // Two references compared in opposite order would take the locks in opposite order:
+    //   thread 1: lock A -> lock B
+    //   thread 2: lock B -> lock A
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/250
+    auto referenced_id = GetReferencedId();
+    auto other_referenced_id = other.GetReferencedId();
+
+    return (referenced_id == other_referenced_id);
 }
 
 bool IndirectReferenceObject::operator<(const IndirectReferenceObject& other) const {
-    ACCESS_LOCK_GUARD(m_access_lock);
 
-    auto object_number = GetReferencedObjectNumber();
-    auto other_object_number = other.GetReferencedObjectNumber();
-    if (object_number != other_object_number) {
-        return object_number < other_object_number;
-    }
+    // Do not hold the lock of this reference while the other reference takes its lock.
+    // See Equals.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/250
+    auto referenced_id = GetReferencedId();
+    auto other_referenced_id = other.GetReferencedId();
 
-    auto generation_number = GetReferencedGenerationNumber();
-    auto other_generation_number = other.GetReferencedGenerationNumber();
-    if (generation_number != other_generation_number) {
-        return generation_number < other_generation_number;
-    }
-
-    return false;
+    return (referenced_id < other_referenced_id);
 }
 
 void IndirectReferenceObject::ToPdfStreamInternal(IOutputStreamPtr output) const {
-    ACCESS_LOCK_GUARD(m_access_lock);
-
-    auto object_number = GetReferencedObjectNumber();
-    auto generation_number = GetReferencedGenerationNumber();
-    output << std::to_string(object_number) << " " << std::to_string(generation_number) << " R";
+    auto referenced_id = GetReferencedId();
+    output << std::to_string(referenced_id.obj_number) << " " << std::to_string(referenced_id.gen_number) << " R";
 }
 
 bool IndirectReferenceObject::Equals(ObjectPtr other) const {

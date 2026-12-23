@@ -115,6 +115,20 @@ extern "C"
 
     /**
     * \brief Digitally signs the document using specified settings
+    *
+    * Creates an invisible signature field of its own on the first page.
+    *
+    * A document opened from a file is signed as an incremental update: the
+    * destination holds the original bytes unchanged, followed by the
+    * signature, so the signatures the document already carries stay valid.
+    * A new document, a file whose structure was recovered, or a document
+    * whose encryption was changed has no revision an update could be
+    * appended to, and is written whole.
+    *
+    * \returns \ref VANILLAPDF_ERROR_NOT_SUPPORTED when the document is written
+    * whole and already carries a signature, which would invalidate it, or
+    * when the document is certified with a signature that permits no changes
+    * (\ref DigitalSignatureHandle::DigitalSignature_GetCertificationLevel "DigitalSignature_GetCertificationLevel").
     */
     VANILLAPDF_API error_type CALLING_CONVENTION Document_Sign(DocumentHandle* handle, FileHandle* destination, DocumentSignatureSettingsHandle* settings);
 
@@ -137,16 +151,20 @@ extern "C"
     * form. A name shared by several fields resolves to the first in document
     * order, as with \ref FieldTree_FindField.
     *
+    * The document is written the same way as by \ref Document_Sign: as an
+    * incremental update when it was opened from a file, so the signatures
+    * of other fields stay valid.
+    *
     * \returns \ref VANILLAPDF_ERROR_OBJECT_MISSING when the document has no
     * interactive form, no field hierarchy, or no field of that name.
     * \returns \ref VANILLAPDF_ERROR_PARAMETER_VALUE when the field is not a
-    * signature field.
-    * \returns \ref VANILLAPDF_ERROR_NOT_SUPPORTED when the document already
-    * carries a signature anywhere - the signed file is written whole, which
-    * would invalidate it, and incremental signing is not implemented yet.
+    * signature field, or it is signed already.
+    * \returns \ref VANILLAPDF_ERROR_NOT_SUPPORTED when the document is written
+    * whole and already carries a signature, which would invalidate it, or
+    * when the document is certified with a signature that permits no changes.
     *
     * A failed attempt leaves the unfinished signature in the field, so the
-    * document is refused as already signed afterwards. To retry - with a
+    * field is refused as signed already afterwards. To retry - with a
     * larger reserved signature size, for example - open the source again.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION Document_SignField(DocumentHandle* handle, FileHandle* destination, string_type qualified_name, size_type size, DocumentSignatureSettingsHandle* settings);

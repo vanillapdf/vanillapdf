@@ -241,6 +241,20 @@ VANILLAPDF_API error_type CALLING_CONVENTION File_IsEncrypted(FileHandle* handle
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
+VANILLAPDF_API error_type CALLING_CONVENTION File_IsRecovered(FileHandle* handle, boolean_type* result)
+{
+    File* file = reinterpret_cast<File*>(handle);
+
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(file);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        *result = file->IsRecovered();
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION File_SetEncryptionPassword(FileHandle* handle, string_type password)
 {
     File* file = reinterpret_cast<File*>(handle);

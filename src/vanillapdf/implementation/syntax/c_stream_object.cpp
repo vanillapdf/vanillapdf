@@ -78,6 +78,21 @@ VANILLAPDF_API error_type CALLING_CONVENTION StreamObject_GetBodyRaw(StreamObjec
     } CATCH_VANILLAPDF_EXCEPTIONS
 }
 
+VANILLAPDF_API error_type CALLING_CONVENTION StreamObject_GetBodyEncoded(StreamObjectHandle* handle, BufferHandle** result)
+{
+    StreamObject* obj = reinterpret_cast<StreamObject*>(handle);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
+
+    try
+    {
+        auto body = obj->GetBodyEncoded();
+        auto ptr = body.AddRefGet();
+        *result = reinterpret_cast<BufferHandle*>(ptr);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
 VANILLAPDF_API error_type CALLING_CONVENTION StreamObject_SetBody(StreamObjectHandle* handle, BufferHandle* value)
 {
     StreamObject* obj = reinterpret_cast<StreamObject*>(handle);
@@ -88,6 +103,20 @@ VANILLAPDF_API error_type CALLING_CONVENTION StreamObject_SetBody(StreamObjectHa
     try
     {
         obj->SetBody(buffer);
+        return VANILLAPDF_ERROR_SUCCESS;
+    } CATCH_VANILLAPDF_EXCEPTIONS
+}
+
+VANILLAPDF_API error_type CALLING_CONVENTION StreamObject_SetBodyEncoded(StreamObjectHandle* handle, BufferHandle* value)
+{
+    StreamObject* obj = reinterpret_cast<StreamObject*>(handle);
+    Buffer* buffer = reinterpret_cast<Buffer*>(value);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(obj);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL(buffer);
+
+    try
+    {
+        obj->SetBodyEncoded(buffer);
         return VANILLAPDF_ERROR_SUCCESS;
     } CATCH_VANILLAPDF_EXCEPTIONS
 }

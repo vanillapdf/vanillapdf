@@ -36,30 +36,62 @@ extern "C"
         SignatureVerificationSettingsHandle** result
     );
 
-    /* TODO: CRL/OCSP revocation checking (https://github.com/vanillapdf/vanillapdf/issues/157)
-
-    **
+    /**
     * \brief Get certificate revocation checking flag
     * \param handle The settings handle
     * \param result Output flag value
     * \return Error code
-    *
+    * \see \ref SignatureVerificationSettings_SetCheckRevocationFlag
+    */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationSettings_GetCheckRevocationFlag(
         SignatureVerificationSettingsHandle* handle,
         boolean_type* result
     );
 
-    **
+    /**
     * \brief Set certificate revocation checking flag
+    *
+    * By default (false), revocation is not checked.
+    *
+    * When set to true, every certificate of the chain is checked against a CRL
+    * of its issuer (OpenSSL `X509_V_FLAG_CRL_CHECK` and `X509_V_FLAG_CRL_CHECK_ALL`).
+    * The CRLs come from the trust store only:
+    *
+    * - \ref TrustedCertificateStore_AddCrlFromPEM and \ref TrustedCertificateStore_AddCrlFromDER
+    * - the `<hash>.r<N>` files of a \ref TrustedCertificateStore_LoadFromDirectory directory
+    *
+    * The library does not download CRLs, does not read the revocation data
+    * that a document embeds, and does not use OCSP.
+    *
+    * The result of the check:
+    *
+    * - A revoked certificate gives \ref SignatureStatus_CertificateRevoked.
+    * - A certificate without a usable CRL of its issuer gives
+    *   \ref SignatureStatus_RevocationUnknown: the CRL is missing, expired or
+    *   not yet valid, or its signature does not verify.
+    *
+    * The CRLs are checked at the validation time. With
+    * \ref SignatureVerificationSettings_SetCheckSigningTimeFlag that is the
+    * signing time, so a CRL issued after the signature was made is not yet
+    * valid and gives \ref SignatureStatus_RevocationUnknown.
+    *
+    * With \ref SignatureVerificationSettings_SetAllowPartialChainFlag, the
+    * certificates of the trust store are not checked: the check stops at the
+    * trusted certificate that ends the chain, as in RFC 5280. Its CRL is issued
+    * by a root that does not have to be in the store. When the signing
+    * certificate itself is in the store, it ends the chain, so no certificate
+    * is checked and the result can be \ref SignatureStatus_Valid.
+    *
+    * The flag has no effect with \ref SignatureVerificationSettings_SetSkipCertificateValidation.
+    *
     * \param handle The settings handle
     * \param value Flag value to set
     * \return Error code
-    *
+    */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationSettings_SetCheckRevocationFlag(
         SignatureVerificationSettingsHandle* handle,
         boolean_type value
     );
-    */
 
     /**
     * \brief Get skip certificate validation flag

@@ -13,10 +13,12 @@ set(VANILLAPDF_TOOLS_SOURCES
     main.cpp
     extract.cpp
     extract_object.cpp
+    print_object.cpp
     filter.cpp
     merge.cpp
     read.cpp
     resave.cpp
+    incremental.cpp
     remove_page.cpp
     sign.cpp
     sign_custom.cpp
@@ -303,6 +305,10 @@ if(VANILLAPDF_ENABLE_TESTS)
         "19005-1_FAQ.PDF"
         "custom/minimalist.pdf"
         "pdf-association/pdf20examples/Simple-PDF-2.0-file.pdf"
+
+        # Cross-reference stream that does not list itself
+        "request_for_taxpayer.pdf"
+        "pdfjs/issue5874.pdf"
     )
 
     foreach(TEST_FILE ${VALIDATE_TEST_FILES})
@@ -320,24 +326,6 @@ if(VANILLAPDF_ENABLE_TESTS)
     endforeach()
 
     # Validate tests for files with known structural errors (expected to fail validation)
-
-    # issue5874.pdf: 1 xref bad-offset error (code=300), no warnings
-    add_test(
-        NAME "Tools.validate.pdfjs.issue5874"
-        COMMAND vanillapdf.tools validate -f "${VANILLAPDF_CORPUS_DIR}/pdfjs/issue5874.pdf"
-    )
-    set_tests_properties("Tools.validate.pdfjs.issue5874" PROPERTIES
-        PASS_REGULAR_EXPRESSION "Issues: 1 \\(1 error\\(s\\), 0 warning"
-    )
-
-    # request_for_taxpayer.pdf: 1 TrailerSizeMismatch warning (code=202) + 1 xref bad-offset error (code=300)
-    add_test(
-        NAME "Tools.validate.request_for_taxpayer"
-        COMMAND vanillapdf.tools validate -f "${VANILLAPDF_CORPUS_DIR}/request_for_taxpayer.pdf"
-    )
-    set_tests_properties("Tools.validate.request_for_taxpayer" PROPERTIES
-        PASS_REGULAR_EXPRESSION "Issues: 2 \\(1 error\\(s\\), 1 warning"
-    )
 
     # bug1011159.pdf: 1 TrailerSizeMismatch warning (code=202) only - still reports VALID
     add_test(
@@ -453,5 +441,47 @@ if(VANILLAPDF_ENABLE_TESTS)
     )
     set_tests_properties("Tools.stress_load.objstm_indirect_stream_length" PROPERTIES
         TIMEOUT 60
+    )
+
+    # Objects stored in an object stream of an old revision, and written again in a later revision.
+    # The first object loads the old object stream, the next ones have to keep their newest version.
+    #
+    # See also: https://github.com/vanillapdf/vanillapdf/issues/775
+
+    # request_for_taxpayer.pdf: object 932 loads object stream 912 of section 2,
+    # object 949 is written again as a plain object in section 5, with the filled value
+    add_test(
+        NAME "Tools.print_object.request_for_taxpayer"
+        COMMAND vanillapdf.tools print_object -f "${VANILLAPDF_CORPUS_DIR}/request_for_taxpayer.pdf" -o 932 949
+    )
+    set_tests_properties("Tools.print_object.request_for_taxpayer" PROPERTIES
+        PASS_REGULAR_EXPRESSION "Object 949 0:[\r\n]+<<[^\r\n]*/V \\(dasfasf\\)"
+    )
+
+    # j130013du1.pdf: object 4 loads object stream 102 of section 1,
+    # objects 50 and 80 are written again in object stream 123 of section 2, with two added pages
+    add_test(
+        NAME "Tools.print_object.j130013du1"
+        COMMAND vanillapdf.tools print_object -f "${VANILLAPDF_CORPUS_DIR}/j130013du1.pdf" -o 4 50 80
+    )
+    set_tests_properties("Tools.print_object.j130013du1" PROPERTIES
+        PASS_REGULAR_EXPRESSION "Object 50 0:[\r\n]+<</Count 6 /Kids \\[51 0 R 53 0 R 55 0 R 59 0 R 110 0 R 111 0 R\\][^\r\n]*[\r\n]+Object 80 0:[\r\n]+<</Count 26 "
+    )
+
+    # The same file saved after the old object stream has been loaded keeps the filled value
+    add_test(
+        NAME "Tools.resave.request_for_taxpayer.preload"
+        COMMAND vanillapdf.tools resave -s "${VANILLAPDF_CORPUS_DIR}/request_for_taxpayer.pdf" -d "${CMAKE_CURRENT_BINARY_DIR}/resave-request_for_taxpayer-preload.pdf" --preload 932
+    )
+    set_tests_properties("Tools.resave.request_for_taxpayer.preload" PROPERTIES FIXTURES_SETUP ToolsResavePreload)
+
+    # The save renumbers the objects, the widget is found by its field name
+    add_test(
+        NAME "Tools.print_object.request_for_taxpayer.resaved"
+        COMMAND vanillapdf.tools print_object -f "${CMAKE_CURRENT_BINARY_DIR}/resave-request_for_taxpayer-preload.pdf" --all
+    )
+    set_tests_properties("Tools.print_object.request_for_taxpayer.resaved" PROPERTIES
+        FIXTURES_REQUIRED ToolsResavePreload
+        PASS_REGULAR_EXPRESSION "/T \\(topmostSubform\\[0\\]\\.Page1\\[0\\]\\.FederalClassification\\[0\\]\\.f1_4\\[0\\]\\) /Type /Annot /V \\(dasfasf\\)"
     )
 endif()

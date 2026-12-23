@@ -24,6 +24,8 @@ public:
 
     void AddCertificateFromPEM(const Buffer& pem_data);
     void AddCertificateFromDER(const Buffer& der_data);
+    void AddCrlFromPEM(const Buffer& pem_data);
+    void AddCrlFromDER(const Buffer& der_data);
     void LoadFromDirectory(const std::string& directory_path);
     void LoadSystemDefaults();
 
@@ -31,6 +33,8 @@ public:
     X509_STORE* GetNativeHandle() const;
 
 private:
+    void AddCrl(X509_CRL* crl);
+
     X509_STORE* m_store = nullptr;
 #endif
 };
@@ -49,6 +53,14 @@ void TrustedCertificateStore::AddCertificateFromPEM(const Buffer& pem_data) {
 
 void TrustedCertificateStore::AddCertificateFromDER(const Buffer& der_data) {
     m_impl->AddCertificateFromDER(der_data);
+}
+
+void TrustedCertificateStore::AddCrlFromPEM(const Buffer& pem_data) {
+    m_impl->AddCrlFromPEM(pem_data);
+}
+
+void TrustedCertificateStore::AddCrlFromDER(const Buffer& der_data) {
+    m_impl->AddCrlFromDER(der_data);
 }
 
 void TrustedCertificateStore::LoadFromDirectory(const std::string& directory_path) {
@@ -136,6 +148,67 @@ void TrustedCertificateStore::TrustedCertificateStoreImpl::AddCertificateFromDER
     }
 }
 
+void TrustedCertificateStore::TrustedCertificateStoreImpl::AddCrlFromPEM(const Buffer& pem_data) {
+    int pem_data_size = ValueConvertUtils::SafeConvert<int>(pem_data.size());
+    BIO* bio = BIO_new_mem_buf(pem_data.data(), pem_data_size);
+    if (!bio) {
+        LOG_ERROR_AND_THROW(CryptoErrorException, "Failed to create BIO from PEM data");
+    }
+
+    SCOPE_GUARD([bio]() { BIO_free(bio); });
+
+    // Reads every PEM block, the data can hold several CRLs, for example of the root and of the intermediate.
+    // A damaged block fails the whole read, so either all CRLs are added or none.
+    STACK_OF(X509_INFO)* pem_items = PEM_X509_INFO_read_bio(bio, nullptr, nullptr, nullptr);
+    if (!pem_items) {
+        std::string error = CryptoUtils::GetLastOpensslError();
+        LOG_ERROR_AND_THROW(CryptoErrorException, "Failed to parse PEM CRL data: {}", error);
+    }
+
+    SCOPE_GUARD([pem_items]() { sk_X509_INFO_pop_free(pem_items, X509_INFO_free); });
+
+    types::size_type crl_count = 0;
+    int pem_item_count = sk_X509_INFO_num(pem_items);
+    for (int i = 0; i < pem_item_count; ++i) {
+        X509_INFO* pem_item = sk_X509_INFO_value(pem_items, i);
+
+        // A certificate or a key in the same data, not a CRL
+        if (pem_item->crl == nullptr) {
+            continue;
+        }
+
+        AddCrl(pem_item->crl);
+        crl_count += 1;
+    }
+
+    if (crl_count == 0) {
+        LOG_ERROR_AND_THROW(CryptoErrorException, "PEM data contains no CRL");
+    }
+}
+
+void TrustedCertificateStore::TrustedCertificateStoreImpl::AddCrlFromDER(const Buffer& der_data) {
+    const unsigned char* data_ptr = reinterpret_cast<const unsigned char*>(der_data.data());
+    long der_data_size = ValueConvertUtils::SafeConvert<long>(der_data.size());
+    X509_CRL* crl = d2i_X509_CRL(nullptr, &data_ptr, der_data_size);
+    if (!crl) {
+        std::string error = CryptoUtils::GetLastOpensslError();
+        LOG_ERROR_AND_THROW(CryptoErrorException, "Failed to parse DER CRL: {}", error);
+    }
+
+    SCOPE_GUARD([crl]() { X509_CRL_free(crl); });
+
+    AddCrl(crl);
+}
+
+void TrustedCertificateStore::TrustedCertificateStoreImpl::AddCrl(X509_CRL* crl) {
+    // The store takes its own reference, the caller frees its one
+    int result = X509_STORE_add_crl(m_store, crl);
+    if (result != 1) {
+        std::string error = CryptoUtils::GetLastOpensslError();
+        LOG_ERROR_AND_THROW(CryptoErrorException, "Failed to add CRL to store: {}", error);
+    }
+}
+
 void TrustedCertificateStore::TrustedCertificateStoreImpl::LoadFromDirectory(const std::string& directory_path) {
 
     int result = X509_STORE_load_locations(m_store, nullptr, directory_path.c_str());
@@ -171,6 +244,14 @@ void TrustedCertificateStore::TrustedCertificateStoreImpl::AddCertificateFromPEM
 
 void TrustedCertificateStore::TrustedCertificateStoreImpl::AddCertificateFromDER(const Buffer&) {
     LOG_ERROR_AND_THROW(CryptoErrorException,"TrustedCertificateStore requires OpenSSL support");
+}
+
+void TrustedCertificateStore::TrustedCertificateStoreImpl::AddCrlFromPEM(const Buffer&) {
+    LOG_ERROR_AND_THROW(CryptoErrorException, "TrustedCertificateStore requires OpenSSL support");
+}
+
+void TrustedCertificateStore::TrustedCertificateStoreImpl::AddCrlFromDER(const Buffer&) {
+    LOG_ERROR_AND_THROW(CryptoErrorException, "TrustedCertificateStore requires OpenSSL support");
 }
 
 void TrustedCertificateStore::TrustedCertificateStoreImpl::LoadFromDirectory(const std::string&) {

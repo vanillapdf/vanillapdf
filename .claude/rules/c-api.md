@@ -230,7 +230,8 @@ SignatureStatus_Undefined, SignatureStatus_Valid, SignatureStatus_Invalid,
 SignatureStatus_CertificateExpired, SignatureStatus_CertificateNotYetValid,
 SignatureStatus_CertificateRevoked, SignatureStatus_CertificateUntrusted,
 SignatureStatus_DocumentModified, SignatureStatus_WeakAlgorithm,
-SignatureStatus_MissingCertificate, SignatureStatus_Unknown
+SignatureStatus_MissingCertificate, SignatureStatus_Unknown,
+SignatureStatus_RevocationUnknown
 ```
 
 ### CertificationLevelType (c_digital_signature.h)
@@ -396,8 +397,11 @@ Object_GetObjectType(handle, &type);
 DictionaryObject_Find(dict, key, &result);
 DictionaryObject_TryFind(dict, key, &found, &result);
 ArrayObject_GetSize(arr, &size); ArrayObject_GetValue(arr, index, &result);
-StreamObject_GetBody(stream, &buffer);  // Decompressed
-StreamObject_GetBodyRaw(stream, &buffer);  // Compressed
+StreamObject_GetBody(stream, &buffer);         // Decoded
+StreamObject_GetBodyEncoded(stream, &buffer);  // Encoded with the filters, not encrypted
+StreamObject_GetBodyRaw(stream, &buffer);      // As stored: encoded, and encrypted when the file is encrypted
+StreamObject_SetBody(stream, buffer);          // Decoded, encoded and encrypted on write
+StreamObject_SetBodyEncoded(stream, buffer);   // Already encoded, written byte for byte, only encrypted
 ```
 
 ### Signing & Verification

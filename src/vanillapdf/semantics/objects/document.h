@@ -6,6 +6,7 @@
 #include "semantics/utils/document_signature_settings.h"
 
 #include "semantics/objects/catalog.h"
+#include "semantics/objects/digital_signature.h"
 #include "semantics/objects/document_info.h"
 
 #include "syntax/files/file.h"
@@ -57,6 +58,14 @@ public:
 
     // Signs the document, creating an invisible signature field of its own on
     // the first page.
+    //
+    // A document opened from a file is signed as an incremental update, so the
+    // signatures it already carries stay valid. A new document, a file that
+    // was recovered, or a document whose encryption was changed has no
+    // revision an update could be appended to and is written whole:
+    // NotSupportedException when it already carries a signature.
+    // NotSupportedException as well when the document is certified with a
+    // signature that permits no changes.
     void Sign(syntax::FilePtr destination, DocumentSignatureSettingsPtr options);
 
     // Signs into a signature field the caller has already built and attached,
@@ -68,9 +77,13 @@ public:
     // is reachable from the interactive form. The name is the fully qualified
     // one, in the form FieldTree::TryFindField takes.
     //
+    // Written as an incremental update, the same way as Sign.
+    //
     // ObjectMissingException when no field of that name exists,
-    // InvalidParameterException when it is not a signature field, and
-    // NotSupportedException when the document already carries a signature.
+    // InvalidParameterException when it is not a signature field or it is
+    // signed already, and NotSupportedException when the document is written
+    // whole and already carries a signature, or when it is certified with a
+    // signature that permits no changes.
     // A failed attempt leaves the unfinished signature in the field, so the
     // document has to be opened again to retry.
     void SignField(syntax::FilePtr destination, std::string_view qualified_name, DocumentSignatureSettingsPtr options);
@@ -98,6 +111,23 @@ private:
 
     // Marks the interactive form as carrying signatures
     void UpdateSignatureFlags(InteractiveFormPtr interactive_form);
+
+    // A document written whole would lose the signatures it carries
+    void EnsureSignaturesSurvive();
+
+    // Whether the file has a revision an incremental update can be appended to,
+    // with the encryption that the original bytes have
+    bool HasOriginalRevision() const;
+
+    // The access permissions of the certification signature of the document.
+    // Returns false when the document has no certification signature.
+    bool GetCertificationLevel(DigitalSignature::CertificationLevel& result);
+
+    // Whether any signature field of the document carries a signature
+    bool HasSignature();
+
+    // Whether the signature field carries a signature
+    bool IsFieldSigned(syntax::DictionaryObjectPtr field_dictionary);
 
     // Writes the document out, the signer filling the placeholders in passing
     void WriteSignedDocument(syntax::FilePtr destination, syntax::DictionaryObjectPtr signature_dictionary, DocumentSignatureSettingsPtr options);

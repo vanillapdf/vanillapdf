@@ -91,6 +91,7 @@ using FileGuard = HandleGuard<FileHandle, File_Release>;
 using FileWriterGuard = HandleGuard<FileWriterHandle, FileWriter_Release>;
 using FileWriterObserverGuard = HandleGuard<FileWriterObserverHandle, FileWriterObserver_Release>;
 using DocumentGuard = HandleGuard<DocumentHandle, Document_Release>;
+using DocumentInfoGuard = HandleGuard<DocumentInfoHandle, DocumentInfo_Release>;
 using CatalogGuard = HandleGuard<CatalogHandle, Catalog_Release>;
 using PageTreeGuard = HandleGuard<PageTreeHandle, PageTree_Release>;
 using PageObjectGuard = HandleGuard<PageObjectHandle, PageObject_Release>;

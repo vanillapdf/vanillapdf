@@ -1082,6 +1082,298 @@ TEST_F(PartialChainTest, RootInStore_FlagOn_Trusted) {
     Verify(VANILLAPDF_RV_TRUE, SignatureStatus_Valid, VANILLAPDF_RV_TRUE);
 }
 
+// CheckRevocationFlag tests
+//
+// The chain is Test_Revocation_Root -> Test_Revocation_Intermediate ->
+// Test_Revocation_Good and Test_Revocation_Revoked
+// (scripts/generate_revocation_certificates.py). Test_Revocation_Root.crl
+// covers the intermediate, Test_Revocation_Intermediate.crl covers the leaves
+// and revokes Test_Revocation_Revoked. Test_Revocation_Expired.crl is an
+// intermediate CRL that expired in 2000. Test_Revocation_Intermediate_PEM.crl
+// is the intermediate CRL in PEM.
+
+TEST(SignatureVerificationSettings, SetAndGetCheckRevocationFlag) {
+    HandleGuard<SignatureVerificationSettingsHandle, SignatureVerificationSettings_Release> settings;
+
+    ASSERT_EQ(SignatureVerificationSettings_Create(settings.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NE(settings.get(), nullptr);
+
+    // Disabled by default, so existing callers see no change
+    boolean_type check_revocation = VANILLAPDF_RV_TRUE;
+    ASSERT_EQ(SignatureVerificationSettings_GetCheckRevocationFlag(settings, &check_revocation),
+              VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(check_revocation, VANILLAPDF_RV_FALSE);
+
+    ASSERT_EQ(SignatureVerificationSettings_SetCheckRevocationFlag(settings, VANILLAPDF_RV_TRUE),
+              VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureVerificationSettings_GetCheckRevocationFlag(settings, &check_revocation),
+              VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(check_revocation, VANILLAPDF_RV_TRUE);
+
+    ASSERT_EQ(SignatureVerificationSettings_SetCheckRevocationFlag(settings, VANILLAPDF_RV_FALSE),
+              VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureVerificationSettings_GetCheckRevocationFlag(settings, &check_revocation),
+              VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(check_revocation, VANILLAPDF_RV_FALSE);
+}
+
+TEST(SignatureVerificationSettings, CheckRevocationFlag_NullChecks) {
+    HandleGuard<SignatureVerificationSettingsHandle, SignatureVerificationSettings_Release> settings;
+    ASSERT_EQ(SignatureVerificationSettings_Create(settings.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    boolean_type check_revocation = VANILLAPDF_RV_FALSE;
+    EXPECT_EQ(SignatureVerificationSettings_GetCheckRevocationFlag(nullptr, &check_revocation),
+              VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(SignatureVerificationSettings_GetCheckRevocationFlag(settings, nullptr),
+              VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(SignatureVerificationSettings_SetCheckRevocationFlag(nullptr, VANILLAPDF_RV_TRUE),
+              VANILLAPDF_ERROR_PARAMETER_VALUE);
+}
+
+TEST(TrustedCertificateStore, AddCrl_NullChecks) {
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> store;
+    HandleGuard<BufferHandle, Buffer_Release> crl_buffer;
+
+    ASSERT_EQ(TrustedCertificateStore_Create(store.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_Create(crl_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(TrustedCertificateStore_AddCrlFromPEM(nullptr, crl_buffer), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(TrustedCertificateStore_AddCrlFromPEM(store, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(TrustedCertificateStore_AddCrlFromDER(nullptr, crl_buffer), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(TrustedCertificateStore_AddCrlFromDER(store, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+}
+
+TEST(TrustedCertificateStore, AddCrl_NotACrl) {
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> store;
+    HandleGuard<BufferHandle, Buffer_Release> certificate_buffer;
+
+    ASSERT_EQ(TrustedCertificateStore_Create(store.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // A certificate is valid DER and PEM input, but not a CRL
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(TEST_REVOCATION_ROOT_CERTIFICATE),
+                                     TEST_REVOCATION_ROOT_CERTIFICATE_SIZE, certificate_buffer.out()),
+              VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_NE(TrustedCertificateStore_AddCrlFromDER(store, certificate_buffer), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_NE(TrustedCertificateStore_AddCrlFromPEM(store, certificate_buffer), VANILLAPDF_ERROR_SUCCESS);
+}
+
+TEST(TrustedCertificateStore, AddCrlFromPEM_DamagedSecondCrl) {
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> store;
+    HandleGuard<BufferHandle, Buffer_Release> crl_buffer;
+
+    ASSERT_EQ(TrustedCertificateStore_Create(store.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // A valid CRL, then a PEM block whose content is not a CRL
+    std::string pem_data(reinterpret_cast<const char*>(TEST_REVOCATION_INTERMEDIATE_PEM_CRL),
+                         TEST_REVOCATION_INTERMEDIATE_PEM_CRL_SIZE);
+    pem_data += "-----BEGIN X509 CRL-----\nAAAA\n-----END X509 CRL-----\n";
+
+    ASSERT_EQ(Buffer_CreateFromData(pem_data.data(), pem_data.size(), crl_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_NE(TrustedCertificateStore_AddCrlFromPEM(store, crl_buffer), VANILLAPDF_ERROR_SUCCESS);
+}
+
+class RevocationTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        ASSERT_EQ(TrustedCertificateStore_Create(m_trust_store.out()), VANILLAPDF_ERROR_SUCCESS);
+        TrustCertificate(TEST_REVOCATION_ROOT_CERTIFICATE, TEST_REVOCATION_ROOT_CERTIFICATE_SIZE);
+    }
+
+    void TrustCertificate(const unsigned char* certificate, size_t certificate_size) {
+        HandleGuard<BufferHandle, Buffer_Release> certificate_buffer;
+        ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(certificate),
+                                         certificate_size, certificate_buffer.out()),
+                  VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(TrustedCertificateStore_AddCertificateFromDER(m_trust_store, certificate_buffer),
+                  VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    void Sign(const unsigned char* pkcs12, size_t pkcs12_size) {
+        const char* test_message = "Test message for revocation checking";
+        const size_t test_message_length = strlen(test_message);
+
+        HandleGuard<BufferHandle, Buffer_Release> pkcs12_buffer;
+        HandleGuard<PKCS12KeyHandle, PKCS12Key_Release> pkcs12_key;
+        HandleGuard<SigningKeyHandle, SigningKey_Release> signing_key;
+
+        ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(pkcs12), pkcs12_size, pkcs12_buffer.out()),
+                  VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(PKCS12Key_CreateFromBuffer(pkcs12_buffer, "test", pkcs12_key.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(PKCS12Key_ToSigningKey(pkcs12_key, signing_key.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        ASSERT_EQ(SigningKey_SignInitialize(signing_key, MessageDigestAlgorithmType_SHA256), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(Buffer_CreateFromData(test_message, test_message_length, m_message.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(SigningKey_SignUpdate(signing_key, m_message), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(SigningKey_SignFinal(signing_key, m_signature.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(SigningKey_SignCleanup(signing_key), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    void AddCrl(const unsigned char* crl, size_t crl_size) {
+        HandleGuard<BufferHandle, Buffer_Release> crl_buffer;
+        ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(crl), crl_size, crl_buffer.out()),
+                  VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(TrustedCertificateStore_AddCrlFromDER(m_trust_store, crl_buffer), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    void AddCrlFromPem(const unsigned char* crl, size_t crl_size) {
+        HandleGuard<BufferHandle, Buffer_Release> crl_buffer;
+        ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(crl), crl_size, crl_buffer.out()),
+                  VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(TrustedCertificateStore_AddCrlFromPEM(m_trust_store, crl_buffer), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    void AddAllCrls() {
+        AddCrl(TEST_REVOCATION_ROOT_CRL, TEST_REVOCATION_ROOT_CRL_SIZE);
+        AddCrl(TEST_REVOCATION_INTERMEDIATE_CRL, TEST_REVOCATION_INTERMEDIATE_CRL_SIZE);
+    }
+
+    void Verify(boolean_type check_revocation,
+                SignatureVerificationStatusType expected_status,
+                boolean_type expected_trusted,
+                boolean_type skip_certificate_validation = VANILLAPDF_RV_FALSE) {
+        HandleGuard<SignatureVerificationSettingsHandle, SignatureVerificationSettings_Release> settings;
+        HandleGuard<SignatureVerificationResultHandle, SignatureVerificationResult_Release> verify_result;
+
+        ASSERT_EQ(SignatureVerificationSettings_Create(settings.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(SignatureVerificationSettings_SetCheckRevocationFlag(settings, check_revocation),
+                  VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(SignatureVerificationSettings_SetSkipCertificateValidation(settings, skip_certificate_validation),
+                  VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(SignatureVerificationSettings_SetAllowPartialChainFlag(settings, m_allow_partial_chain),
+                  VANILLAPDF_ERROR_SUCCESS);
+
+        ASSERT_EQ(SignatureVerifier_Verify(m_message, m_signature, m_trust_store,
+                  settings, verify_result.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_NE(verify_result.get(), nullptr);
+
+        SignatureVerificationStatusType status = SignatureStatus_Undefined;
+        ASSERT_EQ(SignatureVerificationResult_GetStatus(verify_result, &status), VANILLAPDF_ERROR_SUCCESS);
+        EXPECT_EQ(status, expected_status);
+
+        // Revocation never changes the cryptographic result
+        boolean_type is_signature_valid = VANILLAPDF_RV_FALSE;
+        ASSERT_EQ(SignatureVerificationResult_IsSignatureValid(verify_result, &is_signature_valid),
+                  VANILLAPDF_ERROR_SUCCESS);
+        EXPECT_EQ(is_signature_valid, VANILLAPDF_RV_TRUE);
+
+        boolean_type is_certificate_trusted = VANILLAPDF_RV_FALSE;
+        ASSERT_EQ(SignatureVerificationResult_IsCertificateTrusted(verify_result, &is_certificate_trusted),
+                  VANILLAPDF_ERROR_SUCCESS);
+        EXPECT_EQ(is_certificate_trusted, expected_trusted);
+    }
+
+    HandleGuard<BufferHandle, Buffer_Release> m_message;
+    HandleGuard<BufferHandle, Buffer_Release> m_signature;
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> m_trust_store;
+    boolean_type m_allow_partial_chain = VANILLAPDF_RV_FALSE;
+};
+
+// The store trusts the intermediate only, without its root, as with the EU trusted lists.
+// The CRL of the root, which covers the intermediate, cannot be verified without the root.
+// The trusted intermediate is not checked, the leaf is.
+//
+// See also: https://github.com/openssl/openssl/pull/30945
+class PartialChainRevocationTest : public RevocationTest {
+protected:
+    void SetUp() override {
+        ASSERT_EQ(TrustedCertificateStore_Create(m_trust_store.out()), VANILLAPDF_ERROR_SUCCESS);
+        TrustCertificate(TEST_REVOCATION_INTERMEDIATE_CERTIFICATE, TEST_REVOCATION_INTERMEDIATE_CERTIFICATE_SIZE);
+        m_allow_partial_chain = VANILLAPDF_RV_TRUE;
+    }
+};
+
+TEST_F(PartialChainRevocationTest, Good_IntermediateCrl_Valid) {
+    Sign(TEST_REVOCATION_GOOD_CERTIFICATE, TEST_REVOCATION_GOOD_CERTIFICATE_SIZE);
+    AddCrl(TEST_REVOCATION_INTERMEDIATE_CRL, TEST_REVOCATION_INTERMEDIATE_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_Valid, VANILLAPDF_RV_TRUE);
+}
+
+TEST_F(PartialChainRevocationTest, Revoked_IntermediateCrl_Revoked) {
+    Sign(TEST_REVOCATION_REVOKED_CERTIFICATE, TEST_REVOCATION_REVOKED_CERTIFICATE_SIZE);
+    AddCrl(TEST_REVOCATION_INTERMEDIATE_CRL, TEST_REVOCATION_INTERMEDIATE_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_CertificateRevoked, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(PartialChainRevocationTest, Good_NoCrls_RevocationUnknown) {
+    // The leaf is still checked, it needs the CRL of the intermediate
+    Sign(TEST_REVOCATION_GOOD_CERTIFICATE, TEST_REVOCATION_GOOD_CERTIFICATE_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_RevocationUnknown, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(PartialChainRevocationTest, Good_ExpiredCrl_RevocationUnknown) {
+    Sign(TEST_REVOCATION_GOOD_CERTIFICATE, TEST_REVOCATION_GOOD_CERTIFICATE_SIZE);
+    AddCrl(TEST_REVOCATION_EXPIRED_CRL, TEST_REVOCATION_EXPIRED_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_RevocationUnknown, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(RevocationTest, Revoked_FlagOff_Valid) {
+    // The default does not check revocation, even with the CRLs in the store
+    Sign(TEST_REVOCATION_REVOKED_CERTIFICATE, TEST_REVOCATION_REVOKED_CERTIFICATE_SIZE);
+    AddAllCrls();
+    Verify(VANILLAPDF_RV_FALSE, SignatureStatus_Valid, VANILLAPDF_RV_TRUE);
+}
+
+TEST_F(RevocationTest, Good_AllCrls_Valid) {
+    Sign(TEST_REVOCATION_GOOD_CERTIFICATE, TEST_REVOCATION_GOOD_CERTIFICATE_SIZE);
+    AddAllCrls();
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_Valid, VANILLAPDF_RV_TRUE);
+}
+
+TEST_F(RevocationTest, Revoked_AllCrls_Revoked) {
+    Sign(TEST_REVOCATION_REVOKED_CERTIFICATE, TEST_REVOCATION_REVOKED_CERTIFICATE_SIZE);
+    AddAllCrls();
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_CertificateRevoked, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(RevocationTest, Revoked_PemCrl_Revoked) {
+    // The CRL of the intermediate in PEM, the CRL of the root in DER
+    Sign(TEST_REVOCATION_REVOKED_CERTIFICATE, TEST_REVOCATION_REVOKED_CERTIFICATE_SIZE);
+    AddCrl(TEST_REVOCATION_ROOT_CRL, TEST_REVOCATION_ROOT_CRL_SIZE);
+    AddCrlFromPem(TEST_REVOCATION_INTERMEDIATE_PEM_CRL, TEST_REVOCATION_INTERMEDIATE_PEM_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_CertificateRevoked, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(RevocationTest, Revoked_PemBundle_Revoked) {
+    // One PEM file with the CRL of the root first, then the CRL of the intermediate
+    Sign(TEST_REVOCATION_REVOKED_CERTIFICATE, TEST_REVOCATION_REVOKED_CERTIFICATE_SIZE);
+    AddCrlFromPem(TEST_REVOCATION_BUNDLE_PEM_CRL, TEST_REVOCATION_BUNDLE_PEM_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_CertificateRevoked, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(RevocationTest, Good_PemBundle_Valid) {
+    Sign(TEST_REVOCATION_GOOD_CERTIFICATE, TEST_REVOCATION_GOOD_CERTIFICATE_SIZE);
+    AddCrlFromPem(TEST_REVOCATION_BUNDLE_PEM_CRL, TEST_REVOCATION_BUNDLE_PEM_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_Valid, VANILLAPDF_RV_TRUE);
+}
+
+TEST_F(RevocationTest, Good_NoCrls_RevocationUnknown) {
+    Sign(TEST_REVOCATION_GOOD_CERTIFICATE, TEST_REVOCATION_GOOD_CERTIFICATE_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_RevocationUnknown, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(RevocationTest, Good_RootCrlMissing_RevocationUnknown) {
+    // Every certificate of the chain is checked, so the intermediate
+    // needs the CRL of the root as well
+    Sign(TEST_REVOCATION_GOOD_CERTIFICATE, TEST_REVOCATION_GOOD_CERTIFICATE_SIZE);
+    AddCrl(TEST_REVOCATION_INTERMEDIATE_CRL, TEST_REVOCATION_INTERMEDIATE_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_RevocationUnknown, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(RevocationTest, Good_ExpiredCrl_RevocationUnknown) {
+    Sign(TEST_REVOCATION_GOOD_CERTIFICATE, TEST_REVOCATION_GOOD_CERTIFICATE_SIZE);
+    AddCrl(TEST_REVOCATION_ROOT_CRL, TEST_REVOCATION_ROOT_CRL_SIZE);
+    AddCrl(TEST_REVOCATION_EXPIRED_CRL, TEST_REVOCATION_EXPIRED_CRL_SIZE);
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_RevocationUnknown, VANILLAPDF_RV_FALSE);
+}
+
+TEST_F(RevocationTest, Revoked_SkipCertificateValidation_Valid) {
+    // Without chain validation there is no revocation check either
+    Sign(TEST_REVOCATION_REVOKED_CERTIFICATE, TEST_REVOCATION_REVOKED_CERTIFICATE_SIZE);
+    AddAllCrls();
+    Verify(VANILLAPDF_RV_TRUE, SignatureStatus_Valid, VANILLAPDF_RV_FALSE, VANILLAPDF_RV_TRUE);
+}
+
 // Real Certificate Tests
 
 TEST(TrustedCertificateStore, AddCertificateFromPEM_Master) {

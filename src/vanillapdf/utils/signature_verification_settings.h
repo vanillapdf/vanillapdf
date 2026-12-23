@@ -23,19 +23,29 @@ namespace vanillapdf {
 */
 class SignatureVerificationSettings : public IUnknown {
 public:
-    /* TODO: CRL/OCSP revocation checking (https://github.com/vanillapdf/vanillapdf/issues/157)
-    **
-    * \brief Check if certificate revocation should be verified (CRL/OCSP)
+    /**
+    * \brief Check if certificate revocation is checked against CRLs
     * \return true if revocation checking is enabled, false otherwise
-    *
-    bool GetCheckRevocationFlag(void) const noexcept { return m_check_revocation; }
-
-    **
-    * \brief Enable or disable certificate revocation checking
-    * \param flag true to enable revocation checking, false to disable
-    *
-    void SetCheckRevocationFlag(bool flag) noexcept { m_check_revocation = flag; }
     */
+    bool GetCheckRevocationFlag(void) const noexcept {
+        return m_check_revocation;
+    }
+
+    /**
+    * \brief Enable or disable certificate revocation checking against CRLs
+    * \param flag true to check every certificate of the chain, false to skip the check (default)
+    *
+    * The CRLs come from the trust store: TrustedCertificateStore::AddCrlFromPEM,
+    * TrustedCertificateStore::AddCrlFromDER, and the <hash>.r<N> files of a
+    * TrustedCertificateStore::LoadFromDirectory directory. Nothing is downloaded.
+    *
+    * Every certificate of the chain needs a usable CRL of its issuer:
+    * a revoked certificate gives CertificateRevoked, a missing, expired or
+    * not yet valid CRL gives RevocationUnknown.
+    */
+    void SetCheckRevocationFlag(bool flag) noexcept {
+        m_check_revocation = flag;
+    }
 
     /**
     * \brief Check if certificate chain validation should be skipped
@@ -133,9 +143,7 @@ public:
     }
 
 private:
-    /* TODO: CRL/OCSP revocation checking (https://github.com/vanillapdf/vanillapdf/issues/157)
-    bool m_check_revocation = false;            ///< Check CRL/OCSP for certificate revocation
-    */
+    bool m_check_revocation = false;            ///< Check every certificate of the chain against CRLs
     bool m_skip_certificate_validation = false; ///< Skip X509 certificate chain validation
     bool m_check_signing_time = false;          ///< Validate certificate was valid at signing time
     bool m_allow_weak_algorithms = false;       ///< Allow weak signature algorithms and key sizes

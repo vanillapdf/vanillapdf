@@ -91,6 +91,21 @@ private:
                                        SignatureVerificationResultPtr& result,
                                        SignatureVerificationSettingsPtr settings);
 
+    /**
+     * \brief Check if a certificate verification error comes from the revocation check
+     * \param error OpenSSL X509_V_ERR_* code
+     * \return true for a revoked certificate and for a missing or unusable CRL
+     */
+    static bool IsRevocationError(int error) noexcept;
+
+    /**
+     * \brief Verify callback that skips the revocation check of the trusted certificates
+     *
+     * Installed with partial chain verification and revocation checking.
+     * See the comment at the installation in VerifyCertificateChain.
+     */
+    static int SkipTrustedRevocationCallback(int ok, X509_STORE_CTX* ctx) noexcept;
+
 #endif
 };
 

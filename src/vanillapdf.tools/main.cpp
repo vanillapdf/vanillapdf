@@ -23,6 +23,7 @@ int main(int argc, char *argv[]) {
     register_filter(app, exit_code);
     register_extract(app, exit_code);
     register_extract_object(app, exit_code);
+    register_print_object(app, exit_code);
     register_sign(app, exit_code);
     register_sign_custom(app, exit_code);
     register_sign_observer(app, exit_code);
@@ -32,6 +33,7 @@ int main(int argc, char *argv[]) {
     register_decrypt(app, exit_code);
     register_read(app, exit_code);
     register_resave(app, exit_code);
+    register_incremental(app, exit_code);
     register_remove_page(app, exit_code);
     register_write_custom(app, exit_code);
     register_generate(app, exit_code);

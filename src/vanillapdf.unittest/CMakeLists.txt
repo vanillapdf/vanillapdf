@@ -17,6 +17,19 @@ generate_test_certificates_header(
     CERTIFICATES_DIR "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/certificates"
 )
 
+# Generate test fixtures header from the files the writer cannot produce
+generate_test_fixtures_header(
+    OUTPUT_FILE "${CMAKE_CURRENT_BINARY_DIR}/test_fixtures.h"
+    FIXTURES
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/indirect-stream-length.pdf"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/indirect-stream-filter.pdf"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/indirect-stream-filter-array.pdf"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/xref-stream-objstm.pdf"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/hybrid-xref.pdf"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/certified-no-changes.pdf"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/certified-form-filling.pdf"
+)
+
 # Include directory for generated header
 include_directories("${CMAKE_CURRENT_BINARY_DIR}")
 
@@ -31,6 +44,8 @@ set(VANILLAPDF_UNITTEST_SOURCES
     date_test.cpp
     document_test.cpp
     document_info_test.cpp
+    incremental_save_test.cpp
+    incremental_signing_test.cpp
     destinations_test.cpp
     fields_test.cpp
     interactive_forms_test.cpp
@@ -64,6 +79,7 @@ set(VANILLAPDF_UNITTEST_SOURCES
 set(VANILLAPDF_UNITTEST_SYNTAX_SOURCES
     syntax/indirect_reference_test.cpp
     syntax/object_number_test.cpp
+    syntax/stream_body_test.cpp
     syntax/xref_test.cpp
 )
 
@@ -79,6 +95,7 @@ set(VANILLAPDF_UNITTEST_HEADERS
     test_data.h
     handle_guard.h
     temp_file.h
+    test_document.h
 )
 
 # Resource files

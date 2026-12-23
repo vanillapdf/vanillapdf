@@ -143,6 +143,16 @@ extern "C"
     VANILLAPDF_API error_type CALLING_CONVENTION File_IsEncrypted(FileHandle* handle, boolean_type* result);
 
     /**
+    * \brief Determine if the file structure was recovered.
+    *
+    * The structure could not be read and was recovered by scanning the whole file.
+    * Such file cannot be saved as an incremental update.
+    *
+    * If the file was not initialized returns false.
+    */
+    VANILLAPDF_API error_type CALLING_CONVENTION File_IsRecovered(FileHandle* handle, boolean_type* result);
+
+    /**
     * \brief Set encryption password.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION File_SetEncryptionPassword(FileHandle* handle, string_type password);
