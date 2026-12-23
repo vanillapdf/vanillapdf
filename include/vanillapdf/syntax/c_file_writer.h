@@ -71,6 +71,10 @@ extern "C"
     * (\ref File_IsRecovered), because it has no cross-reference section the
     * update could refer to, or when the encryption of the source was added,
     * removed or changed, because the original bytes keep the old encryption.
+    *
+    * \returns \ref VANILLAPDF_ERROR_INVALID_OPERATION when the source is a new
+    * file that was not written yet: it has no original bytes to update. Write
+    * it with \ref FileWriter_Write first, and open the written file.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION FileWriter_WriteIncremental(FileWriterHandle* handle, FileHandle* source, FileHandle* destination);
 
