@@ -23,7 +23,8 @@ paths:
   3. Check the behavior with a `vanillapdf.tools` subcommand and a ctest in `src/vanillapdf.tools/CMakeLists.txt` that reads `${VANILLAPDF_CORPUS_DIR}`. The corpus run of `vanillapdf.test` covers every `valid` fixture automatically.
 - Keep the generator of a synthetic fixture with the fixture in vanillapdf-testdata, not in `scripts/` of this repository.
 - Add a file to `fixtures/` only when the corpus cannot work, and say why in `fixtures/README.md`. Examples: a unit test that compiles the file into a header (unit tests never read the corpus), or a non-ASCII file name that the archive extraction breaks.
-- An expected failure in a tool test matches the error that the library logs (`PASS_REGULAR_EXPRESSION`), not the exit code: a crash also fails, and in Debug the tool stops on an `assert` before its own `printf` output is flushed.
+- An expected failure in a tool test matches the error that the library logs (`PASS_REGULAR_EXPRESSION`), not the exit code: a crash also fails, and the log line names the cause.
+- The tools never `assert` on a failed library call (`RETURN_ERROR_IF_NOT_SUCCESS` prints it and returns `VANILLAPDF_TOOLS_ERROR_FAILURE`). An `assert` marks a programming error; a malformed input file is not one. An abort would also fail an expected-failure test in Debug on Linux and macOS, where ctest counts a signal as a failure whatever the output.
 
 ## Running Tests
 

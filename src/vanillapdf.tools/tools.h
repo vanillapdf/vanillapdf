@@ -12,7 +12,6 @@
 #include <vector>
 
 #include <stdio.h>
-#include <assert.h>
 
 #if defined(VANILLAPDF_HAVE_CRTDBG)
     #define _CRTDBG_MAP_ALLOC
@@ -50,7 +49,11 @@ void register_stress_load(CLI::App& app, int& exit_code);
 #define UNUSED(x) (void)(x)
 
 // Every handle is owned by a HandleGuard, so returning early here releases
-// everything acquired so far - no cleanup block is needed at the call site
+// everything acquired so far - no cleanup block is needed at the call site.
+//
+// A failed call is not asserted: the input file decides whether a call fails,
+// and a malformed file is not a programming error. The tool reports the
+// failure the same way in every configuration.
 #define RETURN_ERROR_IF_NOT_SUCCESS(fn) \
 do { \
     error_type __result__ = (fn); \
@@ -58,7 +61,6 @@ do { \
     { \
         printf("Function call \"%s\" has failed with result %u { %s:%d }\n", \
         #fn, __result__, __FILE__, __LINE__); \
-        assert(!"Operation failed"); \
         return VANILLAPDF_TOOLS_ERROR_FAILURE; \
     } \
 } while(0)
