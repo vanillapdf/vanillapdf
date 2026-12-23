@@ -266,6 +266,28 @@ if(VANILLAPDF_ENABLE_TESTS)
         PASS_REGULAR_EXPRESSION "Issues: 2 \\(2 error\\(s\\), 0 warning\\(s\\)\\)[\r\n]+\\[severity=3 code=304\\]"
     )
 
+    # nesting-too-deep.pdf: object 4 holds 10,000 nested arrays and dictionaries, which
+    # exhausted the stack of the recursive parser. The document opens, and only a read
+    # of object 4 fails, with a parse error. The test matches the log line of the
+    # library, which names the cause. The limit in the message depends on
+    # VANILLAPDF_MAX_NESTING_DEPTH.
+    #
+    # See also: https://github.com/vanillapdf/vanillapdf/issues/801
+    add_test(
+        NAME "Tools.print_object.nesting-too-deep"
+        COMMAND vanillapdf.tools print_object -f "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/nesting-too-deep.pdf" -o 4
+    )
+    set_tests_properties("Tools.print_object.nesting-too-deep" PROPERTIES
+        PASS_REGULAR_EXPRESSION "Arrays and dictionaries are nested deeper than [0-9]+ levels"
+    )
+
+    # An incremental update writes only the changed objects and copies the original
+    # bytes, so it never reads object 4 and succeeds.
+    add_test(
+        NAME "Tools.incremental.nesting-too-deep"
+        COMMAND vanillapdf.tools incremental -s "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/nesting-too-deep.pdf" -d "${CMAKE_CURRENT_BINARY_DIR}/incremental-nesting-too-deep.pdf"
+    )
+
     # Read tests using memory IO strategy (paths are relative to the fetched corpus)
     set(MEMORY_STRATEGY_TEST_FILES
         "example.pdf"

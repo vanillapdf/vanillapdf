@@ -55,6 +55,8 @@ OpenSSL: `VANILLAPDF_ENABLE_OPENSSL_LEGACY_PROVIDER` (ON) — compile in loading
 
 Limits: `VANILLAPDF_MAX_IMAGE_SIZE` (`0x40000000`, 1 GiB) — largest single decoded image, in bytes, that `DCTDecode` and `JPXDecode` will allocate. Image dimensions come from the document and are independent of how much data backs them, so a few hundred bytes of image stream can otherwise ask for gigabytes. It is a build time constant rather than a runtime property, so callers are protected without having to know it exists; raise it with `-DVANILLAPDF_MAX_IMAGE_SIZE=<bytes>` for documents that legitimately carry larger images.
 
+Limits: `VANILLAPDF_MAX_NESTING_DEPTH` (`256`) — deepest nesting of arrays and dictionaries that the parser (`ParserBase`, so also content streams and character maps) reads; a deeper object fails with `ParseException`. Arrays and dictionaries are parsed recursively, so without the limit a few kilobytes of `[[[[` exhaust the stack and stop the process with an error the application cannot catch. ISO 32000-1, Annex C.2, recommends at least 28 levels; PDFium uses 64, Poppler 500. Same build time constant pattern as the image size: `-DVANILLAPDF_MAX_NESTING_DEPTH=<levels>`.
+
 ## vcpkg
 
 vcpkg.json generated from `vcpkg.json.in` at configure time by `cmake/vcpkg_manifest.cmake`. Always included: spdlog, nlohmann-json. Feature-based: encryption→openssl, jpeg→libjpeg-turbo, jpeg2000→openjpeg, zlib→zlib, mimalloc→mimalloc, tests→gtest, benchmarks→benchmark.
