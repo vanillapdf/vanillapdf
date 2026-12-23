@@ -129,6 +129,21 @@ Detailed coding style preferences for C++ code in this project. This file is con
   - Good: `LOG_ERROR_AND_THROW(ParseException, "Unknown XObject subtype: {}", subtype->ToString());`
   - Avoid: `throw ParseException("Unknown XObject subtype: " + subtype->ToString());`
 
+## State Changes After the Operation
+
+- Set a flag or a state that records an operation (`m_cleaned_up`, `m_initialized`, `m_cache_built`) only after the operation succeeded. Set before, an operation that throws leaves the object claiming a state it is not in
+  - Good:
+    ```cpp
+    Cleanup();
+    m_cleaned_up = true;
+    ```
+  - Avoid:
+    ```cpp
+    m_cleaned_up = true;
+    Cleanup();
+    ```
+- When an operation must run exactly once whatever happens (a cleanup that must not be repeated after a partial failure), do not guard it with a flag at all: give it one owner, a destructor or a `SCOPE_GUARD`, which runs it once on every path
+
 ## Type Hierarchies
 
 - Base classes use the `*Base` suffix (`XObjectBase`, `AnnotationBase`, `FontBase`) — never a `Base*` prefix
