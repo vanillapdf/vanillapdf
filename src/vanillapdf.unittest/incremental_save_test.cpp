@@ -562,7 +562,7 @@ TEST(IncrementalSave, NewDocumentIsRefused) {
     ASSERT_EQ(Document_CreateFile(source_file, source_document.out()), VANILLAPDF_ERROR_SUCCESS);
 
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
-    EXPECT_EQ(SaveIncremental(source_document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_NOT_SUPPORTED);
+    EXPECT_EQ(SaveIncremental(source_document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_INVALID_OPERATION);
 }
 
 // The first element of /ID in the newest trailer, the permanent identifier of the document (14.4)
