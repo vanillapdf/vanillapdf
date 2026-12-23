@@ -7,6 +7,7 @@
 #include "utils/streams/input_output_stream_interface.h"
 #include "utils/streams/memory_buffer_input_output_stream.h"
 
+#include <filesystem>
 #include <ios>
 
 namespace vanillapdf {
@@ -27,6 +28,13 @@ public:
 
     static IInputOutputStreamPtr CreateFileStream(const std::string& path, std::ios_base::openmode mode);
     static IInputOutputStreamPtr CreateMemoryBufferStream(const std::string& path, std::ios_base::openmode mode);
+
+    // Converts a UTF-8 path to the path for the file functions of the system.
+    // On Windows, the path is converted to UTF-16, and a long path gets the
+    // extended-length prefix \\?\.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/798
+    static std::filesystem::path GetFileSystemPath(const std::string& path);
 
 private:
     static std::shared_ptr<std::fstream> OpenFileStream(const std::string& path, std::ios_base::openmode mode);
