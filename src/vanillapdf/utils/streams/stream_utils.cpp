@@ -13,12 +13,20 @@
 
 namespace vanillapdf {
 
-std::shared_ptr<std::fstream> StreamUtils::OpenFileStream(const std::string& path, std::ios_base::openmode mode) {
-    auto fs_path = std::filesystem::path(path);
+std::filesystem::path StreamUtils::GetFileSystemPath(const std::string& path) {
 
 #if _WIN32
-    fs_path = WindowsUtils::MultiByteToWideChar(path);
+    auto wide_path = WindowsUtils::MultiByteToWideChar(path);
+    auto extended_path = WindowsUtils::GetExtendedLengthPath(wide_path);
+    return std::filesystem::path(extended_path);
+#else
+    return std::filesystem::path(path);
 #endif /* _WIN32 */
+
+}
+
+std::shared_ptr<std::fstream> StreamUtils::OpenFileStream(const std::string& path, std::ios_base::openmode mode) {
+    auto fs_path = GetFileSystemPath(path);
 
     auto fstream = std::make_shared<std::fstream>();
     fstream->open(fs_path, mode);
