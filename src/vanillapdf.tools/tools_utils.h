@@ -47,6 +47,11 @@ public:
         } catch (const std::exception& exception) {
             printf("Error: %s\n", exception.what());
             return VANILLAPDF_TOOLS_ERROR_FAILURE;
+        } catch (...) {
+
+            // The function is noexcept: an exception of any other type would end the program
+            printf("Error: Unknown exception\n");
+            return VANILLAPDF_TOOLS_ERROR_FAILURE;
         }
     }
 
@@ -61,6 +66,11 @@ public:
             return exception.GetErrorCode();
         } catch (const std::exception& exception) {
             printf("Error: %s\n", exception.what());
+            return VANILLAPDF_ERROR_GENERAL;
+        } catch (...) {
+
+            // No exception may cross the C interface back into the library
+            printf("Error: Unknown exception\n");
             return VANILLAPDF_ERROR_GENERAL;
         }
     }

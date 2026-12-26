@@ -303,6 +303,11 @@ error_type on_before_output_flush(void* user_data, InputOutputStreamHandle* outp
         std::string after_contents_length_text = std::to_string(after_contents_length);
         std::string byte_range_text = "[0 " + contents_offset_text + " " + after_contents_offset_text + " " + after_contents_length_text + "]";
 
+        // A longer text would overwrite the bytes after the placeholder
+        if (BYTE_RANGE_PLACEHOLDER_SIZE < byte_range_text.size()) {
+            throw ToolsException(VANILLAPDF_ERROR_INSUFFICIENT_SPACE, "The byte ranges do not fit in the reserved size");
+        }
+
         THROW_IF_NOT_SUCCESS(InputOutputStream_SetOutputPosition(output, byte_range_offset));
         THROW_IF_NOT_SUCCESS(InputOutputStream_WriteString(output, byte_range_text.c_str()));
 
