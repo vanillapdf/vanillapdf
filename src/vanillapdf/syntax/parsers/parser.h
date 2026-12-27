@@ -54,21 +54,13 @@ protected:
     WeakReference<File> _file;
 
 private:
-    // Counts the arrays and dictionaries that are being read, and refuses to read
-    // deeper than constant::MAX_NESTING_DEPTH
+    // Count the arrays and dictionaries that are being read, and refuse to read
+    // deeper than constant::MAX_NESTING_DEPTH. Every successful enter is paired
+    // with a leave through SCOPE_GUARD.
     //
     // See also: https://github.com/vanillapdf/vanillapdf/issues/801
-    class NestingDepthGuard {
-    public:
-        explicit NestingDepthGuard(ParserBase& parser);
-        ~NestingDepthGuard();
-
-        NestingDepthGuard(const NestingDepthGuard&) = delete;
-        NestingDepthGuard& operator=(const NestingDepthGuard&) = delete;
-
-    private:
-        ParserBase& m_parser;
-    };
+    void EnterNestedObject();
+    void LeaveNestedObject() noexcept;
 
     types::size_type m_nesting_depth = 0;
 };
