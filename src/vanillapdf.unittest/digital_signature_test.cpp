@@ -443,9 +443,9 @@ INSTANTIATE_TEST_SUITE_P(
     }
 );
 
-// Replaces one entry of the signature dictionary in memory. The signature handle
-// does not expose its dictionary, so it is reached through the signature field.
-static void ReplaceSignatureEntry(DocumentHandle* signed_document, const NameObjectHandle* key, ObjectHandle* value) {
+// Finds the signature dictionary in memory. The signature handle does not
+// expose its dictionary, so it is reached through the signature field.
+static void FindSignatureDictionary(DocumentHandle* signed_document, HandleGuard<DictionaryObjectHandle, DictionaryObject_Release>& signature_dictionary) {
     HandleGuard<CatalogHandle, Catalog_Release> catalog;
     ASSERT_EQ(Document_GetCatalog(signed_document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
 
@@ -471,9 +471,24 @@ static void ReplaceSignatureEntry(DocumentHandle* signed_document, const NameObj
     HandleGuard<ObjectHandle, Object_Release> signature_object;
     ASSERT_EQ(IndirectReferenceObject_GetReferencedObject(value_reference, signature_object.out()), VANILLAPDF_ERROR_SUCCESS);
 
-    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> signature_dictionary;
     ASSERT_EQ(DictionaryObject_FromObject(signature_object, signature_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Replaces one entry of the signature dictionary in memory
+static void ReplaceSignatureEntry(DocumentHandle* signed_document, const NameObjectHandle* key, ObjectHandle* value) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> signature_dictionary;
+    ASSERT_NO_FATAL_FAILURE(FindSignatureDictionary(signed_document, signature_dictionary));
     ASSERT_EQ(DictionaryObject_InsertConst(signature_dictionary, key, value, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Removes one entry of the signature dictionary in memory
+static void RemoveSignatureEntry(DocumentHandle* signed_document, const NameObjectHandle* key) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> signature_dictionary;
+    ASSERT_NO_FATAL_FAILURE(FindSignatureDictionary(signed_document, signature_dictionary));
+
+    boolean_type removed = VANILLAPDF_RV_FALSE;
+    ASSERT_EQ(DictionaryObject_Remove(signature_dictionary, key, &removed), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(removed, VANILLAPDF_RV_TRUE);
 }
 
 static void CreateIntegerObject(bigint_type value, HandleGuard<ObjectHandle, Object_Release>& result) {
@@ -491,6 +506,68 @@ static void ExpectMalformedWithEntry(const NameObjectHandle* key, ObjectHandle* 
     ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
 
     ASSERT_NO_FATAL_FAILURE(ReplaceSignatureEntry(signed_document, key, value));
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    ASSERT_NO_FATAL_FAILURE(VerifyWithSignerTrusted(digital_signature, signed_document, &status));
+    EXPECT_EQ(status, SignatureStatus_MalformedSignature);
+}
+
+// Signs a document, removes one entry of its signature dictionary and verifies it
+static void ExpectMalformedWithoutEntry(const NameObjectHandle* key) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    HandleGuard<FileHandle, File_Release> signed_file;
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+
+    ASSERT_NO_FATAL_FAILURE(RemoveSignatureEntry(signed_document, key));
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    ASSERT_NO_FATAL_FAILURE(VerifyWithSignerTrusted(digital_signature, signed_document, &status));
+    EXPECT_EQ(status, SignatureStatus_MalformedSignature);
+}
+
+TEST(DigitalSignatureVerification, MissingByteRangeIsMalformed) {
+    ASSERT_NO_FATAL_FAILURE(ExpectMalformedWithoutEntry(NameConstant_ByteRange));
+}
+
+TEST(DigitalSignatureVerification, MissingContentsIsMalformed) {
+    ASSERT_NO_FATAL_FAILURE(ExpectMalformedWithoutEntry(NameConstant_Contents));
+}
+
+TEST(DigitalSignatureVerification, EmptyByteRangeIsMalformed) {
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> byte_range;
+    ASSERT_EQ(ArrayObject_Create(byte_range.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> byte_range_object;
+    ASSERT_EQ(ArrayObject_ToObject(byte_range, byte_range_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(ExpectMalformedWithEntry(NameConstant_ByteRange, byte_range_object));
+}
+
+// The /Contents of a signature is a hexadecimal string, a literal string is not read
+TEST(DigitalSignatureVerification, ContentsThatAreLiteralStringAreMalformed) {
+    HandleGuard<LiteralStringObjectHandle, LiteralStringObject_Release> literal_string;
+    ASSERT_EQ(LiteralStringObject_CreateFromDecodedString("0", literal_string.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<StringObjectHandle, StringObject_Release> string_object;
+    ASSERT_EQ(LiteralStringObject_ToStringObject(literal_string, string_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> contents;
+    ASSERT_EQ(StringObject_ToObject(string_object, contents.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(ExpectMalformedWithEntry(NameConstant_Contents, contents));
+}
+
+// Overlapping ranges could ask for many times the size of the file, so they
+// are reported before anything is read or allocated
+TEST(DigitalSignatureVerification, OverlappingByteRangesAreMalformed) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    HandleGuard<FileHandle, File_Release> signed_file;
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+
+    // The second range starts at the start of the file, inside of the first range
+    ASSERT_NO_FATAL_FAILURE(SetByteRangeValue(digital_signature, 1, true, 0));
 
     SignatureVerificationStatusType status = SignatureStatus_Undefined;
     ASSERT_NO_FATAL_FAILURE(VerifyWithSignerTrusted(digital_signature, signed_document, &status));

@@ -81,18 +81,32 @@ SignatureVerificationResultPtr DigitalSignatureExtensions::Verify(
     // any allocation, because the lengths come from the document.
     auto file_size = file->GetFileSize();
 
+    // The ranges must ascend and must not overlap. Together they are then never
+    // longer than the file; overlapping ranges could ask for many times its size.
+    types::big_int previous_range_end = 0;
+
     // Calculate total size of signed data
     types::size_type total_size = 0;
     for (types::size_type i = 0; i < range_count; ++i) {
         auto byte_range = byte_range_collection->GetValue(i);
-        auto byte_offset = byte_range->ByteOffset()->GetIntegerValue();
-        auto length = byte_range->Length()->GetIntegerValue();
+        auto byte_offset_object = byte_range->ByteOffset();
+        auto length_object = byte_range->Length();
+        auto byte_offset = byte_offset_object->GetIntegerValue();
+        auto length = length_object->GetIntegerValue();
 
         bool is_negative = (byte_offset < 0) || (length < 0);
         if (is_negative || file_size < byte_offset || file_size - byte_offset < length) {
             LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
                 "Signature /ByteRange [{} {}] lies outside of the file of size {}", byte_offset, length, file_size);
         }
+
+        if (byte_offset < previous_range_end) {
+            LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+                "Signature /ByteRange [{} {}] starts before the end {} of the previous range", byte_offset, length, previous_range_end);
+        }
+
+        // Both values lie inside of the file, so the sum cannot overflow
+        previous_range_end = byte_offset + length;
 
         auto length_converted = ValueConvertUtils::SafeConvert<types::size_type>(length);
 
