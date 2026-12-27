@@ -357,8 +357,9 @@ extern "C"
     /**
     * \brief Get signer's common name from certificate
     *
-    * The buffer contains the bytes of the common name as stored in the certificate,
-    * without conversion and without a null terminator.
+    * The buffer contains the common name as UTF-8 text, without a null terminator.
+    * The library converts the name from the string type the certificate stores it in
+    * (UTF8String, PrintableString, T61String, BMPString or UniversalString).
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationResult_GetSignerCommonName(
         SignatureVerificationResultHandle* handle,
