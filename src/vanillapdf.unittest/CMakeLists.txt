@@ -32,6 +32,7 @@ generate_test_fixtures_header(
         "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/signatures/signed-data-without-signers.der"
         "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/signatures/data-content-info.der"
         "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/signatures/signed-data-md4.der"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/signatures/signed-data-encapsulated.der"
 )
 
 # Include directory for generated header

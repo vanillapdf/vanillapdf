@@ -631,6 +631,27 @@ TEST(DigitalSignatureVerification, ContentsThatAreNoStringAreMalformed) {
     ASSERT_NO_FATAL_FAILURE(ExpectMalformedWithEntry(NameConstant_Contents, contents));
 }
 
+TEST(DigitalSignatureVerification, SubFilterThatIsNoNameIsMalformed) {
+    HandleGuard<ObjectHandle, Object_Release> sub_filter;
+    ASSERT_NO_FATAL_FAILURE(CreateIntegerObject(0, sub_filter));
+    ASSERT_NO_FATAL_FAILURE(ExpectMalformedWithEntry(NameConstant_SubFilter, sub_filter));
+}
+
+// The /SubFilter is optional. Without it the value is checked as a detached CMS.
+TEST(DigitalSignatureVerification, SignatureWithoutSubFilterIsVerified) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    HandleGuard<FileHandle, File_Release> signed_file;
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(nullptr, signed_stream, signed_file, signed_document, digital_signature));
+
+    ASSERT_NO_FATAL_FAILURE(RemoveSignatureEntry(signed_document, NameConstant_SubFilter));
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    ASSERT_NO_FATAL_FAILURE(VerifyWithSignerTrusted(digital_signature, signed_document, &status));
+    EXPECT_EQ(status, SignatureStatus_Valid);
+}
+
 class UnsupportedSubFilter : public ::testing::TestWithParam<const char*> {
 };
 
