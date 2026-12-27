@@ -60,7 +60,7 @@ ContainableObjectPtr MixedArrayObject::GetValue(size_type at) {
     return _list[at];
 }
 
-MixedArrayObject::list_type MixedArrayObject::GetEntries(void) const {
+MixedArrayObject::list_type MixedArrayObject::CopyEntries(void) const {
     ACCESS_LOCK_GUARD(m_access_lock);
 
     return _list;
@@ -269,8 +269,8 @@ bool MixedArrayObject::Equals(ObjectPtr other) const {
     //
     // See also: https://github.com/vanillapdf/vanillapdf/issues/250
     // See also: https://github.com/vanillapdf/vanillapdf/issues/610
-    auto first_entries = GetEntries();
-    auto second_entries = other_obj->GetEntries();
+    auto first_entries = CopyEntries();
+    auto second_entries = other_obj->CopyEntries();
     if (first_entries.size() != second_entries.size()) {
         return false;
     }
