@@ -26,7 +26,8 @@ enum class SignatureVerificationStatus {
     WeakAlgorithm,               ///< Weak digest algorithm (MD5, SHA1)
     MissingCertificate,          ///< Signature missing certificate
     Unknown,                     ///< Unable to determine status
-    RevocationUnknown            ///< Revocation checked, but no usable CRL for a certificate of the chain
+    RevocationUnknown,           ///< Revocation checked, but no usable CRL for a certificate of the chain
+    MalformedSignature           ///< Signature value or byte range cannot be read
 };
 
 /**
@@ -39,6 +40,13 @@ enum class SignatureVerificationStatus {
 class SignatureVerificationResult : public IUnknown {
 public:
     SignatureVerificationResult();
+
+    /**
+    * \brief Result that has only a status and a message,
+    * for a verification that ends before anything else is known
+    */
+    SignatureVerificationResult(SignatureVerificationStatus status, std::string_view message);
+
     ~SignatureVerificationResult() = default;
 
     /**
@@ -120,5 +128,15 @@ private:
 };
 
 } // vanillapdf
+
+// Logs the formatted message as an error and returns a verification result
+// with the status and the message. The counterpart of LOG_ERROR_AND_THROW for
+// a verification that ends with a status instead of an exception.
+#define LOG_ERROR_AND_RETURN_RESULT(Status, ...) \
+    do { \
+        auto vanillapdf_error_message = fmt::format(__VA_ARGS__); \
+        spdlog::error(vanillapdf_error_message); \
+        return make_deferred<SignatureVerificationResult>(Status, vanillapdf_error_message); \
+    } while (false)
 
 #endif /* _SIGNATURE_VERIFICATION_RESULT_H */

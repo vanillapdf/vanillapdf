@@ -8,6 +8,8 @@
 #include "utils/signature_verification_result.h"
 #include "utils/signature_verification_settings.h"
 
+#include <string>
+
 namespace vanillapdf {
 
 /**
@@ -97,6 +99,14 @@ private:
      * \return true for a revoked certificate and for a missing or unusable CRL
      */
     static bool IsRevocationError(int error) noexcept;
+
+    /**
+     * \brief Read and empty the OpenSSL error queue after a failed CMS_verify
+     * \param message Receives the text of every error, oldest first
+     * \return Invalid only for a proven mismatch of the signed bytes,
+     *         MalformedSignature for every other failure
+     */
+    static SignatureVerificationStatus TakeVerifyFailure(std::string& message);
 
     /**
      * \brief Verify callback that skips the revocation check of the trusted certificates
