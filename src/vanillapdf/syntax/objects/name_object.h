@@ -21,11 +21,21 @@ public:
     static NameObjectPtr CreateFromDecoded(BufferPtr value);
     static NameObjectPtr CreateFromDecoded(std::string_view value);
 
+    // Creates a name from decoded bytes, without the checks of SetValue.
+    // Use only for bytes read from a document: damaged files with #00 names must keep opening.
+    // Library code that builds a new name uses CreateFromDecoded.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/783
+    static NameObjectPtr CreateUnchecked(std::string_view value);
+
     virtual bool IsDirty() const override {
         return (m_version > 0) || (_value->GetVersion() > 0);
     }
 
     BufferPtr GetValue() const;
+
+    // Throws InvalidParameterException when the value contains a NUL byte.
+    // ISO 32000-2, 7.3.5, does not allow it, not even as the #00 escape.
     void SetValue(BufferPtr value);
     void SetValue(std::string_view value);
 
@@ -43,6 +53,9 @@ public:
 
 private:
     BufferPtr _value;
+
+    // Assigns the value without the checks of SetValue
+    void SetValueUnchecked(std::string_view value);
 
     std::string GetHexadecimalNotation(char ch) const;
 };

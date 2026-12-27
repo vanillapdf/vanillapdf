@@ -35,6 +35,9 @@ extern "C"
 
     /**
     * \brief Creates a new NameObject instance from PDF encoded data
+    *
+    * Fails with \ref VANILLAPDF_ERROR_PARAMETER_VALUE when the value contains the #00 escape.
+    * A name cannot contain a NUL byte (ISO 32000-2, 7.3.5).
     */
     VANILLAPDF_API error_type CALLING_CONVENTION NameObject_CreateFromEncodedString(string_type value, NameObjectHandle** result);
 
@@ -50,6 +53,9 @@ extern "C"
 
     /**
     * \brief Set names new value
+    *
+    * Fails with \ref VANILLAPDF_ERROR_PARAMETER_VALUE when the buffer contains a NUL byte,
+    * and the name keeps its previous value. A name cannot contain a NUL byte (ISO 32000-2, 7.3.5).
     */
     VANILLAPDF_API error_type CALLING_CONVENTION NameObject_SetValue(NameObjectHandle* handle, BufferHandle* value);
 

@@ -1,7 +1,9 @@
 #include "unittest.h"
 #include "handle_guard.h"
+#include "test_document.h"
 
 #include <limits>
+#include <string>
 
 namespace objects {
 
@@ -606,7 +608,7 @@ INSTANTIATE_TEST_SUITE_P(
         EncodedNameCase{ "HexSequence", "#01#02#03#FA#FB#FC#FD#FE#FF", "\x01\x02\x03\xFA\xFB\xFC\xFD\xFE\xFF" },
         EncodedNameCase{ "Space", "#20", " " },
         EncodedNameCase{ "ABC", "#41#42#43", "ABC" },
-        EncodedNameCase{ "NullAndFF", "#00#FF", std::string_view("\x00\xFF", 2) },
+        EncodedNameCase{ "LowAndFF", "#01#FF", "\x01\xFF" },
         EncodedNameCase{ "MixedEncoding", "Test#20Name", "Test Name" },
         EncodedNameCase{ "EscapedHashes", "Name#23With#23Hashes", "Name#With#Hashes" }
     ),
@@ -654,6 +656,192 @@ TEST(NameObject, InvalidEncodedInput) {
 
     EXPECT_NE(NameObject_CreateFromEncodedString("#0", &name_ptr), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_EQ(name_ptr, nullptr);
+}
+
+TEST(NameObject, CreateFromEncodedNulRejected) {
+
+    NameObjectHandle* name_ptr = nullptr;
+
+    EXPECT_EQ(NameObject_CreateFromEncodedString("A#00B", &name_ptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(name_ptr, nullptr);
+
+    EXPECT_EQ(NameObject_CreateFromEncodedString("#00", &name_ptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(name_ptr, nullptr);
+}
+
+TEST(NameObject, SetValueNulRejected) {
+
+    const char ORIGINAL[] = "Original";
+    const char NUL_VALUE[] = { 'A', '\0', 'B' };
+
+    HandleGuard<NameObjectHandle, NameObject_Release> name_ptr;
+    HandleGuard<BufferHandle, Buffer_Release> nul_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> value_buffer;
+
+    string_type value_data = nullptr;
+    size_type value_size = 0;
+
+    ASSERT_EQ(NameObject_CreateFromDecodedString(ORIGINAL, name_ptr.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(NUL_VALUE, sizeof(NUL_VALUE), nul_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(NameObject_SetValue(name_ptr, nul_buffer), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    // The name keeps its previous value
+    ASSERT_EQ(NameObject_GetValue(name_ptr, value_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_GetData(value_buffer, &value_data, &value_size), VANILLAPDF_ERROR_SUCCESS);
+
+    auto value_view = std::string_view(value_data, value_size);
+    EXPECT_EQ(value_view, ORIGINAL);
+}
+
+TEST(NameObject, LongNameAccepted) {
+
+    // Longer than the 127 byte guidance of PDF 1.7 Annex C, which is not a syntax limit
+    const std::string LONG_NAME(200, 'N');
+
+    HandleGuard<NameObjectHandle, NameObject_Release> encoded_name;
+    HandleGuard<NameObjectHandle, NameObject_Release> set_name;
+    HandleGuard<BufferHandle, Buffer_Release> long_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> value_buffer;
+
+    string_type value_data = nullptr;
+    size_type value_size = 0;
+
+    ASSERT_EQ(NameObject_CreateFromEncodedString(LONG_NAME.c_str(), encoded_name.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(NameObject_Create(set_name.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(LONG_NAME.data(), LONG_NAME.size(), long_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_SetValue(set_name, long_buffer), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(NameObject_GetValue(set_name, value_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_GetData(value_buffer, &value_data, &value_size), VANILLAPDF_ERROR_SUCCESS);
+
+    auto value_view = std::string_view(value_data, value_size);
+    EXPECT_EQ(value_view, LONG_NAME);
+
+    boolean_type equal = VANILLAPDF_RV_FALSE;
+    ASSERT_EQ(NameObject_Equals(encoded_name, set_name, &equal), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(equal, VANILLAPDF_RV_TRUE);
+}
+
+namespace {
+
+// Parses a content stream with a single Tf operation and returns its font name.
+// The content parser reads names the same way as the document parser.
+void ParseTextFontName(const std::string& content, HandleGuard<NameObjectHandle, NameObject_Release>& font_name) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<BufferHandle, Buffer_Release> buffer;
+    HandleGuard<InputStreamHandle, InputStream_Release> stream;
+    HandleGuard<ContentParserHandle, ContentParser_Release> parser;
+    HandleGuard<ContentInstructionCollectionHandle, ContentInstructionCollection_Release> instructions;
+    HandleGuard<ContentInstructionHandle, ContentInstruction_Release> instruction;
+    HandleGuard<ContentOperationHandle, ContentOperation_Release> operation;
+    HandleGuard<ContentOperationTextFontHandle, ContentOperationTextFont_Release> text_font;
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(io.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(io, "name_test", file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(content.data(), content.size(), buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InputStream_CreateFromBuffer(buffer, stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ContentParser_Create(file, stream, parser.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ContentParser_ReadInstructionCollection(parser, instructions.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    size_type count = 0;
+    ASSERT_EQ(ContentInstructionCollection_GetSize(instructions, &count), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(count, 1u);
+
+    ASSERT_EQ(ContentInstructionCollection_At(instructions, 0, instruction.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ContentOperation_FromInstruction(instruction, operation.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ContentOperationTextFont_FromContentOperation(operation, text_font.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ContentOperationTextFont_GetName(text_font, font_name.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Returns the bytes of the name value, including any NUL byte
+void GetNameBytes(NameObjectHandle* name, std::string& result) {
+    HandleGuard<BufferHandle, Buffer_Release> value_buffer;
+
+    string_type value_data = nullptr;
+    size_type value_size = 0;
+
+    ASSERT_EQ(NameObject_GetValue(name, value_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_GetData(value_buffer, &value_data, &value_size), VANILLAPDF_ERROR_SUCCESS);
+
+    result.assign(value_data, value_size);
+}
+
+} // namespace
+
+// Damaged documents contain names with the #00 escape. The parser keeps reading them,
+// even though the C API rejects a NUL byte in a new name.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/783
+TEST(NameObject, ParsedNulAccepted) {
+    const std::string EXPECTED_VALUE("F\0", 2);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> font_name;
+    ParseTextFontName("/F#00 12 Tf", font_name);
+    ASSERT_FALSE(HasFatalFailure());
+
+    std::string font_name_value;
+    GetNameBytes(font_name, font_name_value);
+    EXPECT_EQ(font_name_value, EXPECTED_VALUE);
+}
+
+// A full save clones every object of the document. The clone of a parsed name
+// with a NUL byte must not fail the check of SetValue, so the document can be saved.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/783
+TEST(NameObject, ParsedNulSurvivesFullSave) {
+    const char ENTRY_KEY[] = "VanillaTest";
+    const std::string EXPECTED_VALUE("F\0", 2);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> font_name;
+    ParseTextFontName("/F#00 12 Tf", font_name);
+    ASSERT_FALSE(HasFatalFailure());
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_stream;
+    HandleGuard<FileHandle, File_Release> source_file;
+    HandleGuard<DocumentHandle, Document_Release> source_document;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> source_page;
+    HandleGuard<NameObjectHandle, NameObject_Release> entry_key;
+    HandleGuard<ObjectHandle, Object_Release> font_name_object;
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(source_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(source_stream, "source.pdf", source_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(source_file, source_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    test_document::GetLastPageDictionary(source_document, source_page);
+    ASSERT_FALSE(HasFatalFailure());
+
+    ASSERT_EQ(NameObject_CreateFromEncodedString(ENTRY_KEY, entry_key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_ToObject(font_name, font_name_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(source_page, entry_key, font_name_object, VANILLAPDF_RV_FALSE), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    HandleGuard<FileHandle, File_Release> saved_file;
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(saved_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(saved_stream, "saved.pdf", saved_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveFile(source_document, saved_file), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened_document;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> reopened_page;
+    HandleGuard<ObjectHandle, Object_Release> reopened_value_object;
+    HandleGuard<NameObjectHandle, NameObject_Release> reopened_value;
+
+    test_document::OpenDocument(saved_stream, "reopened.pdf", reopened_file, reopened_document);
+    ASSERT_FALSE(HasFatalFailure());
+
+    test_document::GetLastPageDictionary(reopened_document, reopened_page);
+    ASSERT_FALSE(HasFatalFailure());
+
+    ASSERT_EQ(DictionaryObject_Find(reopened_page, entry_key, reopened_value_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_FromObject(reopened_value_object, reopened_value.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    std::string reopened_value_bytes;
+    GetNameBytes(reopened_value, reopened_value_bytes);
+    EXPECT_EQ(reopened_value_bytes, EXPECTED_VALUE);
 }
 
 TEST(NameObject, Equals) {
