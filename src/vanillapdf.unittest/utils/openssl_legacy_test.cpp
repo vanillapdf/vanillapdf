@@ -1,6 +1,9 @@
 #include "unittest.h"
 #include "handle_guard.h"
 #include "test_certificates.h"
+#include "test_fixtures.h"
+
+#include <string>
 
 namespace openssl_legacy {
 
@@ -28,6 +31,26 @@ static boolean_type IsLegacyAvailable() {
     boolean_type available = VANILLAPDF_RV_FALSE;
     EXPECT_EQ(CryptoUtils_GetLegacyAlgorithmsAvailable(&available), VANILLAPDF_ERROR_SUCCESS);
     return available;
+}
+
+// Verifies signed-data-md4.der, a detached MD4 signature of "Hello, World!"
+// that carries its signer certificate, with an empty trust store
+static void VerifyMd4Signature(SignatureVerificationStatusType* status, boolean_type* is_signature_valid) {
+    const std::string message = "Hello, World!";
+
+    HandleGuard<BufferHandle, Buffer_Release> message_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> signature_buffer;
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> trust_store;
+    HandleGuard<SignatureVerificationResultHandle, SignatureVerificationResult_Release> verify_result;
+
+    ASSERT_EQ(Buffer_CreateFromData(message.data(), message.size(), message_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(SIGNED_DATA_MD4_DER),
+        SIGNED_DATA_MD4_DER_SIZE, signature_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(TrustedCertificateStore_Create(trust_store.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(SignatureVerifier_Verify(message_buffer, signature_buffer, trust_store, nullptr, verify_result.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureVerificationResult_GetStatus(verify_result, status), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureVerificationResult_IsSignatureValid(verify_result, is_signature_valid), VANILLAPDF_ERROR_SUCCESS);
 }
 
 // Every test starts from an uninitialized toolkit and leaves one behind,
@@ -99,6 +122,36 @@ TEST_F(LegacyAlgorithmsPolicyTest, RequiredLoadsLegacyKeyWhenBuiltIn) {
 #else
     // A build without the legacy provider can never satisfy the requirement
     EXPECT_EQ(InitializeWithPolicy(LegacyAlgorithmsPolicy_Required), VANILLAPDF_ERROR_NOT_SUPPORTED);
+#endif
+}
+
+// Without the legacy provider MD4 cannot be computed, so the signature cannot
+// be checked, which proves nothing about the signed bytes
+TEST_F(LegacyAlgorithmsPolicyTest, DisabledReportsMd4SignatureAsMalformed) {
+    ASSERT_EQ(InitializeWithPolicy(LegacyAlgorithmsPolicy_Disabled), VANILLAPDF_ERROR_SUCCESS);
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    boolean_type is_signature_valid = VANILLAPDF_RV_TRUE;
+    ASSERT_NO_FATAL_FAILURE(VerifyMd4Signature(&status, &is_signature_valid));
+    EXPECT_EQ(status, SignatureStatus_MalformedSignature);
+    EXPECT_EQ(is_signature_valid, VANILLAPDF_RV_FALSE);
+}
+
+// With the legacy provider the signature value is checked. The status then
+// comes from the later checks: the signer is not in the empty trust store.
+TEST_F(LegacyAlgorithmsPolicyTest, OptionalChecksMd4SignatureWhenBuiltIn) {
+    ASSERT_EQ(InitializeWithPolicy(LegacyAlgorithmsPolicy_Optional), VANILLAPDF_ERROR_SUCCESS);
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    boolean_type is_signature_valid = VANILLAPDF_RV_FALSE;
+    ASSERT_NO_FATAL_FAILURE(VerifyMd4Signature(&status, &is_signature_valid));
+
+#if defined(VANILLAPDF_TEST_OPENSSL_LEGACY_PROVIDER)
+    EXPECT_EQ(is_signature_valid, VANILLAPDF_RV_TRUE);
+    EXPECT_EQ(status, SignatureStatus_CertificateUntrusted);
+#else
+    EXPECT_EQ(is_signature_valid, VANILLAPDF_RV_FALSE);
+    EXPECT_EQ(status, SignatureStatus_MalformedSignature);
 #endif
 }
 
