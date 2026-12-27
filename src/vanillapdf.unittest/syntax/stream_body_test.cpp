@@ -643,6 +643,178 @@ TEST(StreamBodyThreadSafety, ConcurrentIndirectDecodeParametersComparisonAndChan
     EXPECT_EQ(mismatch_count.load(), 0);
 }
 
+// Creates a document with a stream whose /Filter is an array, saves it, and opens the saved document:
+//   /Filter [/ASCIIHexDecode]
+// The parse keeps a copy of the entry, and the serialization compares the copy with the header.
+static void OpenSavedDocumentWithFilterArray(
+    const std::string& encoded_contents,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& saved_io_stream,
+    HandleGuard<FileHandle, File_Release>& saved_file,
+    HandleGuard<DocumentHandle, Document_Release>& saved_document,
+    HandleGuard<StreamObjectHandle, StreamObject_Release>& saved_stream
+) {
+    HandleGuard<BufferHandle, Buffer_Release> encoded_body;
+    CreateBuffer(encoded_contents, encoded_body);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> stream;
+    CreateDocumentWithStream("ASCIIHexDecode", encoded_body, io_stream, file, document, stream);
+
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> filters;
+    HandleGuard<ObjectHandle, Object_Release> filters_object;
+    HandleGuard<NameObjectHandle, NameObject_Release> filter_value;
+    HandleGuard<ObjectHandle, Object_Release> filter_value_object;
+    HandleGuard<NameObjectHandle, NameObject_Release> filter_key;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> stream_header;
+
+    ASSERT_EQ(ArrayObject_Create(filters.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_CreateFromEncodedString("ASCIIHexDecode", filter_value.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_ToObject(filter_value, filter_value_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_Append(filters, filter_value_object), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_ToObject(filters, filters_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_CreateFromEncodedString("Filter", filter_key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(StreamObject_GetHeader(stream, stream_header.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(stream_header, filter_key, filters_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    SaveDocument(document, saved_io_stream);
+
+    OpenDocument(saved_io_stream, "saved", saved_file, saved_document);
+    GetLastPageStream(saved_document, saved_stream);
+}
+
+// The /Filter of an untouched stream is an array.
+// The copy of the entry is made with the lock of the header array held:
+//   lock of the header array -> lock of the copy
+// The comparison used to hold the lock of the copy while it took the lock of the header array:
+//   lock of the copy -> lock of the header array
+// The TSan build reported the lock order inversion.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/250
+TEST(StreamBody, FileStreamWithFilterArrayKeepsStoredBytes) {
+    const std::string encoded_contents = EncodeHexLowercase(FIRST_CONTENTS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_io_stream;
+    HandleGuard<FileHandle, File_Release> saved_file;
+    HandleGuard<DocumentHandle, Document_Release> saved_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> saved_stream;
+    OpenSavedDocumentWithFilterArray(encoded_contents, saved_io_stream, saved_file, saved_document, saved_stream);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> second_io_stream;
+    SaveDocument(saved_document, second_io_stream);
+
+    ExpectStoredBody(second_io_stream, encoded_contents);
+}
+
+// Some threads serialize the stream, which compares the copy of /Filter with the header.
+// Other threads replace the item of the header array with an equal name.
+// The filters never change, so every serialization holds the stored bytes.
+// A comparison that failed on an array changed during it would encode the body again.
+// The TSan build checks the lock order and the data races.
+//
+// In a normal build this test cannot deadlock, even with the old comparison: every reader
+// compares the copy with the header array, always in that direction. The opposite lock order
+// comes only from the copy made by the parse, which runs before the threads start. A return
+// of the inversion is therefore caught only by the lock order check of the TSan build.
+// A normal build checks that the serialization stays the same.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/250
+TEST(StreamBodyThreadSafety, ConcurrentFilterArrayComparisonAndChange) {
+    constexpr int NUM_READER_THREADS = 4;
+    constexpr int NUM_WRITER_THREADS = 4;
+    constexpr int ITERATIONS_PER_THREAD = 200;
+
+    const std::string encoded_contents = EncodeHexLowercase(FIRST_CONTENTS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_io_stream;
+    HandleGuard<FileHandle, File_Release> saved_file;
+    HandleGuard<DocumentHandle, Document_Release> saved_document;
+    HandleGuard<StreamObjectHandle, StreamObject_Release> saved_stream;
+    OpenSavedDocumentWithFilterArray(encoded_contents, saved_io_stream, saved_file, saved_document, saved_stream);
+
+    // The /Filter array of the header
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> stream_header;
+    HandleGuard<NameObjectHandle, NameObject_Release> filter_key;
+    HandleGuard<ObjectHandle, Object_Release> filters_object;
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> filters;
+
+    ASSERT_EQ(StreamObject_GetHeader(saved_stream, stream_header.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(NameObject_CreateFromEncodedString("Filter", filter_key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Find(stream_header, filter_key, filters_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_FromObject(filters_object, filters.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // The serialization before any change is the expected result
+    HandleGuard<ObjectHandle, Object_Release> stream_object;
+    HandleGuard<BufferHandle, Buffer_Release> expected_pdf;
+    ASSERT_EQ(StreamObject_ToObject(saved_stream, stream_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Object_ToPdf(stream_object, expected_pdf.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    std::atomic<int> ready = 0;
+    std::atomic<bool> go = false;
+    std::atomic<int> error_count = 0;
+    std::atomic<int> mismatch_count = 0;
+
+    std::vector<std::thread> threads;
+
+    for (int t = 0; t < NUM_READER_THREADS; ++t) {
+        threads.emplace_back([&]() {
+            ready.fetch_add(1);
+            while (!go.load()) { std::this_thread::yield(); }
+
+            for (int i = 0; i < ITERATIONS_PER_THREAD; ++i) {
+                HandleGuard<BufferHandle, Buffer_Release> pdf;
+                if (Object_ToPdf(stream_object, pdf.out()) != VANILLAPDF_ERROR_SUCCESS) {
+                    error_count.fetch_add(1);
+                    continue;
+                }
+
+                boolean_type equal = VANILLAPDF_RV_FALSE;
+                if (Buffer_Equals(pdf, expected_pdf, &equal) != VANILLAPDF_ERROR_SUCCESS) {
+                    error_count.fetch_add(1);
+                    continue;
+                }
+
+                if (equal != VANILLAPDF_RV_TRUE) {
+                    mismatch_count.fetch_add(1);
+                }
+            }
+        });
+    }
+
+    for (int t = 0; t < NUM_WRITER_THREADS; ++t) {
+        threads.emplace_back([&]() {
+            ready.fetch_add(1);
+            while (!go.load()) { std::this_thread::yield(); }
+
+            for (int i = 0; i < ITERATIONS_PER_THREAD; ++i) {
+
+                // A new name object, equal to the current filter
+                HandleGuard<NameObjectHandle, NameObject_Release> filter_value;
+                HandleGuard<ObjectHandle, Object_Release> filter_value_object;
+
+                bool replaced = (NameObject_CreateFromEncodedString("ASCIIHexDecode", filter_value.out()) == VANILLAPDF_ERROR_SUCCESS)
+                    && (NameObject_ToObject(filter_value, filter_value_object.out()) == VANILLAPDF_ERROR_SUCCESS)
+                    && (ArrayObject_SetValue(filters, 0, filter_value_object) == VANILLAPDF_ERROR_SUCCESS);
+
+                if (!replaced) {
+                    error_count.fetch_add(1);
+                }
+            }
+        });
+    }
+
+    while (ready.load() < NUM_READER_THREADS + NUM_WRITER_THREADS) { std::this_thread::yield(); }
+    go.store(true);
+
+    for (auto& thread : threads) {
+        thread.join();
+    }
+
+    EXPECT_EQ(error_count.load(), 0);
+    EXPECT_EQ(mismatch_count.load(), 0);
+}
+
 // The caller keeps the header in sync with the encoded body.
 // A later change of the filter does not encode the body again.
 TEST(StreamBody, SetBodyEncodedWithChangedFilterIsWrittenAsGiven) {

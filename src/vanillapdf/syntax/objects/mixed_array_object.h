@@ -73,6 +73,11 @@ public:
 protected:
     list_type _list;
     std::unique_ptr<std::recursive_mutex> m_access_lock;
+
+private:
+    // Copies the items under the lock of the array. The copy holds the
+    // items as they were at one moment, and it can be read without the lock.
+    list_type CopyEntries(void) const;
 };
 
 } // syntax
