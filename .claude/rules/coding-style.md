@@ -34,6 +34,9 @@ Detailed coding style preferences for C++ code in this project. This file is con
   - Good: `s_active_object_count -= 1;` / `s_total_objects_created += 1;`
   - Avoid: `s_active_object_count--;` / `s_total_objects_created++;`
 - Inline prefix `++var` / `--var` within expressions is fine (e.g., `auto current = ++s_active_object_count;`, `if (--m_ref_counter == 0)`)
+- The increment of a `for` loop header uses the postfix form `var++`, not `var += 1`. The compound assignment rule above is for statements on their own line, not for the loop header
+  - Good: `for (int signer_index = 0; signer_index < signer_info_count; signer_index++) {`
+  - Avoid: `for (int signer_index = 0; signer_index < signer_info_count; signer_index += 1) {`
 
 ## Control Flow
 
