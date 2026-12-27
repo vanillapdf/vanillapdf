@@ -39,6 +39,15 @@ const uint32_t MAX_MESSAGE_SIZE = 256;
 
 constexpr types::big_uint MAX_IMAGE_SIZE = VANILLAPDF_MAX_IMAGE_SIZE;
 
+// Arrays and dictionaries are parsed recursively, so the nesting declared by the
+// document decides how much stack the parser uses. The value is fixed by the build
+// through VANILLAPDF_MAX_NESTING_DEPTH.
+#ifndef VANILLAPDF_MAX_NESTING_DEPTH
+#define VANILLAPDF_MAX_NESTING_DEPTH 256
+#endif
+
+constexpr types::size_type MAX_NESTING_DEPTH = VANILLAPDF_MAX_NESTING_DEPTH;
+
 // FNV-1a hash parameters (64-bit)
 constexpr size_t FNV1A_OFFSET_BASIS = 14695981039346656037ULL;
 constexpr size_t FNV1A_PRIME = 1099511628211ULL;

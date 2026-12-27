@@ -52,6 +52,17 @@ public:
 
 protected:
     WeakReference<File> _file;
+
+private:
+    // Count the arrays and dictionaries that are being read, and refuse to read
+    // deeper than constant::MAX_NESTING_DEPTH. Every successful enter is paired
+    // with a leave through SCOPE_GUARD.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/801
+    void EnterNestedObject();
+    void LeaveNestedObject() noexcept;
+
+    types::size_type m_nesting_depth = 0;
 };
 
 class Parser : public ParserBase, public IParser {

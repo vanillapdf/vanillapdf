@@ -669,6 +669,9 @@ endif()
 # Specify the limit on the size of a single decoded image
 target_compile_definitions(vanillapdf PRIVATE -DVANILLAPDF_MAX_IMAGE_SIZE=${VANILLAPDF_MAX_IMAGE_SIZE})
 
+# Specify the limit on the nesting depth of arrays and dictionaries in a parsed object
+target_compile_definitions(vanillapdf PRIVATE -DVANILLAPDF_MAX_NESTING_DEPTH=${VANILLAPDF_MAX_NESTING_DEPTH})
+
 # The major, minor and patch versions are in the generated c_vanillapdf_config.h.
 # The build number changes on every CI build, so it stays out of the public header,
 # which every source file includes, and is passed to the library only.

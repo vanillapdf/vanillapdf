@@ -65,6 +65,14 @@ option(VANILLAPDF_ENABLE_FAULT_INJECTION "Compile in the fault points of the Fau
 set(VANILLAPDF_MAX_IMAGE_SIZE "0x40000000" CACHE STRING
     "Maximum size in bytes of a single decoded image, 1 GiB by default")
 
+# Arrays and dictionaries are parsed recursively, so every level of nesting uses
+# stack. A document with thousands of nested levels exhausts the stack and stops the
+# process with an error the application cannot catch. Like the image size, the limit
+# is a build time constant. ISO 32000-1, Annex C.2, recommends that a reader supports
+# at least 28 levels, and real documents stay far below the default.
+set(VANILLAPDF_MAX_NESTING_DEPTH "256" CACHE STRING
+    "Maximum nesting depth of arrays and dictionaries in a parsed object, 256 by default")
+
 # Option to control internal vcpkg dependency management
 # Disable when dependencies are managed by parent project (e.g., vcpkg ports, system packages)
 # TODO: Will be enhanced with smart detection in https://github.com/vanillapdf/vanillapdf/issues/138

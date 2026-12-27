@@ -77,7 +77,22 @@ NullObjectPtr ParserBase::ReadNull() {
     return result;
 }
 
+void ParserBase::EnterNestedObject() {
+    if (m_nesting_depth >= constant::MAX_NESTING_DEPTH) {
+        auto offset = m_stream->GetInputPosition();
+        LOG_ERROR_AND_THROW(ParseException, "Arrays and dictionaries are nested deeper than {} levels at offset {}", constant::MAX_NESTING_DEPTH, offset);
+    }
+
+    m_nesting_depth += 1;
+}
+
+void ParserBase::LeaveNestedObject() noexcept {
+    m_nesting_depth -= 1;
+}
+
 DictionaryObjectPtr ParserBase::ReadDictionary() {
+    EnterNestedObject();
+    SCOPE_GUARD([this]() { LeaveNestedObject(); });
 
     DictionaryObjectPtr dictionary;
     dictionary->SetFile(_file);
@@ -257,6 +272,9 @@ ObjectPtr ParserBase::ReadDictionaryStream() {
 }
 
 MixedArrayObjectPtr ParserBase::ReadArray() {
+    EnterNestedObject();
+    SCOPE_GUARD([this]() { LeaveNestedObject(); });
+
     MixedArrayObjectPtr result;
     ReadTokenWithTypeSkip(Token::Type::ARRAY_BEGIN);
     while (PeekTokenTypeSkip() != Token::Type::ARRAY_END) {
