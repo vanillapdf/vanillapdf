@@ -22,6 +22,7 @@ set(VANILLAPDF_TOOLS_SOURCES
     remove_page.cpp
     sign.cpp
     sign_custom.cpp
+    sign_observer.cpp
     verify.cpp
     validate.cpp
     encrypt.cpp
@@ -29,10 +30,22 @@ set(VANILLAPDF_TOOLS_SOURCES
     write_custom.cpp
     generate.cpp
     stress_load.cpp
+    tools_utils.cpp
+    object_utils.cpp
+    array_object_utils.cpp
+    dictionary_object_utils.cpp
+    file_utils.cpp
+    signing_operation.cpp
 )
 
 set(VANILLAPDF_TOOLS_HEADERS
     tools.h
+    tools_utils.h
+    object_utils.h
+    array_object_utils.h
+    dictionary_object_utils.h
+    file_utils.h
+    signing_operation.h
     handle_guard.h
     concurrency.h
 )
@@ -192,6 +205,73 @@ if(VANILLAPDF_ENABLE_TESTS)
         set_tests_properties("Tools.sign.legacy-rc2-key" "Tools.verify.legacy-rc2-key" PROPERTIES
             ENVIRONMENT_MODIFICATION "${VANILLAPDF_TEST_ENVIRONMENT}"
         )
+    endif()
+
+    # sign_custom and sign_observer, each checked by verify. The signature interoperability
+    # workflow also checks them with pdfsig and pyHanko, but on Linux only.
+    if(VANILLAPDF_ENABLE_ENCRYPTION)
+        set(TOOLS_SIGNING_SOURCE "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/sample-document.pdf")
+        set(TOOLS_SIGNING_KEY "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/certificates/Test_EC384_SHA512.pfx")
+        set(TOOLS_SIGNING_LICENSE "${VANILLAPDF_SOLUTION_SOURCE_DIR}/scripts/VanillaPDF.lic")
+
+        add_test(
+            NAME "Tools.sign_custom"
+            COMMAND vanillapdf.tools sign_custom -s "${TOOLS_SIGNING_SOURCE}" -d "${CMAKE_CURRENT_BINARY_DIR}/sign-custom.pdf" -k "${TOOLS_SIGNING_KEY}" -p test -l "${TOOLS_SIGNING_LICENSE}"
+        )
+        set_tests_properties("Tools.sign_custom" PROPERTIES FIXTURES_SETUP ToolsSignCustom)
+
+        add_test(
+            NAME "Tools.verify.sign_custom"
+            COMMAND vanillapdf.tools verify -f "${CMAKE_CURRENT_BINARY_DIR}/sign-custom.pdf" --skip-certificate-validation
+        )
+        set_tests_properties("Tools.verify.sign_custom" PROPERTIES FIXTURES_REQUIRED ToolsSignCustom)
+
+        # An approval signature, and a certification at each access permissions level
+        set(TOOLS_SIGN_OBSERVER_VARIANTS "approval" "certify-1" "certify-2" "certify-3")
+        foreach(TOOLS_SIGN_OBSERVER_VARIANT IN LISTS TOOLS_SIGN_OBSERVER_VARIANTS)
+            set(TOOLS_SIGN_OBSERVER_ARGUMENTS "")
+            if(TOOLS_SIGN_OBSERVER_VARIANT MATCHES "^certify-([1-3])$")
+                set(TOOLS_SIGN_OBSERVER_ARGUMENTS --certify ${CMAKE_MATCH_1})
+            endif()
+
+            add_test(
+                NAME "Tools.sign_observer.${TOOLS_SIGN_OBSERVER_VARIANT}"
+                COMMAND vanillapdf.tools sign_observer -s "${TOOLS_SIGNING_SOURCE}" -d "${CMAKE_CURRENT_BINARY_DIR}/sign-observer-${TOOLS_SIGN_OBSERVER_VARIANT}.pdf" -k "${TOOLS_SIGNING_KEY}" -p test -l "${TOOLS_SIGNING_LICENSE}" ${TOOLS_SIGN_OBSERVER_ARGUMENTS}
+            )
+            set_tests_properties("Tools.sign_observer.${TOOLS_SIGN_OBSERVER_VARIANT}" PROPERTIES FIXTURES_SETUP "ToolsSignObserver.${TOOLS_SIGN_OBSERVER_VARIANT}")
+
+            add_test(
+                NAME "Tools.verify.sign_observer.${TOOLS_SIGN_OBSERVER_VARIANT}"
+                COMMAND vanillapdf.tools verify -f "${CMAKE_CURRENT_BINARY_DIR}/sign-observer-${TOOLS_SIGN_OBSERVER_VARIANT}.pdf" --skip-certificate-validation
+            )
+            set_tests_properties("Tools.verify.sign_observer.${TOOLS_SIGN_OBSERVER_VARIANT}" PROPERTIES FIXTURES_REQUIRED "ToolsSignObserver.${TOOLS_SIGN_OBSERVER_VARIANT}")
+        endforeach()
+
+        # sign_observer writes the whole file again, which would break the earlier signatures,
+        # so it refuses a signed document: one with a signed field (approval), and one that
+        # also has /Perms (certify-1).
+        # A test with PASS_REGULAR_EXPRESSION ignores the exit code, so each case is two tests:
+        # one matches the message, so that any other failure does not pass, and one checks
+        # that the exit code reports the failure.
+        foreach(TOOLS_SIGN_OBSERVER_VARIANT "approval" "certify-1")
+            add_test(
+                NAME "Tools.sign_observer.refuse-signed.${TOOLS_SIGN_OBSERVER_VARIANT}"
+                COMMAND vanillapdf.tools sign_observer -s "${CMAKE_CURRENT_BINARY_DIR}/sign-observer-${TOOLS_SIGN_OBSERVER_VARIANT}.pdf" -d "${CMAKE_CURRENT_BINARY_DIR}/sign-observer-refuse-signed-${TOOLS_SIGN_OBSERVER_VARIANT}.pdf" -k "${TOOLS_SIGNING_KEY}" -p test -l "${TOOLS_SIGNING_LICENSE}"
+            )
+            set_tests_properties("Tools.sign_observer.refuse-signed.${TOOLS_SIGN_OBSERVER_VARIANT}" PROPERTIES
+                FIXTURES_REQUIRED "ToolsSignObserver.${TOOLS_SIGN_OBSERVER_VARIANT}"
+                PASS_REGULAR_EXPRESSION "The document is already signed"
+            )
+
+            add_test(
+                NAME "Tools.sign_observer.refuse-signed.${TOOLS_SIGN_OBSERVER_VARIANT}.exit-code"
+                COMMAND vanillapdf.tools sign_observer -s "${CMAKE_CURRENT_BINARY_DIR}/sign-observer-${TOOLS_SIGN_OBSERVER_VARIANT}.pdf" -d "${CMAKE_CURRENT_BINARY_DIR}/sign-observer-refuse-signed-${TOOLS_SIGN_OBSERVER_VARIANT}-exit-code.pdf" -k "${TOOLS_SIGNING_KEY}" -p test -l "${TOOLS_SIGNING_LICENSE}"
+            )
+            set_tests_properties("Tools.sign_observer.refuse-signed.${TOOLS_SIGN_OBSERVER_VARIANT}.exit-code" PROPERTIES
+                FIXTURES_REQUIRED "ToolsSignObserver.${TOOLS_SIGN_OBSERVER_VARIANT}"
+                WILL_FAIL TRUE
+            )
+        endforeach()
     endif()
 
     # Certificate encrypted documents generated by scripts/generate_certificate_encrypted_fixtures.py.

@@ -9,6 +9,7 @@
 #include "utils/misc_utils.h"
 #include "utils/library_info.h"
 #include "utils/streams/input_stream.h"
+#include "utils/streams/stream_utils.h"
 
 #include <nlohmann/json.hpp>
 
@@ -202,7 +203,8 @@ void LicenseInfo::SetLicense([[maybe_unused]] const char * filename) {
 #ifdef VANILLAPDF_ENABLE_LICENSING
 
     // Determine file size
-    auto file = std::make_shared<std::ifstream>(filename, std::ios::binary | std::ios::ate);
+    auto file_path = StreamUtils::GetFileSystemPath(filename);
+    auto file = std::make_shared<std::ifstream>(file_path, std::ios::binary | std::ios::ate);
     if (!file || !file->good()) {
         LOG_ERROR_AND_THROW(IOErrorException, "Could not open license file {}", filename);
     }

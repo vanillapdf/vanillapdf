@@ -34,6 +34,9 @@ Detailed coding style preferences for C++ code in this project. This file is con
   - Good: `s_active_object_count -= 1;` / `s_total_objects_created += 1;`
   - Avoid: `s_active_object_count--;` / `s_total_objects_created++;`
 - Inline prefix `++var` / `--var` within expressions is fine (e.g., `auto current = ++s_active_object_count;`, `if (--m_ref_counter == 0)`)
+- The increment of a `for` loop header uses the postfix form `var++`, not `var += 1`. The compound assignment rule above is for statements on their own line, not for the loop header
+  - Good: `for (int signer_index = 0; signer_index < signer_info_count; signer_index++) {`
+  - Avoid: `for (int signer_index = 0; signer_index < signer_info_count; signer_index += 1) {`
 
 ## Control Flow
 
@@ -134,6 +137,21 @@ Detailed coding style preferences for C++ code in this project. This file is con
 - Use `LOG_ERROR_AND_THROW(ExceptionType, "message: {}", value)` instead of a plain `throw` where possible — it logs through spdlog and throws with the formatted message (available via `precompiled.h`)
   - Good: `LOG_ERROR_AND_THROW(ParseException, "Unknown XObject subtype: {}", subtype->ToString());`
   - Avoid: `throw ParseException("Unknown XObject subtype: " + subtype->ToString());`
+
+## State Changes After the Operation
+
+- Set a flag or a state that records an operation (`m_cleaned_up`, `m_initialized`, `m_cache_built`) only after the operation succeeded. Set before, an operation that throws leaves the object claiming a state it is not in
+  - Good:
+    ```cpp
+    Cleanup();
+    m_cleaned_up = true;
+    ```
+  - Avoid:
+    ```cpp
+    m_cleaned_up = true;
+    Cleanup();
+    ```
+- When an operation must run exactly once whatever happens (a cleanup that must not be repeated after a partial failure), do not guard it with a flag at all: give it one owner, a destructor or a `SCOPE_GUARD`, which runs it once on every path
 
 ## Type Hierarchies
 

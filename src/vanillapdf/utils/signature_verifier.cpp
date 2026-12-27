@@ -5,8 +5,10 @@
 #include "utils/misc_utils.h"
 #include "utils/exceptions.h"
 #include "utils/log.h"
+#include "utils/conversion_utils.h"
 
 #include <chrono>
+#include <limits>
 
 #if VANILLAPDF_FEATURE_ENCRYPTION
 #include <openssl/cms.h>
@@ -297,6 +299,48 @@ bool SignatureVerifier::ExtractSigningTime(CMS_ContentInfo* cms, time_t* signing
     return true;
 }
 
+SignatureVerificationStatus SignatureVerifier::TakeVerifyFailure(std::string& message) {
+    bool is_mismatch = false;
+
+    // The whole queue is read and emptied: the reason that tells a mismatch
+    // from a signature that cannot be checked is not always the oldest error,
+    // and errors left in the queue would show up in a later call of this thread
+    while (true) {
+        auto error_code = ERR_get_error();
+        if (error_code == 0) {
+            break;
+        }
+
+        char error_text[256] = {};
+        ERR_error_string_n(error_code, error_text, sizeof(error_text));
+
+        if (!message.empty()) {
+            message += "; ";
+        }
+
+        message += error_text;
+
+        // OpenSSL raises CMS_R_VERIFICATION_FAILURE only after it computed the check:
+        //
+        // messageDigest attribute -> differs from the digest of the signed bytes
+        // signature value -> does not verify with the signer key
+        //
+        // An unknown algorithm or a missing attribute fail before that,
+        // with other reasons, and prove nothing about the signed bytes.
+        auto error_library = ERR_GET_LIB(error_code);
+        auto error_reason = ERR_GET_REASON(error_code);
+        if (error_library == ERR_LIB_CMS && error_reason == CMS_R_VERIFICATION_FAILURE) {
+            is_mismatch = true;
+        }
+    }
+
+    if (is_mismatch) {
+        return SignatureVerificationStatus::Invalid;
+    }
+
+    return SignatureVerificationStatus::MalformedSignature;
+}
+
 bool SignatureVerifier::IsRevocationError(int error) noexcept {
     switch (error) {
         case X509_V_ERR_CERT_REVOKED:
@@ -528,25 +572,70 @@ SignatureVerificationResultPtr SignatureVerifier::Verify(
     CMS_ContentInfo* cms = d2i_CMS_ContentInfo(nullptr, &sig_ptr, static_cast<long>(signature_contents.size()));
 
     if (!cms) {
+        // A value that cannot be read proves nothing about the signed bytes
         std::string error = CryptoUtils::GetLastOpensslError();
-        spdlog::error("Failed to parse CMS signature: {}", error);
-
-        result->SetStatus(SignatureVerificationStatus::Invalid);
-        result->SetMessage(fmt::format("Failed to parse CMS signature: {}", error));
-        return result;
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "Failed to parse CMS signature: {}", error);
     }
 
     SCOPE_GUARD([cms]() { CMS_ContentInfo_free(cms); });
 
-    // Create BIO from signed data
-    BIO* data_bio = BIO_new_mem_buf(signed_data.data(), static_cast<int>(signed_data.size()));
+    // Check the structure before the cryptographic verification, so that
+    // only a real mismatch of the signed bytes is reported as Invalid
+    const ASN1_OBJECT* content_type = CMS_get0_type(cms);
+    int content_type_nid = OBJ_obj2nid(content_type);
+    if (content_type_nid != NID_pkcs7_signed) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "CMS signature is not a SignedData, content type: {}", content_type_nid);
+    }
+
+    STACK_OF(CMS_SignerInfo)* signer_infos = CMS_get0_SignerInfos(cms);
+    int signer_info_count = sk_CMS_SignerInfo_num(signer_infos);
+    if (signer_info_count <= 0) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "CMS signature contains no signer");
+    }
+
+    // Match every signer with its certificate from the CMS. A signer without
+    // a certificate has no key to check the signature with, so nothing is
+    // proven about the signed bytes. Matched here rather than read from the
+    // error of CMS_verify(), as MuPDF and PoDoFo do.
+    //
+    // The call returns -1 only when the CMS is not SignedData, checked above.
+    // It counts only the signers it matched now, so each signer is checked.
+    int matched_signers = CMS_set1_signers_certs(cms, nullptr, 0);
+    if (matched_signers < 0) {
+        std::string error = CryptoUtils::GetLastOpensslError();
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MalformedSignature,
+            "Could not match the signer certificates: {}", error);
+    }
+
+    for (int signer_index = 0; signer_index < signer_info_count; signer_index++) {
+        CMS_SignerInfo* signer_info = sk_CMS_SignerInfo_value(signer_infos, signer_index);
+
+        X509* signer_certificate = nullptr;
+        CMS_SignerInfo_get0_algs(signer_info, nullptr, &signer_certificate, nullptr, nullptr);
+        if (signer_certificate == nullptr) {
+            LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::MissingCertificate,
+                "The CMS signature does not carry the certificate of signer {}", signer_index);
+        }
+    }
+
+    // A memory BIO takes an int length. A longer length would wrap around,
+    // and the signature would be checked against other bytes.
+    auto signed_data_size = signed_data.size();
+    if (std::numeric_limits<int>::max() < signed_data_size) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::Unknown,
+            "Signed data of {} bytes is larger than the {} bytes that can be verified", signed_data_size, std::numeric_limits<int>::max());
+    }
+
+    auto signed_data_size_converted = ValueConvertUtils::SafeConvert<int>(signed_data_size);
+
+    // A failed allocation says nothing about the signature
+    BIO* data_bio = BIO_new_mem_buf(signed_data.data(), signed_data_size_converted);
     if (!data_bio) {
         std::string error = CryptoUtils::GetLastOpensslError();
-        spdlog::error("Failed to create BIO from signed data: {}", error);
-
-        result->SetStatus(SignatureVerificationStatus::Invalid);
-        result->SetMessage(fmt::format("Failed to create BIO from signed data: {}", error));
-        return result;
+        LOG_ERROR_AND_THROW(CryptoErrorException, "Failed to create BIO from signed data: {}", error);
     }
 
     SCOPE_GUARD([data_bio]() { BIO_free(data_bio); });
@@ -559,27 +648,18 @@ SignatureVerificationResultPtr SignatureVerifier::Verify(
                                    CMS_DETACHED | CMS_BINARY | CMS_NOVERIFY);
 
     if (verify_result != 1) {
-        std::string error = CryptoUtils::GetLastOpensslError();
+        std::string error;
+        auto failure_status = SignatureVerifier::TakeVerifyFailure(error);
+
         spdlog::error("Cryptographic signature verification failed: {}", error);
 
         result->SetSignatureValid(false);
-        result->SetStatus(SignatureVerificationStatus::Invalid);
+        result->SetStatus(failure_status);
         result->SetMessage(fmt::format("Signature verification failed: {}", error));
 
         // The signer is still reported, so that the caller can name who signed
-        // a document that changed after signing. CMS_verify() usually matched
-        // the signer certificate before it failed; otherwise it is matched here
-        // from the certificates the CMS carries.
-        //
-        // A signer without a matching certificate is not an error: the call
-        // returns 0 and the signer stays unmatched. It returns -1 only when
-        // the CMS is not SignedData; CMS_verify() has failed on it as well.
-        int matched_signers = CMS_set1_signers_certs(cms, nullptr, 0);
-        if (matched_signers < 0) {
-            std::string match_error = CryptoUtils::GetLastOpensslError();
-            spdlog::warn("Could not match the signer certificate of a failed signature: {}", match_error);
-        }
-
+        // a document that changed after signing. The signer certificates were
+        // matched before CMS_verify().
         SignatureVerifier::ExtractCertificateChain(cms, result);
         return result;
     }

@@ -12,6 +12,7 @@ on:
       - 'fixtures/sample-document.pdf'
       - 'fixtures/certified-*.pdf'
       - 'scripts/pyhanko_sign.py'
+      - 'scripts/pyhanko_validate.py'
       - '.github/workflows/signature-interop-check.yml'
 
   schedule:
@@ -208,12 +209,62 @@ jobs:
       - name: "[vanillapdf→pyhanko] Verify EC-384 digest SHA3-384"
         run: pyhanko sign validate --trust /tmp/trust/Test_EC384_SHA512.pem --trust-replace --no-revocation-check --pretty-print /tmp/vp_ec_sha3_384.pdf
 
+      # ================================================================
+      # Forward: vanillapdf.tools sign_custom and sign_observer → pdfsig and pyhanko verify
+      # sign_custom signs with Document_Sign and a custom signing key.
+      # sign_observer builds the signature objects with the syntax API and signs
+      # through the file writer observer, without Document_Sign; it also certifies.
+      # pdfsig does not report the certification level, and neither does the
+      # pyhanko command line; scripts/pyhanko_validate.py checks it.
+      # ================================================================
+
+      - name: "[vanillapdf sign_custom] Sign EC-384 with a custom signing key"
+        run: install/bin/vanillapdf.tools sign_custom -s fixtures/sample-document.pdf -d /tmp/vp_custom.pdf -k fixtures/certificates/Test_EC384_SHA512.pfx -p test
+
+      - name: "[vanillapdf sign_observer] Sign EC-384 approval signature"
+        run: install/bin/vanillapdf.tools sign_observer -s fixtures/sample-document.pdf -d /tmp/vp_observer.pdf -k fixtures/certificates/Test_EC384_SHA512.pfx -p test
+
+      - name: "[vanillapdf sign_observer] Certify EC-384 P 1"
+        run: install/bin/vanillapdf.tools sign_observer -s fixtures/sample-document.pdf -d /tmp/vp_observer_p1.pdf -k fixtures/certificates/Test_EC384_SHA512.pfx -p test --certify 1
+
+      - name: "[vanillapdf sign_observer] Certify EC-384 P 2"
+        run: install/bin/vanillapdf.tools sign_observer -s fixtures/sample-document.pdf -d /tmp/vp_observer_p2.pdf -k fixtures/certificates/Test_EC384_SHA512.pfx -p test --certify 2
+
+      - name: "[vanillapdf sign_observer] Certify EC-384 P 3"
+        run: install/bin/vanillapdf.tools sign_observer -s fixtures/sample-document.pdf -d /tmp/vp_observer_p3.pdf -k fixtures/certificates/Test_EC384_SHA512.pfx -p test --certify 3
+
+      - name: "[vanillapdf sign_custom/sign_observer→pdfsig] Verify the signatures"
+        run: |
+          for file in /tmp/vp_custom.pdf /tmp/vp_observer.pdf /tmp/vp_observer_p1.pdf /tmp/vp_observer_p2.pdf /tmp/vp_observer_p3.pdf; do
+            echo "== $file"
+            output=$(pdfsig -nssdir sql:/tmp/nssdb -nocert "$file")
+            echo "$output"
+            echo "$output" | grep "Signature is Valid"
+            echo "$output" | grep "Total document signed"
+          done
+
+      - name: "[vanillapdf sign_custom→pyhanko] Verify custom signing key signature"
+        run: python3 scripts/pyhanko_validate.py --trust /tmp/trust/Test_EC384_SHA512.pem --expect-certification none /tmp/vp_custom.pdf
+
+      - name: "[vanillapdf sign_observer→pyhanko] Verify approval signature"
+        run: python3 scripts/pyhanko_validate.py --trust /tmp/trust/Test_EC384_SHA512.pem --expect-certification none /tmp/vp_observer.pdf
+
+      - name: "[vanillapdf sign_observer→pyhanko] Verify certification P 1"
+        run: python3 scripts/pyhanko_validate.py --trust /tmp/trust/Test_EC384_SHA512.pem --expect-certification 1 /tmp/vp_observer_p1.pdf
+
+      - name: "[vanillapdf sign_observer→pyhanko] Verify certification P 2"
+        run: python3 scripts/pyhanko_validate.py --trust /tmp/trust/Test_EC384_SHA512.pem --expect-certification 2 /tmp/vp_observer_p2.pdf
+
+      - name: "[vanillapdf sign_observer→pyhanko] Verify certification P 3"
+        run: python3 scripts/pyhanko_validate.py --trust /tmp/trust/Test_EC384_SHA512.pem --expect-certification 3 /tmp/vp_observer_p3.pdf
+
       # qpdf does not validate signatures; it checks that signing left the file
       # structure intact (cross-reference table, objects, streams)
       - name: "[vanillapdf→qpdf] Check the structure of the signed files"
         run: |
           for file in /tmp/vp_rsa.pdf /tmp/vp_dsa.pdf /tmp/vp_ec.pdf /tmp/vp_ed25519.pdf \
-                      /tmp/vp_rsa_sha3_256.pdf /tmp/vp_rsa_sha3_512.pdf /tmp/vp_ec_sha3_384.pdf; do
+                      /tmp/vp_rsa_sha3_256.pdf /tmp/vp_rsa_sha3_512.pdf /tmp/vp_ec_sha3_384.pdf \
+                      /tmp/vp_custom.pdf /tmp/vp_observer.pdf /tmp/vp_observer_p1.pdf /tmp/vp_observer_p2.pdf /tmp/vp_observer_p3.pdf; do
             echo "== $file"
             qpdf --check "$file"
           done

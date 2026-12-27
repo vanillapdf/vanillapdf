@@ -17,6 +17,7 @@ set(VANILLAPDF_BENCHMARK_SOURCES
     filters.cpp
     io_strategy.cpp
     objects.cpp
+    outline.cpp
     page_tree.cpp
     tokenizer_stream.cpp
     xref.cpp

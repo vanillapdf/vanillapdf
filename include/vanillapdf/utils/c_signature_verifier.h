@@ -37,14 +37,14 @@ extern "C"
     typedef enum {
         SignatureStatus_Undefined = 0,          /**< Status not set (uninitialized) */
         SignatureStatus_Valid,                  /**< Signature is cryptographically valid */
-        SignatureStatus_Invalid,                /**< Signature verification failed */
+        SignatureStatus_Invalid,                /**< The signature value does not match the signed bytes: the document was changed after signing, or the signature was not made with the signer key */
         SignatureStatus_CertificateExpired,     /**< Certificate has expired */
         SignatureStatus_CertificateNotYetValid, /**< Certificate not yet valid */
         SignatureStatus_CertificateRevoked,     /**< Certificate has been revoked. Returned only with \ref SignatureVerificationSettings_SetCheckRevocationFlag */
         SignatureStatus_CertificateUntrusted,   /**< Certificate chain not trusted */
         SignatureStatus_DocumentModified,       /**< Document modified after signing */
         SignatureStatus_WeakAlgorithm,          /**< Weak digest algorithm (MD5, SHA1) */
-        SignatureStatus_MissingCertificate,     /**< Signature missing certificate */
+        SignatureStatus_MissingCertificate,     /**< The CMS does not carry the signer certificate, so the signature cannot be checked */
         SignatureStatus_Unknown,                /**< Unable to determine status */
 
         /**
@@ -54,7 +54,9 @@ extern "C"
         * (expired, not yet valid, or with a signature that does not verify).
         * The message of the result names the reason.
         */
-        SignatureStatus_RevocationUnknown
+        SignatureStatus_RevocationUnknown,
+
+        SignatureStatus_MalformedSignature      /**< Signature value or byte range cannot be read, so tampering is neither proven nor excluded */
     } SignatureVerificationStatusType;
 
     /**
@@ -254,6 +256,20 @@ extern "C"
 
     /**
     * \brief Get overall verification status
+    *
+    * Only \ref SignatureStatus_Invalid proves that the signed bytes do not
+    * match the signature. The verification reports these cases separately:
+    * - \ref SignatureStatus_MalformedSignature: the /Contents is not a CMS
+    *   SignedData with at least one signer, a signature dictionary has no
+    *   /ByteRange or /Contents, the /ByteRange is not an even number of
+    *   integers, lies outside of the file, or has ranges that overlap or do
+    *   not ascend, the /Contents is not a hexadecimal string, or the signature
+    *   cannot be checked: an algorithm that is not available, for example MD2
+    *   or MD4 without the OpenSSL legacy provider, or a missing signed attribute.
+    * - \ref SignatureStatus_MissingCertificate: the CMS does not carry the
+    *   certificate of the signer, so there is no key to check the signature with.
+    * - \ref SignatureStatus_Unknown: the signed data is larger than 2 GB, which
+    *   the verification cannot read in one piece.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationResult_GetStatus(
         SignatureVerificationResultHandle* handle,
@@ -272,6 +288,9 @@ extern "C"
 
     /**
     * \brief Check if signature is cryptographically valid
+    *
+    * False also when the signature could not be checked. Use
+    * \ref SignatureVerificationResult_GetStatus to tell the cases apart.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationResult_IsSignatureValid(
         SignatureVerificationResultHandle* handle,
@@ -280,6 +299,13 @@ extern "C"
 
     /**
     * \brief Check if document bytes are intact (ByteRange matches)
+    *
+    * True only when the signed bytes were checked and match the signature.
+    * False does not mean that the document changed: only with
+    * \ref SignatureStatus_Invalid it does. With
+    * \ref SignatureStatus_MalformedSignature, \ref SignatureStatus_MissingCertificate
+    * or \ref SignatureStatus_Unknown the bytes could not be checked, and
+    * whether they changed is not known.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationResult_IsDocumentIntact(
         SignatureVerificationResultHandle* handle,

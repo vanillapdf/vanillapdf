@@ -28,6 +28,10 @@ generate_test_fixtures_header(
         "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/hybrid-xref.pdf"
         "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/certified-no-changes.pdf"
         "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/certified-form-filling.pdf"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/signatures/signed-data-without-certificates.der"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/signatures/signed-data-without-signers.der"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/signatures/data-content-info.der"
+        "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/signatures/signed-data-md4.der"
 )
 
 # Include directory for generated header
@@ -68,6 +72,7 @@ set(VANILLAPDF_UNITTEST_SOURCES
     name_dictionary_test.cpp
     outline_test.cpp
     io_strategy_test.cpp
+    long_path_test.cpp
     license_info_test.cpp
     library_info_test.cpp
     content_stream_test.cpp

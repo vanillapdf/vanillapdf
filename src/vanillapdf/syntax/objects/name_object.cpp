@@ -76,6 +76,15 @@ NameObjectPtr NameObject::CreateFromEncoded(std::string_view value) {
 
 }
 
+NameObjectPtr NameObject::CreateUnchecked(std::string_view value) {
+    NameObjectPtr result;
+
+    result->SetValueUnchecked(value);
+    result->SetInitialized();
+
+    return result;
+}
+
 NameObjectPtr NameObject::CreateFromDecoded(BufferPtr value) {
     auto str = value->ToStringView();
     return CreateFromDecoded(str);
@@ -104,6 +113,15 @@ void NameObject::SetValue(BufferPtr value) {
 }
 
 void NameObject::SetValue(std::string_view value) {
+    auto nul_position = value.find('\0');
+    if (nul_position != std::string_view::npos) {
+        LOG_ERROR_AND_THROW(InvalidParameterException, "Name object cannot contain a NUL byte, found at offset {}", nul_position);
+    }
+
+    SetValueUnchecked(value);
+}
+
+void NameObject::SetValueUnchecked(std::string_view value) {
     _value->assign(value.begin(), value.end());
     _value->SetInitialized();
 
@@ -134,7 +152,8 @@ void NameObject::ToPdfStreamInternal(IOutputStreamPtr output) const {
 
 NameObject* NameObject::Clone(void) const {
     std::unique_ptr<NameObject> result(pdf_new NameObject());
-    result->SetValue(_value->Clone());
+    auto value_view = _value->ToStringView();
+    result->SetValueUnchecked(value_view);
 
     CloneBaseProperties(result.get());
     return result.release();
