@@ -652,17 +652,28 @@ TEST(DigitalSignatureVerification, SignatureWithoutSubFilterIsVerified) {
     EXPECT_EQ(status, SignatureStatus_Valid);
 }
 
-class UnsupportedSubFilter : public ::testing::TestWithParam<const char*> {
+struct UnsupportedSubFilterParam {
+    UnsupportedSubFilterParam(const char* name, const char* sub_filter)
+        : name(name), sub_filter(sub_filter) {
+    }
+
+    const char* name;
+    const char* sub_filter;
+};
+
+class UnsupportedSubFilter : public ::testing::TestWithParam<UnsupportedSubFilterParam> {
 };
 
 // The library writes any declared /SubFilter over its detached CMS, so the
 // verification has to decide by the declaration and not by the value
 TEST_P(UnsupportedSubFilter, IsReportedAsUnsupported) {
+    auto param = GetParam();
+
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
     HandleGuard<FileHandle, File_Release> signed_file;
     HandleGuard<DocumentHandle, Document_Release> signed_document;
     HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
-    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(GetParam(), signed_stream, signed_file, signed_document, digital_signature));
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(param.sub_filter, signed_stream, signed_file, signed_document, digital_signature));
 
     SignatureVerificationStatusType status = SignatureStatus_Undefined;
     ASSERT_NO_FATAL_FAILURE(VerifyWithSignerTrusted(digital_signature, signed_document, &status));
@@ -672,16 +683,13 @@ TEST_P(UnsupportedSubFilter, IsReportedAsUnsupported) {
 INSTANTIATE_TEST_SUITE_P(
     DigitalSignatureVerification,
     UnsupportedSubFilter,
-    ::testing::Values("adbe.pkcs7.sha1", "adbe.x509.rsa_sha1", "ETSI.RFC3161"),
-    [](const ::testing::TestParamInfo<const char*>& info) {
-        std::string name = info.param;
-        for (auto& character : name) {
-            if (character == '.') {
-                character = '_';
-            }
-        }
-
-        return name;
+    ::testing::Values(
+        UnsupportedSubFilterParam("adbe_pkcs7_sha1", "adbe.pkcs7.sha1"),
+        UnsupportedSubFilterParam("adbe_x509_rsa_sha1", "adbe.x509.rsa_sha1"),
+        UnsupportedSubFilterParam("ETSI_RFC3161", "ETSI.RFC3161")
+    ),
+    [](const ::testing::TestParamInfo<UnsupportedSubFilterParam>& info) {
+        return std::string(info.param.name);
     }
 );
 
