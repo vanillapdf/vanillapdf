@@ -1596,6 +1596,50 @@ TEST(SignatureVerifier, ChangedDataStillReportsSigner) {
     EXPECT_GT(chain_count, 0);
 }
 
+// A common name stored as a BMPString (two bytes per character) is reported
+// as UTF-8 text, not as its raw bytes. The name of Test_BMPString.pfx holds
+// characters beyond Latin-1, so OpenSSL wrote it as a BMPString, see
+// scripts/generate_bmpstring_certificate.py
+TEST(SignatureVerifier, BMPStringCommonNameIsReportedAsUtf8) {
+    const std::string message = "Hello, World!";
+
+    // "Test_BMPString Žluťoučký kůň" in UTF-8, escaped so the source
+    // encoding does not matter
+    const char* expected_common_name =
+        "Test_BMPString "
+        "\xC5\xBD" "lu" "\xC5\xA5" "ou" "\xC4\x8D" "k" "\xC3\xBD" " "
+        "k" "\xC5\xAF" "\xC5\x88";
+
+    HandleGuard<BufferHandle, Buffer_Release> pkcs12_buffer;
+    HandleGuard<PKCS12KeyHandle, PKCS12Key_Release> pkcs12_key;
+    HandleGuard<SigningKeyHandle, SigningKey_Release> signing_key;
+    HandleGuard<BufferHandle, Buffer_Release> message_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> signature_buffer;
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> trust_store;
+    HandleGuard<SignatureVerificationResultHandle, SignatureVerificationResult_Release> verify_result;
+
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(TEST_BMPSTRING_CERTIFICATE),
+                                     TEST_BMPSTRING_CERTIFICATE_SIZE, pkcs12_buffer.out()),
+              VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PKCS12Key_CreateFromBuffer(pkcs12_buffer, "test", pkcs12_key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PKCS12Key_ToSigningKey(pkcs12_key, signing_key.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Buffer_CreateFromData(message.data(), message.size(), message_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(SigningKey_SignInitialize(signing_key, MessageDigestAlgorithmType_SHA256), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SigningKey_SignUpdate(signing_key, message_buffer), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SigningKey_SignFinal(signing_key, signature_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SigningKey_SignCleanup(signing_key), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(TrustedCertificateStore_Create(trust_store.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureVerifier_Verify(message_buffer, signature_buffer, trust_store, nullptr, verify_result.out()),
+              VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<BufferHandle, Buffer_Release> common_name;
+    ASSERT_EQ(SignatureVerificationResult_GetSignerCommonName(verify_result, common_name.out()), VANILLAPDF_ERROR_SUCCESS);
+    ExpectBufferContent(common_name, expected_common_name);
+}
+
 // Only a mismatch of the signed bytes is Invalid. A value that is no CMS
 // proves nothing about the signed bytes and is reported separately.
 TEST(SignatureVerifier, MalformedValueAndChangedDataAreReportedSeparately) {
