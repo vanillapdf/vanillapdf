@@ -55,7 +55,7 @@ NameObjectPtr ParserUtils::CreateName(TokenPtr token) {
     assert(token->GetType() == Token::Type::NAME_OBJECT && "Expected name token type");
 
     auto buffer = token->ValueView();
-    return NameObject::CreateFromDecoded(buffer);
+    return NameObject::CreateUnchecked(buffer);
 }
 
 HexadecimalStringObjectPtr ParserUtils::CreateHexString(TokenPtr token) {
