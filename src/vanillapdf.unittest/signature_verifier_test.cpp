@@ -1,6 +1,7 @@
 #include "unittest.h"
 #include "test_data.h"
 #include "test_certificates.h"
+#include "test_fixtures.h"
 #include "handle_guard.h"
 
 #include <cstring>
@@ -1652,6 +1653,48 @@ TEST(SignatureVerifier, MalformedValueAndChangedDataAreReportedSeparately) {
     boolean_type changed_signature_valid = VANILLAPDF_RV_TRUE;
     ASSERT_EQ(SignatureVerificationResult_IsSignatureValid(changed_result, &changed_signature_valid), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_EQ(changed_signature_valid, VANILLAPDF_RV_FALSE);
+}
+
+// Verifies the raw signature of a message with an empty trust store
+static void VerifyMessage(const std::string& message, const unsigned char* signature, size_t signature_size, SignatureVerificationStatusType* status, boolean_type* is_document_intact) {
+    HandleGuard<BufferHandle, Buffer_Release> message_buffer;
+    HandleGuard<BufferHandle, Buffer_Release> signature_buffer;
+    HandleGuard<TrustedCertificateStoreHandle, TrustedCertificateStore_Release> trust_store;
+    HandleGuard<SignatureVerificationResultHandle, SignatureVerificationResult_Release> verify_result;
+
+    ASSERT_EQ(Buffer_CreateFromData(message.data(), message.size(), message_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Buffer_CreateFromData(reinterpret_cast<string_type>(signature), signature_size, signature_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(TrustedCertificateStore_Create(trust_store.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(SignatureVerifier_Verify(message_buffer, signature_buffer, trust_store, nullptr, verify_result.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureVerificationResult_GetStatus(verify_result, status), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SignatureVerificationResult_IsDocumentIntact(verify_result, is_document_intact), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Without the signer certificate there is no key to check the signature with,
+// which proves nothing about the signed bytes
+TEST(SignatureVerifier, SignatureWithoutSignerCertificateIsMissingCertificate) {
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    boolean_type is_document_intact = VANILLAPDF_RV_TRUE;
+    ASSERT_NO_FATAL_FAILURE(VerifyMessage("Hello, World!", SIGNED_DATA_WITHOUT_CERTIFICATES_DER, SIGNED_DATA_WITHOUT_CERTIFICATES_DER_SIZE, &status, &is_document_intact));
+    EXPECT_EQ(status, SignatureStatus_MissingCertificate);
+    EXPECT_EQ(is_document_intact, VANILLAPDF_RV_FALSE);
+}
+
+// A ContentInfo of the type Data carries no signature
+TEST(SignatureVerifier, CmsThatIsNoSignedDataIsMalformed) {
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    boolean_type is_document_intact = VANILLAPDF_RV_TRUE;
+    ASSERT_NO_FATAL_FAILURE(VerifyMessage("Hello, World!", DATA_CONTENT_INFO_DER, DATA_CONTENT_INFO_DER_SIZE, &status, &is_document_intact));
+    EXPECT_EQ(status, SignatureStatus_MalformedSignature);
+}
+
+// A SignedData without a SignerInfo carries no signature value to check
+TEST(SignatureVerifier, SignedDataWithoutSignerIsMalformed) {
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    boolean_type is_document_intact = VANILLAPDF_RV_TRUE;
+    ASSERT_NO_FATAL_FAILURE(VerifyMessage("Hello, World!", SIGNED_DATA_WITHOUT_SIGNERS_DER, SIGNED_DATA_WITHOUT_SIGNERS_DER_SIZE, &status, &is_document_intact));
+    EXPECT_EQ(status, SignatureStatus_MalformedSignature);
 }
 
 // DigitalSignatureExtensions Tests

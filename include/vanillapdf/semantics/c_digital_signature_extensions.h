@@ -33,7 +33,8 @@ extern "C"
     * 5. Returns comprehensive verification result
     *
     * A signature without /ByteRange or /Contents, with a /ByteRange that is not
-    * an even number of integers or that lies outside of the file, or with a
+    * an even number of integers, that lies outside of the file or whose ranges
+    * overlap or do not ascend, or with a
     * /Contents that is not a hexadecimal string, returns
     * \ref SignatureStatus_MalformedSignature with \ref VANILLAPDF_ERROR_SUCCESS,
     * so the caller can tell it from tampering.
