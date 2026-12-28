@@ -68,7 +68,18 @@ private:
 
     PageObjectPtr GetCachedPage(types::size_type page_number) const;
     void InvalidatePageCache();
+
+    // Builds the page cache and the page numbers. Both are stored only when
+    // the walk completes, so a walk that throws leaves no partial cache.
     void BuildPageCache() const;
+
+    // Walks the page tree and returns the page dictionaries in document
+    // order. Throws ParseException when a Pages node is reached twice.
+    std::vector<syntax::DictionaryObjectPtr> CollectPages() const;
+
+    // The page number of each page. A page listed twice keeps its first
+    // page number.
+    static PageNumberMap CreatePageNumbers(const std::vector<syntax::DictionaryObjectPtr>& pages);
 
     // Page numbers count leaf pages across the whole tree, while Kids arrays
     // are per node - the two only coincide on a completely flat tree. This

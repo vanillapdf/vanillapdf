@@ -23,30 +23,25 @@ types::size_type PageTree::PageCount(void) const {
 
 
 void PageTree::BuildPageCache() const {
-    auto root = make_deferred<PageTreeNode>(_obj);
-    auto root_kids = root->Kids();
-    auto root_count = root_kids->GetSize();
+    auto page_cache = CollectPages();
+    auto page_numbers = CreatePageNumbers(page_cache);
 
+    m_page_cache = page_cache;
+    m_page_numbers = page_numbers;
+    m_cache_built = true;
+}
+
+std::vector<DictionaryObjectPtr> PageTree::CollectPages() const {
     VisitedNodeMap visited;
 
-    // Seed the stack with root's children in reverse so the first child is on top.
-    // A Pages node is marked when it is pushed, by the /Kids entry that leads to it.
+    // The walk starts at the root, which is not marked: it is not reached
+    // through /Kids. A Pages node is marked when it is pushed, by the /Kids
+    // entry that leads to it.
     std::vector<PageNodeBasePtr> stack;
-    for (auto i = root_count; i > 0; i -= 1) {
-        auto kid = root_kids->GetValue(i - 1);
-        if (kid->GetNodeType() == PageNodeBase::NodeType::Tree) {
-            MarkKidVisited(_obj, i - 1, visited);
-        }
+    auto root = make_deferred<PageTreeNode>(_obj);
+    stack.push_back(root);
 
-        stack.push_back(kid);
-    }
-
-    // The pages and their numbers are collected aside and stored only when
-    // the walk completes, so a walk that throws does not leave a partial
-    // cache behind
-    std::vector<DictionaryObjectPtr> page_cache;
-    PageNumberMap page_numbers;
-
+    std::vector<DictionaryObjectPtr> result;
     while (!stack.empty()) {
         auto node = stack.back();
         stack.pop_back();
@@ -55,6 +50,7 @@ void PageTree::BuildPageCache() const {
             auto tree = ConvertUtils<PageNodeBasePtr>::ConvertTo<PageTreeNodePtr>(node);
             auto tree_object = tree->GetObject();
 
+            // The kids are pushed in reverse, so the first kid is on top
             auto kids = tree->Kids();
             auto count = kids->GetSize();
             for (auto i = count; i > 0; i -= 1) {
@@ -70,17 +66,24 @@ void PageTree::BuildPageCache() const {
 
         auto page = ConvertUtils<PageNodeBasePtr>::ConvertTo<PageObjectPtr>(node);
         auto page_dictionary = page->GetObject();
-        page_cache.push_back(page_dictionary);
-
-        // A page listed twice keeps its first page number
-        auto page_count = page_cache.size();
-        auto page_number = ValueConvertUtils::SafeConvert<types::size_type>(page_count);
-        page_numbers.emplace(page_dictionary, page_number);
+        result.push_back(page_dictionary);
     }
 
-    m_page_cache = page_cache;
-    m_page_numbers = page_numbers;
-    m_cache_built = true;
+    return result;
+}
+
+PageTree::PageNumberMap PageTree::CreatePageNumbers(const std::vector<DictionaryObjectPtr>& pages) {
+    PageNumberMap result;
+
+    auto page_count = pages.size();
+    for (decltype(page_count) i = 0; i < page_count; i++) {
+        auto page_number = ValueConvertUtils::SafeConvert<types::size_type>(i + 1);
+
+        // A page listed twice keeps its first page number
+        result.emplace(pages[i], page_number);
+    }
+
+    return result;
 }
 
 PageObjectPtr PageTree::GetCachedPage(types::size_type page_number) const {
