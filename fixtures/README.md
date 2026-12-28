@@ -25,6 +25,7 @@ corpus with per-file provenance instead.
 | `certified-no-changes.pdf`, `certified-form-filling.pdf` | vanillapdf-generated: `nested-pages.pdf` with a certification signature (`/DocMDP`) by pyHanko, as an incremental update, with the test key `certificates/Test_EC384_SHA512.pfx`. The access permissions are `/P 1` (no changes) and `/P 2` (form filling and signing). For the incremental signing tests. The writer cannot produce a certification signature | `python scripts/generate_certified_fixtures.py`, with pyHanko |
 | `objstm-self-contained.pdf` | vanillapdf-authored, a deliberately broken PDF whose cross-reference stream (ASCIIHex encoded, so the file stays readable) places object stream 3 inside itself, for the object stream cycle tests | hand-authored |
 | `nesting-too-deep.pdf` | vanillapdf-generated, a valid PDF whose object 4 holds 10,000 nested arrays and dictionaries, beyond the parser nesting limit (`VANILLAPDF_MAX_NESTING_DEPTH`), for the tests of [#801](https://github.com/vanillapdf/vanillapdf/issues/801): a read of object 4 fails, an incremental update succeeds. The limit is specific to vanillapdf, so the file does not go into the testdata corpus | `python scripts/generate_nesting_fixtures.py` |
+| `page-tree-cycle.pdf`, `page-tree-shared-node.pdf` | vanillapdf-authored, deliberately broken page trees for the cycle tests of [#802](https://github.com/vanillapdf/vanillapdf/issues/802): the Pages node 4 lists itself in `/Kids`, and the root lists the Pages node 3 twice. Page access fails with a parse error by design, so they are expected failures, which the corpus run cannot hold (it reads every page) | `python scripts/generate_page_tree_fixtures.py` |
 | `flat-pages.pdf` | 1,450 empty pages in a flat `/Pages` tree, for the page-tree benchmark | `vanillapdf.tools generate -d fixtures/flat-pages.pdf -p 1450` |
 | `outline-named-destinations.pdf` | vanillapdf-authored, 500 empty pages in a nested page tree and an outline of 500 bookmarks, each going to a named destination of a `/Dests` name tree (10 leaves of 50 names, with `/Limits`), for the outline benchmark | `python scripts/generate_outline_fixtures.py` |
 | `sample-document.pdf` | A feature-rich document: standard PDF fonts (not embedded), a procedurally drawn image, an underline, internal + external links, and a table | `python scripts/generate_sample_documents.py` |
@@ -43,7 +44,9 @@ corpus with per-file provenance instead.
 - `vanillapdf.unittest` — `certificates/*.pfx`, `certificates/*.der`, `certificates/*.crl`, `indirect-stream-length.pdf`, `indirect-stream-filter.pdf`, `indirect-stream-filter-array.pdf`, `xref-stream-objstm.pdf`, `hybrid-xref.pdf`, `certified-no-changes.pdf`, `certified-form-filling.pdf` and `signatures/*.der`, compiled into headers.
 - `vanillapdf.tools` ctests — all five PDFs for the `remove_page` sanity tests,
   `objstm-self-contained.pdf` for the `validate` structural error test,
-  `nesting-too-deep.pdf` for the `print_object` and `incremental` nesting limit tests, and
+  `nesting-too-deep.pdf` for the `print_object` and `incremental` nesting limit tests,
+  `page-tree-cycle.pdf` and `page-tree-shared-node.pdf` for the `extract` and
+  `remove_page` page tree cycle tests, and
   `certificate-encrypted/*.pdf` for the `decrypt` tests (the RC2 envelopes only
   with `VANILLAPDF_ENABLE_OPENSSL_LEGACY_PROVIDER`).
 - `signature-interop-check` workflow — signs a fixture with `certificates/*.pfx`, and signs `certified-form-filling.pdf` and `certified-no-changes.pdf` to check the certification permissions.

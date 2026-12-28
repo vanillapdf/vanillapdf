@@ -5,6 +5,7 @@
 #include "syntax/files/file.h"
 #include "utils/observable_interface.h"
 
+#include <map>
 #include <memory>
 #include <unordered_map>
 
@@ -216,7 +217,8 @@ private:
 
     void ApplyWatermark(FilePtr destination);
     DictionaryObjectPtr AddWatermarkFont(FilePtr destination);
-    void ApplyWatermarkPageNode(DictionaryObjectPtr obj, DictionaryObjectPtr watermark_font);
+    void ApplyWatermarkPageKids(DictionaryObjectPtr obj, DictionaryObjectPtr watermark_font, std::map<IndirectReferenceId, bool>& visited);
+    void ApplyWatermarkPageNode(DictionaryObjectPtr obj, DictionaryObjectPtr watermark_font, std::map<IndirectReferenceId, bool>& visited);
     void ApplyWatermarkPrependSave(StreamObjectPtr obj);
     void ApplyWatermarkContentStream(StreamObjectPtr obj, ArrayObjectPtr<RealObjectPtr> media_box, const std::string& watermark_font);
 

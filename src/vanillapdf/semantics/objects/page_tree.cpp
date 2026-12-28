@@ -23,41 +23,67 @@ types::size_type PageTree::PageCount(void) const {
 
 
 void PageTree::BuildPageCache() const {
-    auto root = make_deferred<PageTreeNode>(_obj);
-    auto root_kids = root->Kids();
-    auto root_count = root_kids->GetSize();
+    auto page_cache = CollectPages();
+    auto page_numbers = CreatePageNumbers(page_cache);
 
-    // Seed the stack with root's children in reverse so the first child is on top.
+    m_page_cache = page_cache;
+    m_page_numbers = page_numbers;
+    m_cache_built = true;
+}
+
+std::vector<DictionaryObjectPtr> PageTree::CollectPages() const {
+    VisitedNodeMap visited;
+
+    // The walk starts at the root, which is not marked: it is not reached
+    // through /Kids. A Pages node is marked when it is pushed, by the /Kids
+    // entry that leads to it.
     std::vector<PageNodeBasePtr> stack;
-    for (auto i = root_count; i > 0; i -= 1) {
-        stack.push_back(root_kids->GetValue(i - 1));
-    }
+    auto root = make_deferred<PageTreeNode>(_obj);
+    stack.push_back(root);
 
+    std::vector<DictionaryObjectPtr> result;
     while (!stack.empty()) {
         auto node = stack.back();
         stack.pop_back();
 
         if (node->GetNodeType() == PageNodeBase::NodeType::Tree) {
             auto tree = ConvertUtils<PageNodeBasePtr>::ConvertTo<PageTreeNodePtr>(node);
+            auto tree_object = tree->GetObject();
+
+            // The kids are pushed in reverse, so the first kid is on top
             auto kids = tree->Kids();
             auto count = kids->GetSize();
             for (auto i = count; i > 0; i -= 1) {
-                stack.push_back(kids->GetValue(i - 1));
+                auto kid = kids->GetValue(i - 1);
+                if (kid->GetNodeType() == PageNodeBase::NodeType::Tree) {
+                    MarkKidVisited(tree_object, i - 1, visited);
+                }
+
+                stack.push_back(kid);
             }
             continue;
         }
 
         auto page = ConvertUtils<PageNodeBasePtr>::ConvertTo<PageObjectPtr>(node);
         auto page_dictionary = page->GetObject();
-        m_page_cache.push_back(page_dictionary);
-
-        // A page listed twice keeps its first page number
-        auto page_count = m_page_cache.size();
-        auto page_number = ValueConvertUtils::SafeConvert<types::size_type>(page_count);
-        m_page_numbers.emplace(page_dictionary, page_number);
+        result.push_back(page_dictionary);
     }
 
-    m_cache_built = true;
+    return result;
+}
+
+PageTree::PageNumberMap PageTree::CreatePageNumbers(const std::vector<DictionaryObjectPtr>& pages) {
+    PageNumberMap result;
+
+    auto page_count = pages.size();
+    for (decltype(page_count) i = 0; i < page_count; i++) {
+        auto page_number = ValueConvertUtils::SafeConvert<types::size_type>(i + 1);
+
+        // A page listed twice keeps its first page number
+        result.emplace(pages[i], page_number);
+    }
+
+    return result;
 }
 
 PageObjectPtr PageTree::GetCachedPage(types::size_type page_number) const {
@@ -120,22 +146,27 @@ PageTreeNodePtr PageTree::FindPageParent(types::size_type page_number, types::si
     auto parent_node = root;
 
     types::size_type current_page_number = 0;
-    if (!FindPageParentInternal(root, page_number, current_page_number, parent_node, kid_index)) {
+    VisitedNodeMap visited;
+    if (!FindPageParentInternal(root, page_number, current_page_number, parent_node, kid_index, visited)) {
         LOG_ERROR_AND_THROW(OutOfRangeException, "Page number was not found: {}", page_number);
     }
 
     return parent_node;
 }
 
-bool PageTree::FindPageParentInternal(PageTreeNodePtr node, types::size_type page_number, types::size_type& current_page_number, PageTreeNodePtr& parent_node, types::size_type& kid_index) const {
+bool PageTree::FindPageParentInternal(PageTreeNodePtr node, types::size_type page_number, types::size_type& current_page_number, PageTreeNodePtr& parent_node, types::size_type& kid_index, VisitedNodeMap& visited) const {
+    auto node_object = node->GetObject();
+
     auto kids = node->Kids();
     auto count = kids->GetSize();
     for (decltype(count) i = 0; i < count; ++i) {
         auto kid = kids->GetValue(i);
 
         if (kid->GetNodeType() == PageNodeBase::NodeType::Tree) {
+            MarkKidVisited(node_object, i, visited);
+
             auto tree_node = ConvertUtils<PageNodeBasePtr>::ConvertTo<PageTreeNodePtr>(kid);
-            if (FindPageParentInternal(tree_node, page_number, current_page_number, parent_node, kid_index)) {
+            if (FindPageParentInternal(tree_node, page_number, current_page_number, parent_node, kid_index, visited)) {
                 return true;
             }
             continue;
@@ -255,10 +286,11 @@ void PageTree::Remove(types::size_type page_index) {
 
 void PageTree::UpdateKidsCount() {
     auto root = make_deferred<PageTreeNode>(_obj);
-    UpdateKidsCount(root);
+    VisitedNodeMap visited;
+    UpdateKidsCount(root, visited);
 }
 
-types::size_type PageTree::UpdateKidsCount(PageNodeBasePtr node) {
+types::size_type PageTree::UpdateKidsCount(PageNodeBasePtr node, VisitedNodeMap& visited) {
 
     // Do nothing for page objects
     if (node->GetNodeType() == PageNodeBase::NodeType::Object) {
@@ -268,6 +300,7 @@ types::size_type PageTree::UpdateKidsCount(PageNodeBasePtr node) {
     if (node->GetNodeType() == PageNodeBase::NodeType::Tree) {
         auto tree_node = ConvertUtils<PageNodeBasePtr>::ConvertTo<PageTreeNodePtr>(node);
         auto tree_node_object = tree_node->GetObject();
+
         auto kid_count_object = tree_node_object->FindAs<IntegerObjectPtr>(constant::Name::Count);
 
         // Walk by index rather than with iterators - the array locks each
@@ -278,7 +311,11 @@ types::size_type PageTree::UpdateKidsCount(PageNodeBasePtr node) {
         auto kids_size = kids->GetSize();
         for (decltype(kids_size) i = 0; i < kids_size; ++i) {
             auto kid = kids->GetValue(i);
-            kid_count += UpdateKidsCount(kid);
+            if (kid->GetNodeType() == PageNodeBase::NodeType::Tree) {
+                MarkKidVisited(tree_node_object, i, visited);
+            }
+
+            kid_count += UpdateKidsCount(kid, visited);
         }
 
         // Update the kid count
@@ -297,6 +334,28 @@ ArrayObjectPtr<IndirectReferenceObjectPtr> PageTree::GetKidsInternal(DictionaryO
     }
 
     return node_dictionary->FindAs<ArrayObjectPtr<IndirectReferenceObjectPtr>>(constant::Name::Kids);
+}
+
+void PageTree::MarkKidVisited(DictionaryObjectPtr node_dictionary, types::size_type kid_index, VisitedNodeMap& visited) {
+    auto kids = node_dictionary->FindAs<MixedArrayObjectPtr>(constant::Name::Kids);
+    auto kid_entry = kids->GetValue(kid_index);
+
+    // A /Kids entry shall be an indirect reference, but a malformed file can
+    // hold a direct dictionary. It is not tracked: a cycle has to pass through
+    // a reference, so it still repeats an indirect /Kids entry.
+    if (!ObjectUtils::IsType<IndirectReferenceObjectPtr>(kid_entry)) {
+        return;
+    }
+
+    auto kid_reference = ObjectUtils::ConvertTo<IndirectReferenceObjectPtr>(kid_entry);
+    auto kid_id = kid_reference->GetReferencedId();
+
+    auto found = visited.find(kid_id);
+    if (found != visited.end() && found->second) {
+        LOG_ERROR_AND_THROW(syntax::ParseException, "The page tree reaches the node {} {} R more than once, in a cycle or from two parents", kid_id.obj_number, kid_id.gen_number);
+    }
+
+    visited[kid_id] = true;
 }
 
 } // semantics

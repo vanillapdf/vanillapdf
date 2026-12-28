@@ -368,6 +368,37 @@ if(VANILLAPDF_ENABLE_TESTS)
         COMMAND vanillapdf.tools incremental -s "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/nesting-too-deep.pdf" -d "${CMAKE_CURRENT_BINARY_DIR}/incremental-nesting-too-deep.pdf"
     )
 
+    # page-tree-cycle.pdf: the Pages node 4 lists itself in /Kids, and
+    # page-tree-shared-node.pdf: the root lists the Pages node 3 twice. A walk of
+    # the page tree without a cycle check never ended (extract) or exhausted the
+    # stack (remove_page). Both walks now fail with a parse error. The tests match
+    # the log line of the library, which names the cause.
+    #
+    # See also: https://github.com/vanillapdf/vanillapdf/issues/802
+    add_test(
+        NAME "Tools.extract.page-tree-cycle"
+        COMMAND vanillapdf.tools extract -s "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/page-tree-cycle.pdf"
+    )
+    set_tests_properties("Tools.extract.page-tree-cycle" PROPERTIES
+        PASS_REGULAR_EXPRESSION "The page tree reaches the node 4 0 R more than once"
+    )
+
+    add_test(
+        NAME "Tools.remove_page.page-tree-cycle"
+        COMMAND vanillapdf.tools remove_page -s "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/page-tree-cycle.pdf" -d "${CMAKE_CURRENT_BINARY_DIR}/remove_page-page-tree-cycle.pdf" -n 1
+    )
+    set_tests_properties("Tools.remove_page.page-tree-cycle" PROPERTIES
+        PASS_REGULAR_EXPRESSION "The page tree reaches the node 4 0 R more than once"
+    )
+
+    add_test(
+        NAME "Tools.extract.page-tree-shared-node"
+        COMMAND vanillapdf.tools extract -s "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/page-tree-shared-node.pdf"
+    )
+    set_tests_properties("Tools.extract.page-tree-shared-node" PROPERTIES
+        PASS_REGULAR_EXPRESSION "The page tree reaches the node 3 0 R more than once"
+    )
+
     # Read tests using memory IO strategy (paths are relative to the fetched corpus)
     set(MEMORY_STRATEGY_TEST_FILES
         "example.pdf"
