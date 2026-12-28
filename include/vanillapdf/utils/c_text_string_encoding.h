@@ -45,7 +45,8 @@ extern "C"
 
     /**
     * \brief Detect the encoding of a PDF text string from its raw bytes.
-    * \param[in] data  Pointer to the raw PDF text string bytes.
+    * \param[in] data  Pointer to the raw PDF text string bytes. May be null
+    *                  when \p size is 0; empty data is PDFDocEncoding.
     * \param[in] size  Number of bytes in \p data.
     * \param[out] result The detected encoding type.
     * \ingroup group_utils

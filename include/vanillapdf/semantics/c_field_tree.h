@@ -129,7 +129,7 @@ extern "C"
     * here unchanged. The name is given with an explicit size rather than
     * as a NUL-terminated string because a partial name is a text string
     * that may legitimately contain U+0000, which UTF-8 encodes as a NUL
-    * byte.
+    * byte. A null pointer with size 0 is the empty name.
     *
     * The names are the ones the hierarchy walk produces - each field's
     * partial name appended to the name of the node whose /Kids reached it

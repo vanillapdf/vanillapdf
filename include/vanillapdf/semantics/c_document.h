@@ -149,7 +149,8 @@ extern "C"
     * through the document's own field hierarchy is what establishes that the
     * field belongs to this document and is reachable from the interactive
     * form. A name shared by several fields resolves to the first in document
-    * order, as with \ref FieldTree_FindField.
+    * order, as with \ref FieldTree_FindField. A null pointer with size 0 is
+    * the empty name.
     *
     * The document is written the same way as by \ref Document_Sign: as an
     * incremental update when it was opened from a file, so the signatures

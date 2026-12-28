@@ -242,7 +242,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION Document_SignField(DocumentHandle* 
 
     RETURN_ERROR_PARAM_VALUE_IF_NULL(document);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(file);
-    RETURN_ERROR_PARAM_VALUE_IF_NULL(qualified_name);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL_WITH_SIZE(qualified_name, size);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(signature_settings);
 
     try {

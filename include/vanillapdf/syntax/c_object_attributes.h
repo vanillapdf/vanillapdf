@@ -199,6 +199,8 @@ extern "C"
 
     /**
     * \brief Creates a new SerializationOverrideObjectAttribute instance with value specified in data and size
+    *
+    * The data may be a null pointer when the size is 0, which gives an empty value.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SerializationOverrideObjectAttribute_CreateFromData(string_type data, size_type size, SerializationOverrideObjectAttributeHandle** result);
 

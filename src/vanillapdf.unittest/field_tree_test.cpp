@@ -431,6 +431,19 @@ TEST(FieldTree, DirectDictionaryEntriesAreSkippedByBothViews) {
     EXPECT_EQ(FindFieldByName(sample.tree, "embedded", not_found.out()), VANILLAPDF_ERROR_OBJECT_MISSING);
 }
 
+// A null pointer with size 0 is the empty name, as Buffer_GetData returns it
+// for an empty buffer; a null pointer with a size is refused
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/814
+TEST(FieldTree, FindFieldTakesNullEmptyName) {
+    SampleHierarchy sample;
+    BuildSampleHierarchy(sample);
+
+    HandleGuard<FieldHandle, Field_Release> found;
+    EXPECT_EQ(FieldTree_FindField(sample.tree, nullptr, 0, found.out()), VANILLAPDF_ERROR_OBJECT_MISSING);
+    EXPECT_EQ(FieldTree_FindField(sample.tree, nullptr, 5, found.out()), VANILLAPDF_ERROR_PARAMETER_VALUE);
+}
+
 // --- Walking up ---
 
 // A nested field reports its group, a top-level field has no /Parent and
