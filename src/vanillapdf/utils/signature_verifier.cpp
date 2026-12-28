@@ -216,10 +216,22 @@ void SignatureVerifier::ExtractSignerCommonName(X509* signer_cert, SignatureVeri
     const X509_NAME_ENTRY* cn_entry = X509_NAME_get_entry(subject, cn_index);
     const ASN1_STRING* cn_string = X509_NAME_ENTRY_get_data(cn_entry);
 
-    const unsigned char* cn_data = ASN1_STRING_get0_data(cn_string);
-    auto cn_length = CryptoUtils::GetStringLength(cn_string);
+    // The common name can be any of the directory string types: UTF8String,
+    // PrintableString, T61String, BMPString (UCS-2) or UniversalString (UCS-4).
+    // Convert it to UTF-8, so a BMPString name does not come back as its raw
+    // two byte characters. The converted text is allocated by OpenSSL.
+    unsigned char* cn_utf8 = nullptr;
+    int cn_utf8_length = ASN1_STRING_to_UTF8(&cn_utf8, cn_string);
+    if (cn_utf8_length < 0) {
+        spdlog::warn("Failed to convert the common name of the signing certificate to UTF-8: {}", CryptoUtils::GetLastOpensslError());
+        return;
+    }
 
-    auto cn_buffer = make_deferred_container<Buffer>(cn_data, cn_length);
+    SCOPE_GUARD([cn_utf8]() { OPENSSL_free(cn_utf8); });
+
+    auto cn_utf8_length_converted = ValueConvertUtils::SafeConvert<size_t>(cn_utf8_length);
+
+    auto cn_buffer = make_deferred_container<Buffer>(cn_utf8, cn_utf8_length_converted);
     result->SetSignerCommonName(cn_buffer);
 }
 
