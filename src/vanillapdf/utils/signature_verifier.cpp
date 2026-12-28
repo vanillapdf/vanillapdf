@@ -647,7 +647,7 @@ SignatureVerificationResultPtr SignatureVerifier::Verify(
     // A memory BIO takes an int length. A longer length would wrap around,
     // and the signature would be checked against other bytes.
     auto signed_data_size = signed_data.size();
-    if (std::numeric_limits<int>::max() < signed_data_size) {
+    if (!ValueConvertUtils::IsInRange<int>(signed_data_size)) {
         LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::Unknown,
             "Signed data of {} bytes is larger than the {} bytes that can be verified", signed_data_size, std::numeric_limits<int>::max());
     }
