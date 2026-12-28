@@ -1971,7 +1971,12 @@ void FileWriter::ApplyWatermark(FilePtr destination) {
 void FileWriter::ApplyWatermarkPageKids(DictionaryObjectPtr obj, DictionaryObjectPtr watermark_font, std::map<IndirectReferenceId, bool>& visited) {
     auto kids = obj->FindAs<MixedArrayObjectPtr>(constant::Name::Kids);
 
-    for (auto kid_entry : kids) {
+    // Walk by index rather than with iterators - the array locks each
+    // GetValue, while its iterators point straight into the storage and
+    // are invalidated when another thread grows the array
+    auto kids_size = kids->GetSize();
+    for (decltype(kids_size) i = 0; i < kids_size; i++) {
+        auto kid_entry = kids->GetValue(i);
         auto kid = ObjectUtils::ConvertTo<DictionaryObjectPtr>(kid_entry);
 
         // A Pages node reached a second time is in a cycle, or is shared by
