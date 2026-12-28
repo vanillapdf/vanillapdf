@@ -289,6 +289,7 @@ TEST(DocumentSignatureSettings, SubFilterNullChecks) {
 
 // Signs an empty document with the test certificate and opens its signature
 static void SignAndOpenSignature(
+    const char* sub_filter_value,
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& signed_stream,
     HandleGuard<FileHandle, File_Release>& signed_file,
     HandleGuard<DocumentHandle, Document_Release>& signed_document,
@@ -296,6 +297,12 @@ static void SignAndOpenSignature(
 ) {
     HandleGuard<DocumentSignatureSettingsHandle, DocumentSignatureSettings_Release> settings;
     ASSERT_NO_FATAL_FAILURE(CreateSigningSettings(settings));
+
+    if (sub_filter_value != nullptr) {
+        HandleGuard<NameObjectHandle, NameObject_Release> sub_filter;
+        ASSERT_EQ(NameObject_CreateFromDecodedString(sub_filter_value, sub_filter.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(DocumentSignatureSettings_SetSubFilter(settings, sub_filter), VANILLAPDF_ERROR_SUCCESS);
+    }
 
     error_type sign_result = VANILLAPDF_ERROR_GENERAL;
     ASSERT_NO_FATAL_FAILURE(SignEmptyDocument(settings, signed_stream, &sign_result));
@@ -366,7 +373,7 @@ TEST(DigitalSignatureVerification, ChangedSignedBytesAreInvalid) {
     HandleGuard<FileHandle, File_Release> signed_file;
     HandleGuard<DocumentHandle, Document_Release> signed_document;
     HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
-    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(nullptr, signed_stream, signed_file, signed_document, digital_signature));
 
     auto first_length = GetByteRangeLength(digital_signature, 0);
     ASSERT_NO_FATAL_FAILURE(SetByteRangeValue(digital_signature, 0, false, first_length - 1));
@@ -382,7 +389,7 @@ TEST(DigitalSignatureVerification, ContentsThatAreNoCmsAreMalformed) {
     HandleGuard<FileHandle, File_Release> signed_file;
     HandleGuard<DocumentHandle, Document_Release> signed_document;
     HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
-    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(nullptr, signed_stream, signed_file, signed_document, digital_signature));
 
     HandleGuard<HexadecimalStringObjectHandle, HexadecimalStringObject_Release> contents;
     ASSERT_EQ(DigitalSignature_GetContents(digital_signature, contents.out()), VANILLAPDF_ERROR_SUCCESS);
@@ -419,7 +426,7 @@ TEST_P(ByteRangeOutsideOfFile, IsMalformed) {
     HandleGuard<FileHandle, File_Release> signed_file;
     HandleGuard<DocumentHandle, Document_Release> signed_document;
     HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
-    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(nullptr, signed_stream, signed_file, signed_document, digital_signature));
 
     ASSERT_NO_FATAL_FAILURE(SetByteRangeValue(digital_signature, param.range_index, param.set_offset, param.value));
 
@@ -503,7 +510,7 @@ static void ExpectMalformedWithEntry(const NameObjectHandle* key, ObjectHandle* 
     HandleGuard<FileHandle, File_Release> signed_file;
     HandleGuard<DocumentHandle, Document_Release> signed_document;
     HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
-    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(nullptr, signed_stream, signed_file, signed_document, digital_signature));
 
     ASSERT_NO_FATAL_FAILURE(ReplaceSignatureEntry(signed_document, key, value));
 
@@ -518,7 +525,7 @@ static void ExpectMalformedWithoutEntry(const NameObjectHandle* key) {
     HandleGuard<FileHandle, File_Release> signed_file;
     HandleGuard<DocumentHandle, Document_Release> signed_document;
     HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
-    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(nullptr, signed_stream, signed_file, signed_document, digital_signature));
 
     ASSERT_NO_FATAL_FAILURE(RemoveSignatureEntry(signed_document, key));
 
@@ -564,7 +571,7 @@ TEST(DigitalSignatureVerification, OverlappingByteRangesAreMalformed) {
     HandleGuard<FileHandle, File_Release> signed_file;
     HandleGuard<DocumentHandle, Document_Release> signed_document;
     HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
-    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(signed_stream, signed_file, signed_document, digital_signature));
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(nullptr, signed_stream, signed_file, signed_document, digital_signature));
 
     // The second range starts at the start of the file, inside of the first range
     ASSERT_NO_FATAL_FAILURE(SetByteRangeValue(digital_signature, 1, true, 0));
@@ -623,6 +630,68 @@ TEST(DigitalSignatureVerification, ContentsThatAreNoStringAreMalformed) {
     ASSERT_NO_FATAL_FAILURE(CreateIntegerObject(0, contents));
     ASSERT_NO_FATAL_FAILURE(ExpectMalformedWithEntry(NameConstant_Contents, contents));
 }
+
+TEST(DigitalSignatureVerification, SubFilterThatIsNoNameIsMalformed) {
+    HandleGuard<ObjectHandle, Object_Release> sub_filter;
+    ASSERT_NO_FATAL_FAILURE(CreateIntegerObject(0, sub_filter));
+    ASSERT_NO_FATAL_FAILURE(ExpectMalformedWithEntry(NameConstant_SubFilter, sub_filter));
+}
+
+// The /SubFilter is optional. Without it the value is checked as a detached CMS.
+TEST(DigitalSignatureVerification, SignatureWithoutSubFilterIsVerified) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    HandleGuard<FileHandle, File_Release> signed_file;
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(nullptr, signed_stream, signed_file, signed_document, digital_signature));
+
+    ASSERT_NO_FATAL_FAILURE(RemoveSignatureEntry(signed_document, NameConstant_SubFilter));
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    ASSERT_NO_FATAL_FAILURE(VerifyWithSignerTrusted(digital_signature, signed_document, &status));
+    EXPECT_EQ(status, SignatureStatus_Valid);
+}
+
+struct UnsupportedSubFilterParam {
+    UnsupportedSubFilterParam(const char* name, const char* sub_filter)
+        : name(name), sub_filter(sub_filter) {
+    }
+
+    const char* name;
+    const char* sub_filter;
+};
+
+class UnsupportedSubFilter : public ::testing::TestWithParam<UnsupportedSubFilterParam> {
+};
+
+// The library writes any declared /SubFilter over its detached CMS, so the
+// verification has to decide by the declaration and not by the value
+TEST_P(UnsupportedSubFilter, IsReportedAsUnsupported) {
+    auto param = GetParam();
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    HandleGuard<FileHandle, File_Release> signed_file;
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    HandleGuard<DigitalSignatureHandle, DigitalSignature_Release> digital_signature;
+    ASSERT_NO_FATAL_FAILURE(SignAndOpenSignature(param.sub_filter, signed_stream, signed_file, signed_document, digital_signature));
+
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    ASSERT_NO_FATAL_FAILURE(VerifyWithSignerTrusted(digital_signature, signed_document, &status));
+    EXPECT_EQ(status, SignatureStatus_UnsupportedSignatureFormat);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    DigitalSignatureVerification,
+    UnsupportedSubFilter,
+    ::testing::Values(
+        UnsupportedSubFilterParam("adbe_pkcs7_sha1", "adbe.pkcs7.sha1"),
+        UnsupportedSubFilterParam("adbe_x509_rsa_sha1", "adbe.x509.rsa_sha1"),
+        UnsupportedSubFilterParam("ETSI_RFC3161", "ETSI.RFC3161")
+    ),
+    [](const ::testing::TestParamInfo<UnsupportedSubFilterParam>& info) {
+        return std::string(info.param.name);
+    }
+);
 
 // DigitalSignature ToUnknown/FromUnknown null checks
 

@@ -596,6 +596,17 @@ SignatureVerificationResultPtr SignatureVerifier::Verify(
             "CMS signature contains no signer");
     }
 
+    // A detached signature has no encapsulated content. The encapsulated forms
+    // (adbe.pkcs7.sha1 signs a digest, ETSI.RFC3161 a TSTInfo) are not supported.
+    //
+    // The call returns -1 only for a content type without content. SignedData
+    // is checked above, so it returns 1 or 0 here.
+    int is_detached = CMS_is_detached(cms);
+    if (is_detached != 1) {
+        LOG_ERROR_AND_RETURN_RESULT(SignatureVerificationStatus::UnsupportedSignatureFormat,
+            "CMS signature encapsulates its content, only detached signatures are supported");
+    }
+
     // Match every signer with its certificate from the CMS. A signer without
     // a certificate has no key to check the signature with, so nothing is
     // proven about the signed bytes. Matched here rather than read from the

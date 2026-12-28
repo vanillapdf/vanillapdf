@@ -2,7 +2,7 @@
 """Generate the CMS test signatures in fixtures/signatures.
 
 Each file is a DER encoded CMS ContentInfo that the verifier must reject with
-a specific status. They sign the bytes "Hello, World!", detached. The unit tests embed them, so the tests do not depend on how
+a specific status. They sign the bytes "Hello, World!", detached unless noted. The unit tests embed them, so the tests do not depend on how
 the OpenSSL of the build writes a CMS.
 
     python3 scripts/generate_signature_fixtures.py
@@ -13,6 +13,11 @@ Writes:
                                         certificates/Test_Chain_Leaf.pfx, without
                                         any certificate, so the signer
                                         certificate is missing
+- signed-data-encapsulated.der          a SHA-256 signature by
+                                        certificates/Test_Chain_Leaf.pfx, with
+                                        its certificate, that carries the signed
+                                        bytes inside of the CMS instead of
+                                        signing them detached
 - signed-data-md4.der                   an MD4 signature by
                                         certificates/Test_4kRSA_SHA3_512.pfx, with
                                         its certificate. MD4 comes only from the
@@ -65,6 +70,11 @@ def main():
         openssl("cms", "-sign", "-binary", "-nocerts", "-md", "sha256",
                 "-in", str(message), "-signer", str(ecdsa_signer), "-inkey", str(ecdsa_signer),
                 "-outform", "DER", "-out", str(arguments.output / "signed-data-without-certificates.der"))
+
+        # -nodetach puts the signed bytes into the CMS, which a PDF signature never does
+        openssl("cms", "-sign", "-binary", "-nodetach", "-md", "sha256",
+                "-in", str(message), "-signer", str(ecdsa_signer), "-inkey", str(ecdsa_signer),
+                "-outform", "DER", "-out", str(arguments.output / "signed-data-encapsulated.der"))
 
         # ECDSA has no signature algorithm with MD4, RSA has
         rsa_signer = work / "rsa_signer.pem"

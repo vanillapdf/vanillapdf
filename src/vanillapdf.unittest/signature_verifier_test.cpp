@@ -1697,6 +1697,16 @@ TEST(SignatureVerifier, SignedDataWithoutSignerIsMalformed) {
     EXPECT_EQ(status, SignatureStatus_MalformedSignature);
 }
 
+// A PDF signature signs the document bytes detached. A CMS that carries its
+// content, such as adbe.pkcs7.sha1 or a document timestamp, is not checked.
+TEST(SignatureVerifier, SignatureWithEncapsulatedContentIsUnsupported) {
+    SignatureVerificationStatusType status = SignatureStatus_Undefined;
+    boolean_type is_document_intact = VANILLAPDF_RV_TRUE;
+    ASSERT_NO_FATAL_FAILURE(VerifyMessage("Hello, World!", SIGNED_DATA_ENCAPSULATED_DER, SIGNED_DATA_ENCAPSULATED_DER_SIZE, &status, &is_document_intact));
+    EXPECT_EQ(status, SignatureStatus_UnsupportedSignatureFormat);
+    EXPECT_EQ(is_document_intact, VANILLAPDF_RV_FALSE);
+}
+
 // DigitalSignatureExtensions Tests
 
 TEST(DigitalSignatureExtensions, Verify_NullChecks) {

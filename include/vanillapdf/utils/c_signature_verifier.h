@@ -56,7 +56,8 @@ extern "C"
         */
         SignatureStatus_RevocationUnknown,
 
-        SignatureStatus_MalformedSignature      /**< Signature value or byte range cannot be read, so tampering is neither proven nor excluded */
+        SignatureStatus_MalformedSignature,     /**< Signature value or byte range cannot be read, so tampering is neither proven nor excluded */
+        SignatureStatus_UnsupportedSignatureFormat /**< Signature encoding (/SubFilter) is not supported */
     } SignatureVerificationStatusType;
 
     /**
@@ -270,6 +271,11 @@ extern "C"
     *   certificate of the signer, so there is no key to check the signature with.
     * - \ref SignatureStatus_Unknown: the signed data is larger than 2 GB, which
     *   the verification cannot read in one piece.
+    * - \ref SignatureStatus_UnsupportedSignatureFormat: the /SubFilter is not
+    *   `adbe.pkcs7.detached` or `ETSI.CAdES.detached`, or the CMS
+    *   encapsulates its content instead of signing the document bytes detached.
+    *   Examples are `adbe.pkcs7.sha1`, `adbe.x509.rsa_sha1` and the
+    *   `ETSI.RFC3161` document timestamps.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationResult_GetStatus(
         SignatureVerificationResultHandle* handle,
@@ -303,8 +309,9 @@ extern "C"
     * True only when the signed bytes were checked and match the signature.
     * False does not mean that the document changed: only with
     * \ref SignatureStatus_Invalid it does. With
-    * \ref SignatureStatus_MalformedSignature, \ref SignatureStatus_MissingCertificate
-    * or \ref SignatureStatus_Unknown the bytes could not be checked, and
+    * \ref SignatureStatus_MalformedSignature, \ref SignatureStatus_MissingCertificate,
+    * \ref SignatureStatus_Unknown or \ref SignatureStatus_UnsupportedSignatureFormat
+    * the bytes could not be checked, and
     * whether they changed is not known.
     */
     VANILLAPDF_API error_type CALLING_CONVENTION SignatureVerificationResult_IsDocumentIntact(

@@ -27,7 +27,8 @@ enum class SignatureVerificationStatus {
     MissingCertificate,          ///< Signature missing certificate
     Unknown,                     ///< Unable to determine status
     RevocationUnknown,           ///< Revocation checked, but no usable CRL for a certificate of the chain
-    MalformedSignature           ///< Signature value or byte range cannot be read
+    MalformedSignature,          ///< Signature value or byte range cannot be read
+    UnsupportedSignatureFormat   ///< Signature encoding (/SubFilter) is not supported
 };
 
 /**
