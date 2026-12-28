@@ -69,9 +69,10 @@ set(VANILLAPDF_MAX_IMAGE_SIZE "0x40000000" CACHE STRING
 # stack. A document with thousands of nested levels exhausts the stack and stops the
 # process with an error the application cannot catch. Like the image size, the limit
 # is a build time constant. ISO 32000-1, Annex C.2, recommends that a reader supports
-# at least 28 levels, and real documents stay far below the default.
+# at least 28 levels, and real documents stay far below the default. The form field
+# hierarchy is walked recursively as well, and has the same limit.
 set(VANILLAPDF_MAX_NESTING_DEPTH "256" CACHE STRING
-    "Maximum nesting depth of arrays and dictionaries in a parsed object, 256 by default")
+    "Maximum nesting depth of arrays and dictionaries in a parsed object, and of the form field hierarchy, 256 by default")
 
 # Option to control internal vcpkg dependency management
 # Disable when dependencies are managed by parent project (e.g., vcpkg ports, system packages)

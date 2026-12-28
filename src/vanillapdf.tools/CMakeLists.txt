@@ -368,6 +368,21 @@ if(VANILLAPDF_ENABLE_TESTS)
         COMMAND vanillapdf.tools incremental -s "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/nesting-too-deep.pdf" -d "${CMAKE_CURRENT_BINARY_DIR}/incremental-nesting-too-deep.pdf"
     )
 
+    # field-tree-too-deep.pdf: a chain of 2,500 nested form fields, each a separate
+    # object, which exhausted the stack of the recursive field tree walk. verify
+    # reads the field count first, which fails with a parse error. The test matches
+    # the log line of the library, which names the cause. The limit in the message
+    # depends on VANILLAPDF_MAX_NESTING_DEPTH.
+    #
+    # See also: https://github.com/vanillapdf/vanillapdf/issues/812
+    add_test(
+        NAME "Tools.verify.field-tree-too-deep"
+        COMMAND vanillapdf.tools verify -f "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/field-tree-too-deep.pdf"
+    )
+    set_tests_properties("Tools.verify.field-tree-too-deep" PROPERTIES
+        PASS_REGULAR_EXPRESSION "Form fields are nested deeper than [0-9]+ levels"
+    )
+
     # Read tests using memory IO strategy (paths are relative to the fetched corpus)
     set(MEMORY_STRATEGY_TEST_FILES
         "example.pdf"

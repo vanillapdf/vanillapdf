@@ -328,7 +328,7 @@ void FieldTree::BuildFieldCache() const {
         }
 
         m_root_children.push_back(*root_child);
-        BuildFieldCacheInternal(field_reference, root_level, std::string(), visited);
+        BuildFieldCacheInternal(field_reference, root_level, std::string(), 1, visited);
     }
 
     m_index_built = true;
@@ -339,9 +339,19 @@ void FieldTree::BuildFieldCacheInternal(
     syntax::IndirectReferenceObjectPtr node_reference,
     const syntax::OutputDictionaryObjectPtr& traversal_parent,
     const std::string& parent_name,
+    types::size_type depth,
     std::map<syntax::IndirectReferenceId, bool>& visited) const {
 
     auto node_id = node_reference->GetReferencedId();
+
+    // The walk calls itself for every level of /Kids, so the depth declared
+    // by the document decides how much stack it uses. A chain of different
+    // fields is not a cycle and the visited map does not stop it.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/812
+    if (constant::MAX_NESTING_DEPTH < depth) {
+        LOG_ERROR_AND_THROW(syntax::ParseException, "Form fields are nested deeper than {} levels at field {} {} R", constant::MAX_NESTING_DEPTH, node_id.obj_number, node_id.gen_number);
+    }
 
     // A node reached a second time is a cycle when it is an ancestor and a
     // node shared by two parents otherwise; either way it is one node and
@@ -409,7 +419,7 @@ void FieldTree::BuildFieldCacheInternal(
         }
 
         auto kid_reference = syntax::ObjectUtils::ConvertTo<syntax::IndirectReferenceObjectPtr>(entry);
-        BuildFieldCacheInternal(kid_reference, syntax::OutputDictionaryObjectPtr(node), name, visited);
+        BuildFieldCacheInternal(kid_reference, syntax::OutputDictionaryObjectPtr(node), name, depth + 1, visited);
     }
 }
 
@@ -462,6 +472,9 @@ void FieldTree::ValidateInsertion(
 
     std::string parent_name;
 
+    // The child is a root field, one level below its parent otherwise
+    types::size_type child_depth = 1;
+
     if (!parent.empty()) {
         auto parent_dictionary = *parent;
 
@@ -489,21 +502,40 @@ void FieldTree::ValidateInsertion(
         }
 
         parent_name = GetMemberQualifiedName(parent_node);
+
+        // The chain of traversal parents ends at the root level; it cannot
+        // cycle, since the walk visits every node once, and
+        // GetMemberQualifiedName above has found every node of it
+        for (auto current = parent_node; !current->second.empty(); current = m_nodes.find(*current->second)) {
+            child_depth += 1;
+        }
+
+        child_depth += 1;
     }
 
     // The child may bring a subtree of its own - every node of it becomes
     // a node of this tree and is held to the same rules, under the name
     // the walk will give it once the child is in place. What the walk
     // collects is exactly what the index needs once the child is in place.
-    ValidateSubtree(child_dictionary, parent, parent_name, subtree_nodes, subtree_names);
+    ValidateSubtree(child_dictionary, parent, parent_name, child_depth, subtree_nodes, subtree_names);
 }
 
 void FieldTree::ValidateSubtree(
     const syntax::DictionaryObjectPtr& node,
     const syntax::OutputDictionaryObjectPtr& traversal_parent,
     const std::string& parent_name,
+    types::size_type depth,
     NodeMap& subtree_nodes,
     std::set<std::string>& subtree_names) const {
+
+    // The same limit as the walk, which would refuse the tree once the
+    // subtree is in place. The check also keeps this recursion off the end
+    // of the stack.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/812
+    if (constant::MAX_NESTING_DEPTH < depth) {
+        LOG_ERROR_AND_THROW(InvalidParameterException, "Form fields are nested deeper than {} levels at field {} {} R", constant::MAX_NESTING_DEPTH, node->GetObjectNumber(), node->GetGenerationNumber());
+    }
 
     // A node reached twice within the subtree is enumerated once by the
     // walk, so it is judged once here
@@ -540,7 +572,7 @@ void FieldTree::ValidateSubtree(
             continue;
         }
 
-        ValidateSubtree(*kid, syntax::OutputDictionaryObjectPtr(node), qualified_name, subtree_nodes, subtree_names);
+        ValidateSubtree(*kid, syntax::OutputDictionaryObjectPtr(node), qualified_name, depth + 1, subtree_nodes, subtree_names);
     }
 }
 

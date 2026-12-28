@@ -40,7 +40,8 @@ const uint32_t MAX_MESSAGE_SIZE = 256;
 constexpr types::big_uint MAX_IMAGE_SIZE = VANILLAPDF_MAX_IMAGE_SIZE;
 
 // Arrays and dictionaries are parsed recursively, so the nesting declared by the
-// document decides how much stack the parser uses. The value is fixed by the build
+// document decides how much stack the parser uses. The form field hierarchy is
+// walked recursively too and has the same limit. The value is fixed by the build
 // through VANILLAPDF_MAX_NESTING_DEPTH.
 #ifndef VANILLAPDF_MAX_NESTING_DEPTH
 #define VANILLAPDF_MAX_NESTING_DEPTH 256

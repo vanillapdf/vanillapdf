@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate the expected failure fixture of the parser nesting depth tests.
+"""Generate the expected failure fixtures of the nesting depth tests.
 
-Object 4 holds arrays and dictionaries nested in turn,
+Parser: object 4 holds arrays and dictionaries nested in turn,
 [ << /K [ << /K ... 0 ... >> ] >> ], and the catalog refers to it as /Deep.
 The object is separate from the catalog, so the file opens and the nesting is
 read only when the object is.
@@ -14,6 +14,17 @@ read only when the object is.
 
 See also: https://github.com/vanillapdf/vanillapdf/issues/801
 
+Field tree: the form has a single chain of fields, each an indirect object and
+the only /Kids entry of the one above it, with the /Parent entry back. The
+deepest field is a text field.
+
+- fixtures/field-tree-too-deep.pdf: 2,500 levels. Every object is shallow, so
+  the parser limit does not apply; a field tree walk without a limit exhausts
+  the 1 MB stack of a Windows thread on it. vanillapdf stops with a parse error
+  when the fields are read.
+
+See also: https://github.com/vanillapdf/vanillapdf/issues/812
+
 Usage:
     python scripts/generate_nesting_fixtures.py [output directory]
 
@@ -23,8 +34,12 @@ The output directory defaults to fixtures/.
 import os
 import sys
 
-FIXTURES = [
+NESTING_FIXTURES = [
     ("nesting-too-deep.pdf", 10000),
+]
+
+FIELD_TREE_FIXTURES = [
+    ("field-tree-too-deep.pdf", 2500),
 ]
 
 
@@ -44,7 +59,7 @@ def nested_value(depth):
     return opening + b"0" + closing
 
 
-def document(depth):
+def nesting_document(depth):
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R /Deep 4 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -52,6 +67,35 @@ def document(depth):
         nested_value(depth),
     ]
 
+    return serialize(objects)
+
+
+def field_tree_document(depth):
+    """A form whose fields are objects 5 to 4 + *depth*, each the kid of the one before."""
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
+        b"<< /Fields [5 0 R] >>",
+    ]
+
+    first = len(objects) + 1
+    last = first + depth - 1
+    for number in range(first, last + 1):
+        entries = b"/T (f)"
+        if number != first:
+            entries += b" /Parent %d 0 R" % (number - 1)
+        if number != last:
+            entries += b" /Kids [%d 0 R]" % (number + 1)
+        else:
+            entries += b" /FT /Tx"
+        objects.append(b"<< " + entries + b" >>")
+
+    return serialize(objects)
+
+
+def serialize(objects):
+    """A PDF file of *objects*, numbered from 1, with a cross-reference table."""
     data = b"%PDF-1.4\n"
     offsets = []
     for index, body in enumerate(objects):
@@ -74,10 +118,13 @@ def main():
     default_directory = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures")
     output_directory = sys.argv[1] if len(sys.argv) > 1 else default_directory
 
-    for name, depth in FIXTURES:
+    fixtures = [(name, depth, nesting_document) for name, depth in NESTING_FIXTURES]
+    fixtures += [(name, depth, field_tree_document) for name, depth in FIELD_TREE_FIXTURES]
+
+    for name, depth, generate in fixtures:
         path = os.path.join(output_directory, name)
         with open(path, "wb") as output:
-            output.write(document(depth))
+            output.write(generate(depth))
         print("Wrote {} ({} levels)".format(path, depth))
 
 

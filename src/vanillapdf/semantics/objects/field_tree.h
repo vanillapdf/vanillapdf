@@ -172,10 +172,13 @@ private:
     // The traversal parent is the node whose /Kids reached this one; empty
     // for a root entry, which the /Fields array reached. Its qualified name
     // is the prefix of every name below it - the root level has none.
+    // The depth is 1 for a root entry; deeper than
+    // constant::MAX_NESTING_DEPTH the walk throws ParseException.
     void BuildFieldCacheInternal(
         syntax::IndirectReferenceObjectPtr node_reference,
         const syntax::OutputDictionaryObjectPtr& traversal_parent,
         const std::string& parent_name,
+        types::size_type depth,
         std::map<syntax::IndirectReferenceId, bool>& visited) const;
 
     // The walk's fully qualified name of a member node, derived from the
@@ -201,11 +204,13 @@ private:
     // The rules every node of an inserted subtree is held to, under the
     // name the walk will give it: not a member yet, and its name - when it
     // has a /T - taken neither by this tree nor by another node of the
-    // subtree. Recurses through the /Kids fields the way the walk does.
+    // subtree. Recurses through the /Kids fields the way the walk does,
+    // with the same depth limit.
     void ValidateSubtree(
         const syntax::DictionaryObjectPtr& node,
         const syntax::OutputDictionaryObjectPtr& traversal_parent,
         const std::string& parent_name,
+        types::size_type depth,
         NodeMap& subtree_nodes,
         std::set<std::string>& subtree_names) const;
 

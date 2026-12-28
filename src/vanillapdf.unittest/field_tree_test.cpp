@@ -3,6 +3,7 @@
 #include "test_data.h"
 
 #include <cstring>
+#include <utility>
 
 // Structural view of the interactive form field hierarchy - the top level,
 // the child walk, the parent round trip and the mutators of FieldTreeHandle.
@@ -778,6 +779,142 @@ TEST(FieldTree, AddChildValidatesTheWholeSubtree) {
     ASSERT_EQ(GetRootChildCount(sample.tree), 2u);
     ASSERT_EQ(GetFieldCount(sample.tree), 4u);
     EXPECT_EQ(GetFieldQualifiedName(sample.tree, 2), "address.email");
+}
+
+// --- Nesting depth ---
+
+// A chain of fields, each the only kid of the one above it, as deep as
+// requested. The deepest field is a text field. Returns the top field and
+// the deepest one.
+static void CreateFieldChain(
+    FileHandle* file,
+    size_type depth,
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release>& top,
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release>& deepest
+) {
+    ASSERT_EQ(DictionaryObject_Create(top.out()), VANILLAPDF_ERROR_SUCCESS);
+    InsertStringEntry(top, "T", "f");
+    RegisterIndirectObject(file, top);
+
+    // A second handle of the top field, which walks down the chain
+    HandleGuard<ObjectHandle, Object_Release> top_object;
+    ASSERT_EQ(DictionaryObject_ToObject(top, top_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> current;
+    ASSERT_EQ(DictionaryObject_FromObject(top_object, current.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    for (size_type level = 1; level < depth; level++) {
+        HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> kid;
+        ASSERT_EQ(DictionaryObject_Create(kid.out()), VANILLAPDF_ERROR_SUCCESS);
+        InsertStringEntry(kid, "T", "f");
+        RegisterIndirectObject(file, kid);
+        InsertParentEntry(kid, current);
+        InsertReferenceArrayEntry(current, "Kids", { kid.get() });
+
+        current = std::move(kid);
+    }
+
+    InsertNameEntry(current, "FT", "Tx");
+    deepest = std::move(current);
+}
+
+// A form whose /Fields holds a single chain of fields
+struct FieldChainForm {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> top;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> deepest;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> form_dictionary;
+
+    HandleGuard<InteractiveFormHandle, InteractiveForm_Release> form;
+    HandleGuard<FieldTreeHandle, FieldTree_Release> tree;
+};
+
+static void BuildFieldChainForm(FieldChainForm& chain, size_type depth) {
+    CreateMemoryDocument(chain.io_stream, chain.file, chain.document);
+    CreateFieldChain(chain.file, depth, chain.top, chain.deepest);
+
+    ASSERT_EQ(DictionaryObject_Create(chain.form_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+    InsertReferenceArrayEntry(chain.form_dictionary, "Fields", { chain.top.get() });
+
+    ASSERT_EQ(InteractiveForm_CreateFromDictionary(chain.form_dictionary, chain.form.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InteractiveForm_GetFieldTree(chain.form, chain.tree.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// The walk reads a hierarchy exactly as deep as the nesting limit
+TEST(FieldTree, WalkReadsHierarchyAtTheNestingLimit) {
+    FieldChainForm chain;
+    BuildFieldChainForm(chain, VANILLAPDF_UNITTEST_MAX_NESTING_DEPTH);
+
+    ASSERT_EQ(GetFieldCount(chain.tree), 1u);
+
+    std::string expected_name = "f";
+    for (size_type level = 1; level < VANILLAPDF_UNITTEST_MAX_NESTING_DEPTH; level++) {
+        expected_name += ".f";
+    }
+
+    EXPECT_EQ(GetFieldQualifiedName(chain.tree, 0), expected_name);
+}
+
+// One level deeper, the walk fails instead of using more stack. A failed
+// walk leaves no partial view behind, so the next read fails the same way.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/812
+TEST(FieldTree, WalkRefusesHierarchyBeyondTheNestingLimit) {
+    FieldChainForm chain;
+    BuildFieldChainForm(chain, VANILLAPDF_UNITTEST_MAX_NESTING_DEPTH + 1);
+
+    size_type count = 0;
+    EXPECT_EQ(FieldTree_GetFieldCount(chain.tree, &count), VANILLAPDF_ERROR_PARSE_EXCEPTION);
+    EXPECT_EQ(FieldTree_GetFieldCount(chain.tree, &count), VANILLAPDF_ERROR_PARSE_EXCEPTION);
+
+    size_type root_count = 0;
+    EXPECT_EQ(FieldTree_GetRootChildCount(chain.tree, &root_count), VANILLAPDF_ERROR_PARSE_EXCEPTION);
+}
+
+// An insertion that would make the hierarchy deeper than the limit is
+// refused - a field under the deepest one, or a subtree that is itself too
+// deep - and leaves the hierarchy as it was
+TEST(FieldTree, AddChildRefusesDepthBeyondTheNestingLimit) {
+    FieldChainForm chain;
+    BuildFieldChainForm(chain, VANILLAPDF_UNITTEST_MAX_NESTING_DEPTH);
+    ASSERT_EQ(GetFieldCount(chain.tree), 1u);
+
+    HandleGuard<FieldHandle, Field_Release> deepest_field;
+    ASSERT_EQ(Field_CreateFromDictionary(chain.deepest, deepest_field.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> extra_dictionary;
+    HandleGuard<FieldHandle, Field_Release> extra;
+    CreateTextFieldDictionary(chain.file, "extra", extra_dictionary, extra);
+    EXPECT_EQ(FieldTree_AddChild(chain.tree, deepest_field, extra), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    // A subtree one level too deep, added at the root level
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> deep_top;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> deep_deepest;
+    CreateFieldChain(chain.file, VANILLAPDF_UNITTEST_MAX_NESTING_DEPTH + 1, deep_top, deep_deepest);
+    InsertStringEntry(deep_top, "T", "deep");
+
+    HandleGuard<FieldHandle, Field_Release> deep_field;
+    ASSERT_EQ(Field_CreateFromDictionary(deep_top, deep_field.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(FieldTree_AddRootChild(chain.tree, deep_field), VANILLAPDF_ERROR_PARAMETER_VALUE);
+
+    ASSERT_EQ(GetRootChildCount(chain.tree), 1u);
+    ASSERT_EQ(GetFieldCount(chain.tree), 1u);
+
+    // A subtree exactly at the limit is accepted
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> fitting_top;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> fitting_deepest;
+    CreateFieldChain(chain.file, VANILLAPDF_UNITTEST_MAX_NESTING_DEPTH, fitting_top, fitting_deepest);
+    InsertStringEntry(fitting_top, "T", "fitting");
+
+    HandleGuard<FieldHandle, Field_Release> fitting_field;
+    ASSERT_EQ(Field_CreateFromDictionary(fitting_top, fitting_field.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(FieldTree_AddRootChild(chain.tree, fitting_field), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(GetRootChildCount(chain.tree), 2u);
+    EXPECT_EQ(GetFieldCount(chain.tree), 2u);
 }
 
 // --- InsertChild ---

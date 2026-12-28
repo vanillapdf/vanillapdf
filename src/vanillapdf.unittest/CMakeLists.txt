@@ -181,6 +181,10 @@ if(VANILLAPDF_ENABLE_OPENSSL_LEGACY_PROVIDER)
     target_compile_definitions(vanillapdf.unittest PRIVATE VANILLAPDF_TEST_OPENSSL_LEGACY_PROVIDER)
 endif()
 
+# The field tree tests build hierarchies at and beyond the nesting limit of the
+# library, which the build can change
+target_compile_definitions(vanillapdf.unittest PRIVATE -DVANILLAPDF_UNITTEST_MAX_NESTING_DEPTH=${VANILLAPDF_MAX_NESTING_DEPTH})
+
 # Pass licensing flag to test code so it can skip license loading when disabled
 if(VANILLAPDF_ENABLE_LICENSING)
     target_compile_definitions(vanillapdf.unittest PRIVATE VANILLAPDF_ENABLE_LICENSING)
