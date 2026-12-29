@@ -16,10 +16,13 @@ namespace syntax {
 
 void XrefStream::RecalculateContent() {
 
-    // Recalculate only for changed streams
-    if (!IsDirty()) {
-        return;
-    }
+    // Always recalculate. The writer calls this after it gave the entries their
+    // offsets in the written file, so the stored data is out of date whether or
+    // not the stream records a change. A clone of the stream, which the writer
+    // builds without recording its changes, kept the data of the source:
+    //   Clone (not initialized) -> new offsets, new /W -> IsDirty false -> old data with the new /W
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/840
 
     auto header = _stream->GetHeader();
     if (!header->Contains(constant::Name::W)) {

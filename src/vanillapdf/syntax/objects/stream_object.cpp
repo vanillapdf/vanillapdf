@@ -223,7 +223,6 @@ StreamObject* StreamObject::Clone(void) const {
     PromoteChangedBody();
 
     result->_header = _header->Clone();
-    result->_header->SetInitialized();
 
     result->_raw_data_offset = _raw_data_offset;
 
@@ -276,8 +275,14 @@ StreamObject* StreamObject::Clone(void) const {
             LOG_ERROR_AND_THROW(GeneralException, "Stream body source is not set: {}", static_cast<int>(m_body_source));
     }
 
-    result->SetInitialized();
-
+    // A clone starts not initialized, the same as the clone of any other object,
+    // so the changes made while it is built are not recorded as changes.
+    // The owner initializes it once it is complete, as the parser does with
+    // a parsed object. The file writer changes the clones of the streams it
+    // rebuilds (object streams, cross-reference streams):
+    //   Clone (initialized) -> SetBody, /N, /First -> dirty -> repeated by an incremental save
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/840
     CloneBaseProperties(result.get());
     return result.release();
 }

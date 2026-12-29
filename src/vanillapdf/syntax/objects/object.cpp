@@ -317,7 +317,11 @@ void Object::CloneBaseProperties(Object* other) const {
     }
 
     other->SetFile(m_file);
-    other->SetDirty(IsDirty());
+    // A clone is a new object, it has no change of its own. Its owner records
+    // the changes once it initializes the clone, the same as a parsed object.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/840
+    other->SetDirty(false);
     other->SetEncryptionExempted(m_encryption_exempted);
 
     CloneAttributes(other);

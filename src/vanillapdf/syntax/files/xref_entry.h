@@ -151,9 +151,14 @@ public:
         return _offset;
     }
 
-    void SetOffset(types::stream_offset value) {
+    // The offset records where the object is stored in the file, it is not a
+    // change of the object. The writer sets it for every entry it writes, and an
+    // incremental save of the written file then repeated every object:
+    //   WriteEntry -> SetOffset -> IncrementVersion -> IsDirty
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/840
+    void SetOffset(types::stream_offset value) noexcept {
         _offset = value;
-        IncrementVersion();
     }
 
 private:

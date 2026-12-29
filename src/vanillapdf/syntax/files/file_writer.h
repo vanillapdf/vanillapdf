@@ -203,6 +203,7 @@ private:
     void RecalculateXrefSize(XrefChainPtr chain, XrefBasePtr source);
     void RecalculateIncrementalXrefSize(XrefChainPtr source_chain, XrefBasePtr incremental_xref);
     void RecalculateXrefStreamWidth(XrefStreamPtr source);
+    void InitializeWrittenObjects(XrefChainPtr chain);
 
     void CompressAndOptimize(FilePtr destination);
     void RemoveFreedObjects(XrefChainPtr xref);
