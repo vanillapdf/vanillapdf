@@ -182,6 +182,28 @@ TEST(Document, Encrypt_AES_256) {
     EncryptDocument("owner", "user", EncryptionAlgorithmType_AES, 256, UserAccessPermissionFlag_None);
 }
 
+// ISO 32000 Algorithm 3, step (a): without an owner password the user password is the owner password.
+// An empty owner password must not unlock the document without the user password.
+void EncryptDocumentWithoutOwnerPassword(EncryptionAlgorithmType encryption_algorithm, integer_type encryption_key_length) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_io_stream;
+    ASSERT_NO_FATAL_FAILURE(SaveEncryptedDocument("", "user", encryption_algorithm, encryption_key_length, UserAccessPermissionFlag_None, destination_io_stream));
+
+    HandleGuard<FileHandle, File_Release> load_file;
+    ASSERT_EQ(File_OpenStream(destination_io_stream, "temp_destination", load_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(load_file), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(File_SetEncryptionPassword(load_file, ""), VANILLAPDF_ERROR_INVALID_PASSWORD);
+
+    ASSERT_NO_FATAL_FAILURE(ExpectPasswordOpensDocument(destination_io_stream, "user"));
+}
+
+TEST(Document, Encrypt_RC4_128_WithoutOwnerPassword) {
+    EncryptDocumentWithoutOwnerPassword(EncryptionAlgorithmType_RC4, 128);
+}
+
+TEST(Document, Encrypt_AES_256_WithoutOwnerPassword) {
+    EncryptDocumentWithoutOwnerPassword(EncryptionAlgorithmType_AES, 256);
+}
+
 // Up to revision 4, the standard security handler pads or truncates a password to exactly 32 bytes
 // (ISO 32000-1, 7.6.3.3, Algorithm 2, step a). A longer password must not overflow the padding.
 // Revision 6 truncates a password to 127 bytes and has no padding.
