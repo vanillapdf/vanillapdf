@@ -1110,6 +1110,15 @@ void FileWriter::WriteXrefObjects(IOutputStreamPtr output, XrefBasePtr source) {
             continue;
         }
 
+        // An object of an object stream is written inside its object stream
+        // (RecalculateObjectStreamContent), where its entry points. Written
+        // here, it would be a second copy that no entry points to.
+        //
+        // See also: https://github.com/vanillapdf/vanillapdf/issues/828
+        if (entry->GetUsage() == XrefEntryBase::Usage::Compressed) {
+            continue;
+        }
+
         auto used_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefUsedEntryBasePtr>(entry);
 
         // Some used entries can be released, but they were not compacted

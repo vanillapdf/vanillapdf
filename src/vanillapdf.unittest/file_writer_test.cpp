@@ -1,8 +1,11 @@
 #include "unittest.h"
 #include "handle_guard.h"
 #include "test_document.h"
+#include "test_fixtures.h"
 
+#include <set>
 #include <string>
+#include <utility>
 
 namespace file_writer {
 
@@ -320,6 +323,139 @@ TEST(FileWriter, FailedSaveReleasesAllObjects) {
     bigint_type after_release = 0;
     ASSERT_EQ(ObjectDiagnostics_GetActiveObjectCount(&after_release), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_EQ(after_release, baseline);
+}
+
+using ObjectId = std::pair<biguint_type, ushort_type>;
+
+// The writer calls the observer for every object it writes as a top-level
+// object. The objects of an object stream are written inside the stream,
+// without a call.
+static error_type RecordWrittenObject(void* user_data, ObjectHandle* object) {
+    auto written_objects = static_cast<std::set<ObjectId>*>(user_data);
+
+    biguint_type object_number = 0;
+    ushort_type generation_number = 0;
+
+    // The handle is borrowed from the writer, it is not released here
+    error_type object_number_result = Object_GetObjectNumber(object, &object_number);
+    if (object_number_result != VANILLAPDF_ERROR_SUCCESS) {
+        return object_number_result;
+    }
+
+    error_type generation_number_result = Object_GetGenerationNumber(object, &generation_number);
+    if (generation_number_result != VANILLAPDF_ERROR_SUCCESS) {
+        return generation_number_result;
+    }
+
+    written_objects->insert(ObjectId(object_number, generation_number));
+    return VANILLAPDF_ERROR_SUCCESS;
+}
+
+// The entries of a file that point into an object stream
+static void CollectCompressedEntries(FileHandle* file, std::set<ObjectId>& compressed_entries) {
+    HandleGuard<XrefChainHandle, XrefChain_Release> chain;
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> chain_iterator;
+
+    ASSERT_EQ(File_XrefChain(file, chain.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChain_GetIterator(chain, chain_iterator.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    boolean_type chain_valid = VANILLAPDF_RV_FALSE;
+    ASSERT_EQ(XrefChainIterator_IsValid(chain_iterator, &chain_valid), VANILLAPDF_ERROR_SUCCESS);
+
+    while (chain_valid == VANILLAPDF_RV_TRUE) {
+        HandleGuard<XrefHandle, Xref_Release> xref;
+        HandleGuard<XrefIteratorHandle, XrefIterator_Release> xref_iterator;
+
+        ASSERT_EQ(XrefChainIterator_GetValue(chain_iterator, xref.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(Xref_GetIterator(xref, xref_iterator.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        boolean_type xref_valid = VANILLAPDF_RV_FALSE;
+        ASSERT_EQ(XrefIterator_IsValid(xref_iterator, &xref_valid), VANILLAPDF_ERROR_SUCCESS);
+
+        while (xref_valid == VANILLAPDF_RV_TRUE) {
+            HandleGuard<XrefEntryHandle, XrefEntry_Release> entry;
+            XrefEntryType type = XrefEntryType_Null;
+            biguint_type object_number = 0;
+            ushort_type generation_number = 0;
+
+            ASSERT_EQ(XrefIterator_GetValue(xref_iterator, entry.out()), VANILLAPDF_ERROR_SUCCESS);
+            ASSERT_EQ(XrefEntry_GetType(entry, &type), VANILLAPDF_ERROR_SUCCESS);
+            ASSERT_EQ(XrefEntry_GetObjectNumber(entry, &object_number), VANILLAPDF_ERROR_SUCCESS);
+            ASSERT_EQ(XrefEntry_GetGenerationNumber(entry, &generation_number), VANILLAPDF_ERROR_SUCCESS);
+
+            if (type == XrefEntryType_Compressed) {
+                compressed_entries.insert(ObjectId(object_number, generation_number));
+            }
+
+            ASSERT_EQ(XrefIterator_Next(xref_iterator), VANILLAPDF_ERROR_SUCCESS);
+            ASSERT_EQ(XrefIterator_IsValid(xref_iterator, &xref_valid), VANILLAPDF_ERROR_SUCCESS);
+        }
+
+        ASSERT_EQ(XrefChainIterator_Next(chain_iterator), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(XrefChainIterator_IsValid(chain_iterator, &chain_valid), VANILLAPDF_ERROR_SUCCESS);
+    }
+}
+
+// Issue #828: a full write wrote every object of an object stream twice, inside
+// its object stream and again as a top-level object that no entry points to.
+// The page tree and the page of the fixture are in an object stream.
+TEST(FileWriter, WritesObjectsOfObjectStreamsOnce) {
+    auto fixture_data = reinterpret_cast<string_type>(XREF_STREAM_OBJSTM_PDF);
+    auto fixture_size = static_cast<size_type>(XREF_STREAM_OBJSTM_PDF_SIZE);
+
+    HandleGuard<BufferHandle, Buffer_Release> fixture_buffer;
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_stream;
+    HandleGuard<FileHandle, File_Release> source_file;
+
+    ASSERT_EQ(Buffer_CreateFromData(fixture_data, fixture_size, fixture_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(source_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InputOutputStream_WriteBuffer(source_stream, fixture_buffer), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_OpenStream(source_stream, "xref-stream-objstm.pdf", source_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(source_file), VANILLAPDF_ERROR_SUCCESS);
+
+    // The same full write as Document_Save, with an observer
+    std::set<ObjectId> written_objects;
+
+    HandleGuard<FileWriterObserverHandle, FileWriterObserver_Release> observer;
+    HandleGuard<FileWriterHandle, FileWriter_Release> file_writer;
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> destination_stream;
+    HandleGuard<FileHandle, File_Release> destination_file;
+
+    ASSERT_EQ(FileWriterObserver_CreateCustom(nullptr, nullptr, RecordWrittenObject, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &written_objects, observer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FileWriter_Create(file_writer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FileWriter_Subscribe(file_writer, observer), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(destination_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(destination_stream, "destination.pdf", destination_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FileWriter_Write(file_writer, source_file, destination_file), VANILLAPDF_ERROR_SUCCESS);
+
+    // The cross-reference sections as they were written, read from the new file
+    HandleGuard<FileHandle, File_Release> written_file;
+    ASSERT_EQ(File_OpenStream(destination_stream, "written.pdf", written_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_Initialize(written_file), VANILLAPDF_ERROR_SUCCESS);
+
+    std::set<ObjectId> compressed_entries;
+    ASSERT_NO_FATAL_FAILURE(CollectCompressedEntries(written_file, compressed_entries));
+
+    // The write keeps the object stream of the source
+    ASSERT_FALSE(compressed_entries.empty());
+
+    for (auto& compressed_entry : compressed_entries) {
+        EXPECT_EQ(written_objects.count(compressed_entry), 0u)
+            << "Object " << compressed_entry.first << " " << compressed_entry.second
+            << " is in an object stream and was also written as a top-level object";
+    }
+
+    // The page is read from its object stream
+    HandleGuard<DocumentHandle, Document_Release> written_document;
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> page_tree;
+    size_type page_count = 0;
+
+    ASSERT_EQ(Document_OpenFile(written_file, written_document.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_GetCatalog(written_document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(catalog, page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageTree_GetPageCount(page_tree, &page_count), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(page_count, 1u);
 }
 
 } // namespace file_writer
