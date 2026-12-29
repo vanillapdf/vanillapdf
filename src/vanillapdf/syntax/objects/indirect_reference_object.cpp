@@ -67,8 +67,17 @@ bool IndirectReferenceObject::IsReferenceInitialized(void) const {
         return false;
     }
 
-    // Null reference does not count as active
-    return !ObjectUtils::IsType<NullObjectPtr>(m_reference.GetReference());
+    // Null reference does not count as active.
+    //
+    // Check the type of the cached object itself. ObjectUtils::IsType follows
+    // a reference, and an indirect object can hold a reference to another
+    // object. The check then went through the rest of the chain again:
+    //   IsReferenceInitialized -> IsType -> GetReferencedObject -> IsReferenceInitialized -> ...
+    // which took exponential time for a chain, and never ended for a loop.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/830
+    auto referenced_object = m_reference.GetReference();
+    return (referenced_object->GetObjectType() != Object::Type::Null);
 }
 
 //bool IndirectReferenceObject::IsCyclicReference(ObjectPtr object, std::map<ObjectPtr, bool>& visited) const {

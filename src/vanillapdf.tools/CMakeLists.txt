@@ -399,6 +399,23 @@ if(VANILLAPDF_ENABLE_TESTS)
         PASS_REGULAR_EXPRESSION "The page tree reaches the node 3 0 R more than once"
     )
 
+    # reference-loop.pdf: the catalog's /Pages is 4 0 R, object 4 holds 5 0 R, and
+    # object 5 holds 4 0 R. Once the references of the loop were cached, the check
+    # of a cached reference followed the loop again on every step and exhausted the
+    # stack, which stopped the process. A save caches them before it walks the
+    # objects. The save now fails with a conversion error. The test matches the log
+    # line of the library, which names the cause. The writer renumbers the objects,
+    # so the number in the message is not fixed.
+    #
+    # See also: https://github.com/vanillapdf/vanillapdf/issues/830
+    add_test(
+        NAME "Tools.resave.reference-loop"
+        COMMAND vanillapdf.tools resave -s "${VANILLAPDF_SOLUTION_SOURCE_DIR}/fixtures/reference-loop.pdf" -d "${CMAKE_CURRENT_BINARY_DIR}/resave-reference-loop.pdf"
+    )
+    set_tests_properties("Tools.resave.reference-loop" PROPERTIES
+        PASS_REGULAR_EXPRESSION "Cyclic reference was found for [0-9]+ 0 R"
+    )
+
     # Read tests using memory IO strategy (paths are relative to the fetched corpus)
     set(MEMORY_STRATEGY_TEST_FILES
         "example.pdf"

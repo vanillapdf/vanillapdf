@@ -1,6 +1,8 @@
 #include "unittest.h"
 #include "handle_guard.h"
 
+#include <vector>
+
 namespace indirect_reference {
 
 // Creates an empty document, whose file allocates the tested xref entries
@@ -70,6 +72,74 @@ TEST_F(IndirectReferenceTest, DetachedReferencedObject) {
 
     ushort_type generation_number = 0;
     EXPECT_EQ(IndirectReferenceObject_GetReferencedGenerationNumber(font_reference, &generation_number), VANILLAPDF_ERROR_INVALID_OPERATION);
+}
+
+// A reference that is itself an indirect object of the file, like "4 0 obj 5 0 R endobj"
+struct IndirectReference {
+    HandleGuard<IndirectReferenceObjectHandle, IndirectReferenceObject_Release> reference;
+    HandleGuard<ObjectHandle, Object_Release> object;
+    HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release> entry;
+    biguint_type object_number = 0;
+};
+
+static void CreateIndirectReference(FileHandle* file, IndirectReference& result) {
+    ASSERT_EQ(IndirectReferenceObject_Create(result.reference.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_ToObject(result.reference, result.object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_AllocateNewEntry(file, result.entry.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefUsedEntry_SetReference(result.entry, result.object), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefUsedEntry_GetObjectNumber(result.entry, &result.object_number), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static void ExpectReferencedObjectNumber(IndirectReferenceObjectHandle* reference, biguint_type expected_object_number) {
+    HandleGuard<ObjectHandle, Object_Release> referenced_object;
+    ASSERT_EQ(IndirectReferenceObject_GetReferencedObject(reference, referenced_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    biguint_type object_number = 0;
+    ASSERT_EQ(Object_GetObjectNumber(referenced_object, &object_number), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(object_number, expected_object_number);
+}
+
+// Issue #830: the check of a cached reference followed the rest of the chain
+// again, several times for each reference. The time grew about 8 times with
+// each reference, and a chain of 12 did not finish within a minute.
+TEST_F(IndirectReferenceTest, ChainOfReferencesIsReadInLinearTime) {
+    const size_t chain_length = 64;
+
+    std::vector<IndirectReference> chain(chain_length);
+    for (auto& link : chain) {
+        ASSERT_NO_FATAL_FAILURE(CreateIndirectReference(file, link));
+    }
+
+    // Each reference points to the next one, the last one to the font
+    for (size_t i = 0; i + 1 < chain_length; i++) {
+        ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(chain[i].reference, chain[i + 1].object), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(chain[chain_length - 1].reference, font_object), VANILLAPDF_ERROR_SUCCESS);
+
+    // Each read checks the cached object of the reference
+    for (size_t i = 0; i + 1 < chain_length; i++) {
+        ASSERT_NO_FATAL_FAILURE(ExpectReferencedObjectNumber(chain[i].reference, chain[i + 1].object_number));
+    }
+
+    ASSERT_NO_FATAL_FAILURE(ExpectReferencedObjectNumber(chain[chain_length - 1].reference, font_object_number));
+}
+
+// Issue #830: two references that point to each other made the same check
+// recurse until the stack was exhausted, which stopped the process.
+// A reference returns the object it points to, here the other reference.
+TEST_F(IndirectReferenceTest, LoopOfReferencesIsReadWithoutRecursion) {
+    IndirectReference first;
+    IndirectReference second;
+
+    ASSERT_NO_FATAL_FAILURE(CreateIndirectReference(file, first));
+    ASSERT_NO_FATAL_FAILURE(CreateIndirectReference(file, second));
+
+    ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(first.reference, second.object), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IndirectReferenceObject_SetReferencedObject(second.reference, first.object), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_NO_FATAL_FAILURE(ExpectReferencedObjectNumber(first.reference, second.object_number));
+    ASSERT_NO_FATAL_FAILURE(ExpectReferencedObjectNumber(second.reference, first.object_number));
 }
 
 } /* indirect_reference */
