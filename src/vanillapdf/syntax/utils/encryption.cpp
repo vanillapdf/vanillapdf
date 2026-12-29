@@ -1010,12 +1010,23 @@ syntax::DictionaryObjectPtr EncryptionUtils::CreateEncryptionDictionary(
 
     ValidateEncryptionSettings(algorithm, key_length);
 
+    // An empty owner password is replaced with the user password, for revision 6 as well
+    auto effective_owner_password = GetEffectiveOwnerPassword(user_password, owner_password);
+
     // AES-256 is the only combination using the SHA-256 based key derivation of ISO 32000-2.
     if (algorithm == EncryptionAlgorithm::AES && key_length == 256) {
-        return CreateRevision6Dictionary(user_password, owner_password, permissions);
+        return CreateRevision6Dictionary(user_password, effective_owner_password, permissions);
     }
 
-    return CreateLegacyDictionary(document_id, user_password, owner_password, algorithm, key_length, permissions);
+    return CreateLegacyDictionary(document_id, user_password, effective_owner_password, algorithm, key_length, permissions);
+}
+
+BufferPtr EncryptionUtils::GetEffectiveOwnerPassword(const Buffer& user_password, const Buffer& owner_password) {
+    if (owner_password.empty()) {
+        return make_deferred_container<Buffer>(user_password.begin(), user_password.end());
+    }
+
+    return make_deferred_container<Buffer>(owner_password.begin(), owner_password.end());
 }
 
 BufferPtr EncryptionUtils::GenerateOwnerEncryptionKey(
@@ -1047,7 +1058,8 @@ BufferPtr EncryptionUtils::GenerateOwnerEncryptionKey(
         algorithm == EncryptionAlgorithm::AES) {
 
         // Pad or truncate the owner password string as described in step (a) of "Algorithm 2: Computing an encryption key".
-        // If there is no owner password, use the user password instead.
+        // The step also says to use the user password if there is no owner password.
+        // CreateEncryptionDictionary substitutes it, here an empty password is an actual password to check.
         BufferPtr pad_owner_password = EncryptionUtils::PadTruncatePassword(owner_password);
 
         // Initialize the MD5 hash function and pass the result of step (a) as input to this function.
@@ -1421,8 +1433,15 @@ BufferPtr EncryptionUtils::GetRecipientKey
         LOG_ERROR_AND_THROW(CryptoErrorException, "Could not initialize SHA digest: {}", openssl_error);
     }
 
+    // ISO 32000 7.6.5.2: the enveloped data is a 20-byte seed,
+    // followed by 4 bytes of the user access permissions of the recipient
     auto decrypted_data = EncryptionUtils::DecryptEnvelopedData(enveloped_data, key);
-    auto update_key_result = EVP_DigestUpdate(evp_md_ctx, decrypted_data->data(), 20);
+    if (decrypted_data->size() < RECIPIENT_ENVELOPED_DATA_LENGTH) {
+        LOG_ERROR_AND_THROW(CryptoErrorException, "The enveloped data shall contain {} bytes, but contains {} bytes",
+            RECIPIENT_ENVELOPED_DATA_LENGTH, decrypted_data->size());
+    }
+
+    auto update_key_result = EVP_DigestUpdate(evp_md_ctx, decrypted_data->data(), RECIPIENT_SEED_LENGTH);
     if (update_key_result != 1) {
         auto openssl_error = CryptoUtils::GetLastOpensslError();
         LOG_ERROR_AND_THROW(CryptoErrorException, "Could not update SHA digest: {}", openssl_error);
