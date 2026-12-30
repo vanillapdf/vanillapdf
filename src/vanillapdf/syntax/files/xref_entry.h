@@ -180,18 +180,24 @@ public:
         return _object_stream_number;
     }
 
-    void SetObjectStreamNumber(types::big_uint value) {
+    // The object stream number and the index record where the object is stored,
+    // the same as the offset of a used entry, they are not a change of the object.
+    // The writer renumbers the object streams of the entries it writes, and an
+    // incremental save of the written file then repeated those objects:
+    //   SquashTableSpace -> SetObjectStreamNumber -> IncrementVersion -> IsDirty
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/840
+    void SetObjectStreamNumber(types::big_uint value) noexcept {
         _object_stream_number = value;
-        IncrementVersion();
     }
 
     types::size_type GetIndex(void) const noexcept {
         return _index;
     }
 
-    void SetIndex(types::size_type value) {
+    // Not a change of the object, see SetObjectStreamNumber
+    void SetIndex(types::size_type value) noexcept {
         _index = value;
-        IncrementVersion();
     }
 
 private:
