@@ -17,6 +17,7 @@ namespace incremental_page_edit {
 // so an earlier signature still verifies.
 
 using incremental_update::CountObjects;
+using incremental_update::GetUpdate;
 using incremental_update::ReadWholeStream;
 
 // Name of the private page entry that tells the pages apart
@@ -240,17 +241,6 @@ static void CreateSavedDocument(
     ASSERT_EQ(InputOutputStream_CreateFromMemory(saved_stream.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(File_CreateStream(saved_stream, "saved.pdf", saved_file.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Document_SaveFile(source_document, saved_file), VANILLAPDF_ERROR_SUCCESS);
-}
-
-// Checks that the output extends the earlier bytes, and returns the update
-static std::string GetUpdate(const std::string& earlier_bytes, const std::string& output_bytes) {
-    EXPECT_GT(output_bytes.size(), earlier_bytes.size());
-    if (output_bytes.size() <= earlier_bytes.size()) {
-        return std::string();
-    }
-
-    EXPECT_EQ(output_bytes.compare(0, earlier_bytes.size(), earlier_bytes), 0);
-    return output_bytes.substr(earlier_bytes.size());
 }
 
 // The test certificate is self-signed, so the first pass extracts it and the

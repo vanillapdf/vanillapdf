@@ -54,6 +54,15 @@ void NumericObjectBackend::SetIntegerValue(types::big_int value) {
         return;
     }
 
+    // The same number, stored as unsigned, is not a change either.
+    // A negative number cannot be stored as unsigned.
+    if (m_type == Type::UnsignedInteger && value >= 0) {
+        auto value_converted = static_cast<types::big_uint>(value);
+        if (m_uint == value_converted) {
+            return;
+        }
+    }
+
     m_type = Type::SignedInteger;
     m_int = value;
     IncrementVersion();
@@ -62,6 +71,15 @@ void NumericObjectBackend::SetIntegerValue(types::big_int value) {
 void NumericObjectBackend::SetUnsignedIntegerValue(types::big_uint value) {
     if (Type::UnsignedInteger == m_type && m_uint == value) {
         return;
+    }
+
+    // The same number, stored as signed, is not a change either. The parser
+    // reads every integer as signed. A negative stored number is never the same.
+    if (m_type == Type::SignedInteger && m_int >= 0) {
+        auto stored_converted = static_cast<types::big_uint>(m_int);
+        if (stored_converted == value) {
+            return;
+        }
     }
 
     m_type = Type::UnsignedInteger;
@@ -276,6 +294,11 @@ size_t NumericObjectBackend::Hash() const {
 
 size_t NumericObject::Hash() const {
     return m_value->Hash();
+}
+
+void NumericObject::SetInitialized(bool initialized) {
+    Versionable::SetInitialized(initialized);
+    m_value->SetInitialized(initialized);
 }
 
 
