@@ -177,7 +177,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION SerializationOverrideObjectAttribut
 }
 
 VANILLAPDF_API error_type CALLING_CONVENTION SerializationOverrideObjectAttribute_CreateFromData(string_type data, size_type size, SerializationOverrideObjectAttributeHandle** result) {
-    RETURN_ERROR_PARAM_VALUE_IF_NULL(data);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL_WITH_SIZE(data, size);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
 
     try {

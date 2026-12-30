@@ -431,4 +431,26 @@ TEST(SignField, NullChecks) {
     EXPECT_EQ(Document_SignField(document, signed_file, name.c_str(), name_size, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
 }
 
+// A null pointer with size 0 is the empty name, as Buffer_GetData returns it
+// for an empty buffer. No field has the empty name.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/814
+TEST(SignField, NullEmptyNameIsLookedUp) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    CreateDocument(stream, file, document);
+    AddField(document, "VisibleSignature", "Sig");
+
+    HandleGuard<DocumentSignatureSettingsHandle, DocumentSignatureSettings_Release> settings;
+    CreateSettings(settings);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    HandleGuard<FileHandle, File_Release> signed_file;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(signed_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(signed_stream, "signed.pdf", signed_file.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    EXPECT_EQ(Document_SignField(document, signed_file, nullptr, 0, settings), VANILLAPDF_ERROR_OBJECT_MISSING);
+}
+
 } // namespace sign_field

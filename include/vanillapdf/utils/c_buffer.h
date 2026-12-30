@@ -47,6 +47,12 @@ extern "C"
     * By default, buffer data does not include a null terminator.
     * Callers that treat the data as a string must not assume null termination
     * unless the function that returned the buffer specifies it.
+    *
+    * For an empty buffer the data may be a null pointer. Every function that
+    * takes data with an explicit size accepts a null pointer with size 0 as
+    * empty data, so the result can always be passed on unchanged. A null
+    * pointer with a size that is not 0 is refused with
+    * \ref VANILLAPDF_ERROR_PARAMETER_VALUE.
     * \trivial
     */
     VANILLAPDF_API error_type CALLING_CONVENTION Buffer_GetData(const BufferHandle* handle, string_type* data, size_type* size);

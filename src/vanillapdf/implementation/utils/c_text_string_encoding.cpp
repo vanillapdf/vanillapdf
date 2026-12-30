@@ -10,7 +10,7 @@ using namespace vanillapdf;
 VANILLAPDF_API error_type CALLING_CONVENTION TextStringEncoding_Detect(string_type data, size_type size, TextStringEncodingType* result)
 {
     RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
-    RETURN_ERROR_PARAM_VALUE_IF_NULL(data);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL_WITH_SIZE(data, size);
 
     std::string_view view(data, size);
     auto encoding = TextStringEncoding::Detect(view);

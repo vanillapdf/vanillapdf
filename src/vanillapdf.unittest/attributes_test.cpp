@@ -99,6 +99,20 @@ TEST(SerializationOverrideObjectAttribute, CreateRelease) {
 TEST(SerializationOverrideObjectAttribute, NullCheck) {
     EXPECT_NE(SerializationOverrideObjectAttribute_Create(nullptr), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_NE(SerializationOverrideObjectAttribute_Release(nullptr), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<SerializationOverrideObjectAttributeHandle, SerializationOverrideObjectAttribute_Release> attribute;
+    EXPECT_EQ(SerializationOverrideObjectAttribute_CreateFromData(nullptr, 5, attribute.out()), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(SerializationOverrideObjectAttribute_CreateFromData("data", 4, nullptr), VANILLAPDF_ERROR_PARAMETER_VALUE);
+}
+
+// A null pointer with size 0 is empty data, as Buffer_GetData returns it for
+// an empty buffer
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/814
+TEST(SerializationOverrideObjectAttribute, CreateFromNullEmptyData) {
+    HandleGuard<SerializationOverrideObjectAttributeHandle, SerializationOverrideObjectAttribute_Release> attribute;
+    ASSERT_EQ(SerializationOverrideObjectAttribute_CreateFromData(nullptr, 0, attribute.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_NE(attribute.get(), nullptr);
 }
 
 TEST(ImageMetadataObjectAttribute, CreateRelease) {

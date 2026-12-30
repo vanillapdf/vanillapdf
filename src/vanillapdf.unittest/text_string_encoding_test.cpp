@@ -1,4 +1,5 @@
 #include "unittest.h"
+#include "handle_guard.h"
 
 #include <cstdint>
 
@@ -36,9 +37,32 @@ TEST(TextStringEncoding, DetectEmptyIsPDFDoc) {
     EXPECT_EQ(encoding, TextStringEncodingType_PDFDocEncoding);
 }
 
+// Buffer_GetData returns a null pointer for an empty buffer, and its result
+// is passed on unchanged
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/814
+TEST(TextStringEncoding, DetectNullEmptyIsPDFDoc) {
+    TextStringEncodingType encoding = TextStringEncodingType_Undefined;
+    ASSERT_EQ(TextStringEncoding_Detect(nullptr, 0, &encoding), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(encoding, TextStringEncodingType_PDFDocEncoding);
+}
+
+TEST(TextStringEncoding, DetectEmptyBufferIsPDFDoc) {
+    HandleGuard<BufferHandle, Buffer_Release> buffer;
+    ASSERT_EQ(Buffer_Create(buffer.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    string_type data = nullptr;
+    size_type size = 0;
+    ASSERT_EQ(Buffer_GetData(buffer, &data, &size), VANILLAPDF_ERROR_SUCCESS);
+
+    TextStringEncodingType encoding = TextStringEncodingType_Undefined;
+    ASSERT_EQ(TextStringEncoding_Detect(data, size, &encoding), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(encoding, TextStringEncodingType_PDFDocEncoding);
+}
+
 TEST(TextStringEncoding, NullDataParam) {
     TextStringEncodingType encoding = TextStringEncodingType_Undefined;
-    EXPECT_EQ(TextStringEncoding_Detect(nullptr, 0, &encoding), VANILLAPDF_ERROR_PARAMETER_VALUE);
+    EXPECT_EQ(TextStringEncoding_Detect(nullptr, 5, &encoding), VANILLAPDF_ERROR_PARAMETER_VALUE);
 }
 
 TEST(TextStringEncoding, NullResultParam) {

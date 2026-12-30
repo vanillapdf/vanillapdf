@@ -28,6 +28,18 @@
         } \
     } while(0)
 
+// A null pointer is a valid representation of empty data, which is what
+// Buffer_GetData returns for an empty buffer. Only reject it when the
+// caller also claims a non-zero length.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/814
+#define RETURN_ERROR_PARAM_VALUE_IF_NULL_WITH_SIZE(var, size) \
+    do { \
+        if ((var) == nullptr && (size) > 0) { \
+            return vanillapdf::Errors::SetLastError(VANILLAPDF_ERROR_PARAMETER_VALUE, "Parameter \"" #var "\" is null, but \"" #size "\" is not zero"); \
+        } \
+    } while(0)
+
 // Trivial and Errors_* functions: keeps the last error
 #define RETURN_ERROR_PARAM_VALUE_IF_NULL_TRIVIAL(var) \
     do { \

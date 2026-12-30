@@ -53,7 +53,7 @@ VANILLAPDF_API error_type CALLING_CONVENTION FieldTree_GetField(FieldTreeHandle*
 VANILLAPDF_API error_type CALLING_CONVENTION FieldTree_FindField(FieldTreeHandle* handle, string_type qualified_name, size_type size, FieldHandle** result) {
     FieldTree* tree = reinterpret_cast<FieldTree*>(handle);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(tree);
-    RETURN_ERROR_PARAM_VALUE_IF_NULL(qualified_name);
+    RETURN_ERROR_PARAM_VALUE_IF_NULL_WITH_SIZE(qualified_name, size);
     RETURN_ERROR_PARAM_VALUE_IF_NULL(result);
 
     try {
