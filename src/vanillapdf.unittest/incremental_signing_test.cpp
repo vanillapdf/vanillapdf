@@ -409,4 +409,140 @@ TEST(IncrementalSigning, CertifiedDocumentWithFormFillingIsSigned) {
     ExpectSignaturesAreValid(signed_document, 2);
 }
 
+// The number of indirect objects in the bytes
+static size_t CountObjects(const std::string& bytes) {
+    size_t object_count = 0;
+    for (auto position = bytes.find(" obj"); std::string::npos != position; position = bytes.find(" obj", position + 1)) {
+        object_count += 1;
+    }
+
+    return object_count;
+}
+
+// A private integer entry on the first page
+static void SetPageMarker(DocumentHandle* document, bigint_type value) {
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> page_tree;
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    ASSERT_EQ(Document_GetCatalog(document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(catalog, page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageTree_GetPage(page_tree, 1, page.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer;
+    HandleGuard<ObjectHandle, Object_Release> integer_object;
+    ASSERT_EQ(NameObject_CreateFromEncodedString("VanillaMarker", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_CreateFromIntegerValue(value, integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_ToObject(integer, integer_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(page_dictionary, key, integer_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// A signature of a file written by FileWriter_Write appends only the signature,
+// the same as a signature of the written bytes opened again. The writer
+// recorded every written object as a change, and the signature repeated them.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/840
+TEST(IncrementalSigning, SignatureOfWrittenFileAppendsOnlyTheSignature) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> fixture_stream;
+    CreateFileFromFixture(XREF_STREAM_OBJSTM_PDF, XREF_STREAM_OBJSTM_PDF_SIZE, fixture_stream);
+
+    HandleGuard<FileHandle, File_Release> source_file;
+    HandleGuard<DocumentHandle, Document_Release> source_document;
+    OpenDocument(fixture_stream, "xref-stream-objstm.pdf", source_file, source_document);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> written_stream;
+    HandleGuard<FileHandle, File_Release> written_file;
+    HandleGuard<FileWriterHandle, FileWriter_Release> writer;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(written_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(written_stream, "written.pdf", written_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FileWriter_Create(writer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FileWriter_Write(writer, source_file, written_file), VANILLAPDF_ERROR_SUCCESS);
+    auto written_bytes = ReadAll(written_stream);
+
+    // The written document, as the caller holds it after the write
+    HandleGuard<DocumentHandle, Document_Release> written_document;
+    ASSERT_EQ(Document_OpenFile(written_file, written_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    ASSERT_EQ(SignInto(written_document, "signed.pdf", signed_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto signed_bytes = ReadAll(signed_stream);
+    ASSERT_GT(signed_bytes.size(), written_bytes.size());
+    EXPECT_EQ(signed_bytes.compare(0, written_bytes.size(), written_bytes), 0);
+
+    // The written bytes, opened again
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened_document;
+    OpenDocument(written_stream, "written.pdf", reopened_file, reopened_document);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> reopened_signed_stream;
+    ASSERT_EQ(SignInto(reopened_document, "reopened-signed.pdf", reopened_signed_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto reopened_signed_bytes = ReadAll(reopened_signed_stream);
+    ASSERT_GT(reopened_signed_bytes.size(), written_bytes.size());
+
+    auto signed_update = signed_bytes.substr(written_bytes.size());
+    auto reopened_signed_update = reopened_signed_bytes.substr(written_bytes.size());
+    auto signed_object_count = CountObjects(signed_update);
+    auto reopened_signed_object_count = CountObjects(reopened_signed_update);
+    EXPECT_EQ(signed_object_count, reopened_signed_object_count);
+
+    HandleGuard<FileHandle, File_Release> check_file;
+    HandleGuard<DocumentHandle, Document_Release> check_document;
+    OpenDocument(signed_stream, "signed.pdf", check_file, check_document);
+    ExpectSignaturesAreValid(check_document, 1);
+}
+
+// A new document is signed by a full write. A change of the signed document
+// afterwards appends only the changed page. The signature dictionary keeps
+// its placeholders in memory, because the signer fills /ByteRange and
+// /Contents in the written bytes only, and the update repeated it.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/840
+TEST(IncrementalSigning, ChangeOfSignedNewDocumentKeepsTheSignature) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_stream;
+    HandleGuard<FileHandle, File_Release> source_file;
+    HandleGuard<DocumentHandle, Document_Release> source_document;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(source_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(source_stream, "source.pdf", source_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_CreateFile(source_file, source_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DocumentSignatureSettingsHandle, DocumentSignatureSettings_Release> settings;
+    CreateSettings(settings);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
+    HandleGuard<FileHandle, File_Release> signed_file;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(signed_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(signed_stream, "signed.pdf", signed_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_Sign(source_document, signed_file, settings), VANILLAPDF_ERROR_SUCCESS);
+    auto signed_bytes = ReadAll(signed_stream);
+
+    // The signed document, as the caller holds it after the signature
+    HandleGuard<DocumentHandle, Document_Release> signed_document;
+    ASSERT_EQ(Document_OpenFile(signed_file, signed_document.out()), VANILLAPDF_ERROR_SUCCESS);
+    SetPageMarker(signed_document, 42);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> changed_stream;
+    HandleGuard<FileHandle, File_Release> changed_file;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(changed_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(changed_stream, "changed.pdf", changed_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Document_SaveIncrementalFile(signed_document, changed_file), VANILLAPDF_ERROR_SUCCESS);
+
+    auto changed_bytes = ReadAll(changed_stream);
+    ASSERT_GT(changed_bytes.size(), signed_bytes.size());
+    EXPECT_EQ(changed_bytes.compare(0, signed_bytes.size(), signed_bytes), 0);
+
+    // The update holds one object, the page
+    auto update = changed_bytes.substr(signed_bytes.size());
+    auto object_count = CountObjects(update);
+    EXPECT_EQ(object_count, 1u);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened_document;
+    OpenDocument(changed_stream, "changed.pdf", reopened_file, reopened_document);
+    ExpectSignaturesAreValid(reopened_document, 1);
+}
+
 } // namespace incremental_signing
