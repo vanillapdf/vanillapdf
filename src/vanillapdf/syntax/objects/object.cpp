@@ -316,8 +316,16 @@ void Object::CloneBaseProperties(Object* other) const {
         LOG_ERROR_AND_THROW(InvalidParameterException, "Invalid clone object parameter");
     }
 
+    // Every clone starts not initialized, see Object::Clone
+    assert(!other->IsInitialized() && "A clone must not be initialized");
+
     other->SetFile(m_file);
-    other->SetDirty(IsDirty());
+    // A clone is a new object, it has no change of its own. Its owner records
+    // the changes once it initializes the clone, the same as a parsed object.
+    // The rule is the same for every type, see Object::Clone.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/840
+    other->SetDirty(false);
     other->SetEncryptionExempted(m_encryption_exempted);
 
     CloneAttributes(other);

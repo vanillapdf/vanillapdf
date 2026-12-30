@@ -51,6 +51,7 @@ set(VANILLAPDF_UNITTEST_SOURCES
     document_info_test.cpp
     incremental_save_test.cpp
     incremental_signing_test.cpp
+    incremental_page_edit_test.cpp
     destinations_test.cpp
     fields_test.cpp
     interactive_forms_test.cpp
@@ -102,6 +103,7 @@ set(VANILLAPDF_UNITTEST_HEADERS
     handle_guard.h
     temp_file.h
     test_document.h
+    incremental_update.h
 )
 
 # Resource files

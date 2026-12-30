@@ -116,6 +116,12 @@ public:
 
     // Returns a new object with a reference count of 0. The caller takes it into a Deferred.
     //
+    // Every clone is clean and not initialized, whatever its type. Changes made
+    // while the clone is built are not recorded. The owner initializes it once
+    // it is complete, the same as the parser does with a parsed object:
+    //   Clone (clean, not initialized) -> build -> SetInitialized -> changes recorded
+    // Implementations call CloneBaseProperties, and never initialize the clone.
+    //
     // Implementations hold the new object in a std::unique_ptr until they return it.
     // A Deferred created without a reference (add_ref = false) does not own the object:
     // if the clone throws, its destructor decrements the count from 0, and the object leaks.

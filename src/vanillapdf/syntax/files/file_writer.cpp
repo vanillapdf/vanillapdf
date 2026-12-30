@@ -79,6 +79,9 @@ void FileWriter::Write(FilePtr source, FilePtr destination) {
     // Dump whole cloned contents to the output
     WriteXrefChain(output, new_chain);
 
+    // The written bytes are the first revision of the destination
+    InitializeWrittenObjects(new_chain);
+
     // Notify observers
     BeforeOutputFlush(output);
 
@@ -1053,7 +1056,13 @@ XrefBasePtr FileWriter::CloneXref(FilePtr destination, XrefBasePtr source) {
         result->SetTrailerDictionary(new_trailer);
 
         result->SetOffset(source->GetOffset());
-        result->SetDirty(source->IsDirty());
+
+        // A clone has no change of its own, the same as a cloned object,
+        // see Object::CloneBaseProperties
+        //
+        // See also: https://github.com/vanillapdf/vanillapdf/issues/840
+        result->SetDirty(false);
+
         result->SetFile(destination);
     }
 
@@ -2217,6 +2226,41 @@ void FileWriter::ApplyWatermarkContentStream(StreamObjectPtr obj, ArrayObjectPtr
 
     auto body = obj->GetBody();
     body->insert(body.end(), watermark_body.begin(), watermark_body.end());
+}
+
+// The writer builds the destination the way the parser reads a file: the
+// objects are copies, which start clean and not initialized, so the changes
+// the writer makes on the way (stream lengths, rebuilt object streams and
+// cross-reference streams) are not recorded. Once written, the objects are
+// initialized, so a later change of the caller is recorded:
+//   Clone (clean, not initialized) -> write -> initialize -> clean, tracked
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/840
+void FileWriter::InitializeWrittenObjects(XrefChainPtr chain) {
+    for (auto iterator = chain->begin(); iterator != chain->end(); ++iterator) {
+        auto xref = *iterator;
+
+        auto entries = xref->Entries();
+        for (auto& entry : entries) {
+            bool is_used_entry = ConvertUtils<XrefEntryBasePtr>::IsType<XrefUsedEntryBasePtr>(entry);
+            if (!is_used_entry) {
+                continue;
+            }
+
+            auto used_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefUsedEntryBasePtr>(entry);
+
+            // The written file has no change of its own
+            assert(!used_entry->IsDirty() && "A written entry must not be dirty");
+
+            // Do not load an entry, that the writer did not load
+            if (!used_entry->HasReference()) {
+                continue;
+            }
+
+            auto obj = used_entry->GetReference();
+            obj->SetInitialized();
+        }
+    }
 }
 
 void FileWriter::CompressAndOptimize(FilePtr destination) {

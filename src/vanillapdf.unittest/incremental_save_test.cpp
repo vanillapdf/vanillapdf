@@ -1,5 +1,6 @@
 #include "unittest.h"
 #include "handle_guard.h"
+#include "incremental_update.h"
 
 #include "vanillapdf/c_vanillapdf_api.h"
 
@@ -8,6 +9,8 @@
 #include <string>
 
 namespace incremental_save {
+
+using incremental_update::CountObjects;
 
 // An incremental update appends the changed objects and a new cross-reference
 // section after the original bytes, which stay untouched (7.5.6). The source
@@ -1094,6 +1097,238 @@ TEST(IncrementalSave, SavedFileIsNotRecovered) {
     boolean_type is_recovered = VANILLAPDF_RV_TRUE;
     ASSERT_EQ(File_IsRecovered(file, &is_recovered), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_EQ(is_recovered, VANILLAPDF_RV_FALSE);
+}
+
+// Writes the file of the stream into a new memory file with FileWriter_Write,
+// and opens a document on the written file, as a caller that saves or signs
+// an in-memory copy does
+static void WriteToMemoryAndOpen(
+    InputOutputStreamHandle* source_stream,
+    const std::string& source_password,
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& written_stream,
+    HandleGuard<FileHandle, File_Release>& written_file,
+    HandleGuard<DocumentHandle, Document_Release>& written_document
+) {
+    HandleGuard<FileHandle, File_Release> source_file;
+    HandleGuard<DocumentHandle, Document_Release> source_document;
+    OpenDocument(source_stream, "source.pdf", source_file, source_document);
+
+    if (!source_password.empty()) {
+        ASSERT_EQ(File_SetEncryptionPassword(source_file, source_password.c_str()), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    HandleGuard<FileWriterHandle, FileWriter_Release> writer;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(written_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(written_stream, "written.pdf", written_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FileWriter_Create(writer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FileWriter_Write(writer, source_file, written_file), VANILLAPDF_ERROR_SUCCESS);
+
+    ASSERT_EQ(Document_OpenFile(written_file, written_document.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static void ExpectUnchangedSaveOfWrittenFileKeepsWrittenBytes(InputOutputStreamHandle* source_stream) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> written_stream;
+    HandleGuard<FileHandle, File_Release> written_file;
+    HandleGuard<DocumentHandle, Document_Release> written_document;
+    ASSERT_NO_FATAL_FAILURE(WriteToMemoryAndOpen(source_stream, "", written_stream, written_file, written_document));
+    auto written_bytes = ReadAll(written_stream);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(written_document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto output_bytes = ReadAll(output_stream);
+    EXPECT_EQ(output_bytes.size(), written_bytes.size());
+    EXPECT_EQ(output_bytes, written_bytes);
+}
+
+// Issue #840: the writer recorded the offset of every written entry as a
+// change, so an incremental save of the written file repeated every object
+TEST(IncrementalSave, UnchangedSaveOfWrittenFileKeepsWrittenBytes) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateSavedDocument(saved_stream));
+    ExpectUnchangedSaveOfWrittenFileKeepsWrittenBytes(saved_stream);
+}
+
+// The same for a file with a cross-reference stream and an object stream
+TEST(IncrementalSave, UnchangedSaveOfWrittenObjectStreamFileKeepsWrittenBytes) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> fixture_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateFileFromFixture(XREF_STREAM_OBJSTM_PDF, XREF_STREAM_OBJSTM_PDF_SIZE, fixture_stream));
+    ExpectUnchangedSaveOfWrittenFileKeepsWrittenBytes(fixture_stream);
+}
+
+// Writes the file into memory, saves the written document without a change,
+// then changes its page and saves it again. The unchanged save keeps the
+// written bytes, and the update of the change holds only the page.
+static void ExpectChangedSaveOfWrittenFileAppendsOnlyTheChange(
+    InputOutputStreamHandle* source_stream,
+    const std::string& password
+) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> written_stream;
+    HandleGuard<FileHandle, File_Release> written_file;
+    HandleGuard<DocumentHandle, Document_Release> written_document;
+    ASSERT_NO_FATAL_FAILURE(WriteToMemoryAndOpen(source_stream, password, written_stream, written_file, written_document));
+    auto written_bytes = ReadAll(written_stream);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> unchanged_stream;
+    ASSERT_EQ(SaveIncremental(written_document, "unchanged.pdf", unchanged_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto unchanged_bytes = ReadAll(unchanged_stream);
+    EXPECT_EQ(unchanged_bytes, written_bytes);
+
+    SetPageStringMarker(written_document, "changed");
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(written_document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto output_bytes = ReadAll(output_stream);
+    ASSERT_LT(written_bytes.size(), output_bytes.size());
+    EXPECT_EQ(output_bytes.compare(0, written_bytes.size(), written_bytes), 0);
+
+    // The update holds one object, the page
+    auto update = output_bytes.substr(written_bytes.size());
+    auto object_count = CountObjects(update);
+    EXPECT_EQ(object_count, 1u);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened);
+
+    if (!password.empty()) {
+        ASSERT_EQ(File_SetEncryptionPassword(reopened_file, password.c_str()), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    std::string marker;
+    GetPageStringMarker(reopened, marker);
+    EXPECT_EQ(marker, "changed");
+}
+
+// After a change of the written file, the update holds only the changed page
+TEST(IncrementalSave, ChangedSaveOfWrittenFileAppendsOnlyTheChange) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateSavedDocument(saved_stream));
+    ExpectChangedSaveOfWrittenFileAppendsOnlyTheChange(saved_stream, "");
+}
+
+// The written file has a cross-reference stream and an object stream, which
+// the writer rebuilds
+TEST(IncrementalSave, ChangedSaveOfWrittenObjectStreamFileAppendsOnlyTheChange) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> fixture_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateFileFromFixture(XREF_STREAM_OBJSTM_PDF, XREF_STREAM_OBJSTM_PDF_SIZE, fixture_stream));
+    ExpectChangedSaveOfWrittenFileAppendsOnlyTheChange(fixture_stream, "");
+}
+
+// The written file is hybrid, a cross-reference table with /XRefStm, and the
+// writer recalculates the cross-reference stream of the hybrid section
+TEST(IncrementalSave, ChangedSaveOfWrittenHybridFileAppendsOnlyTheChange) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> fixture_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateFileFromFixture(HYBRID_XREF_PDF, HYBRID_XREF_PDF_SIZE, fixture_stream));
+    ExpectChangedSaveOfWrittenFileAppendsOnlyTheChange(fixture_stream, "");
+}
+
+// The written file is encrypted, and the update of the change is encrypted
+// with the key of the written file
+TEST(IncrementalSave, ChangedSaveOfWrittenEncryptedFileAppendsOnlyTheChange) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateEncryptedDocument("user", EncryptionAlgorithmType_AES, 256, saved_stream));
+    ExpectChangedSaveOfWrittenFileAppendsOnlyTheChange(saved_stream, "user");
+}
+
+// A change of the source before the write is in the written file, and the
+// written file has no change of its own. The source still records its change.
+TEST(IncrementalSave, WrittenFileOfChangedSourceHoldsTheChange) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateSavedDocument(saved_stream));
+    auto saved_bytes = ReadAll(saved_stream);
+
+    HandleGuard<FileHandle, File_Release> source_file;
+    HandleGuard<DocumentHandle, Document_Release> source_document;
+    OpenDocument(saved_stream, "source.pdf", source_file, source_document);
+    SetPageMarker(source_document, 7);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> written_stream;
+    HandleGuard<FileHandle, File_Release> written_file;
+    HandleGuard<FileWriterHandle, FileWriter_Release> writer;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(written_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(written_stream, "written.pdf", written_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FileWriter_Create(writer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FileWriter_Write(writer, source_file, written_file), VANILLAPDF_ERROR_SUCCESS);
+    auto written_bytes = ReadAll(written_stream);
+
+    HandleGuard<DocumentHandle, Document_Release> written_document;
+    ASSERT_EQ(Document_OpenFile(written_file, written_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    bigint_type written_marker = 0;
+    GetPageMarker(written_document, &written_marker);
+    EXPECT_EQ(written_marker, 7);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> unchanged_stream;
+    ASSERT_EQ(SaveIncremental(written_document, "unchanged.pdf", unchanged_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto unchanged_bytes = ReadAll(unchanged_stream);
+    EXPECT_EQ(unchanged_bytes, written_bytes);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(written_stream, "written.pdf", reopened_file, reopened);
+
+    bigint_type reopened_marker = 0;
+    GetPageMarker(reopened, &reopened_marker);
+    EXPECT_EQ(reopened_marker, 7);
+
+    // The source still records its change
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> source_output_stream;
+    ASSERT_EQ(SaveIncremental(source_document, "source-incremental.pdf", source_output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto source_output_bytes = ReadAll(source_output_stream);
+    EXPECT_LT(saved_bytes.size(), source_output_bytes.size());
+}
+
+// The pages appended from another document are written, and the written file
+// has no change of its own
+TEST(IncrementalSave, WrittenFileOfAppendedDocumentIsUnchanged) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> target_stream;
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> appended_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateSavedDocument(target_stream));
+    ASSERT_NO_FATAL_FAILURE(CreateFileFromFixture(XREF_STREAM_OBJSTM_PDF, XREF_STREAM_OBJSTM_PDF_SIZE, appended_stream));
+
+    HandleGuard<FileHandle, File_Release> target_file;
+    HandleGuard<DocumentHandle, Document_Release> target_document;
+    HandleGuard<FileHandle, File_Release> appended_file;
+    HandleGuard<DocumentHandle, Document_Release> appended_document;
+    OpenDocument(target_stream, "target.pdf", target_file, target_document);
+    OpenDocument(appended_stream, "appended.pdf", appended_file, appended_document);
+    ASSERT_EQ(Document_AppendDocument(target_document, appended_document), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> written_stream;
+    HandleGuard<FileHandle, File_Release> written_file;
+    HandleGuard<FileWriterHandle, FileWriter_Release> writer;
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(written_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(written_stream, "written.pdf", written_file.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FileWriter_Create(writer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(FileWriter_Write(writer, target_file, written_file), VANILLAPDF_ERROR_SUCCESS);
+    auto written_bytes = ReadAll(written_stream);
+
+    HandleGuard<DocumentHandle, Document_Release> written_document;
+    ASSERT_EQ(Document_OpenFile(written_file, written_document.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> unchanged_stream;
+    ASSERT_EQ(SaveIncremental(written_document, "unchanged.pdf", unchanged_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto unchanged_bytes = ReadAll(unchanged_stream);
+    EXPECT_EQ(unchanged_bytes, written_bytes);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(written_stream, "written.pdf", reopened_file, reopened);
+
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    HandleGuard<PageTreeHandle, PageTree_Release> page_tree;
+    ASSERT_EQ(Document_GetCatalog(reopened, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(Catalog_GetPages(catalog, page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    size_type page_count = 0;
+    ASSERT_EQ(PageTree_GetPageCount(page_tree, &page_count), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(page_count, 2u);
 }
 
 } // namespace incremental_save
