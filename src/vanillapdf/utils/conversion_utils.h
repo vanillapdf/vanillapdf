@@ -124,7 +124,9 @@ private:
                 // This operation shall be safe
                 // Converting maximum signed value shall be in range of unsigned type of the same size
                 unsigned_range_type unsigned_range_max = static_cast<unsigned_range_type>(range_max);
-                return unsigned_range_max > value;
+
+                // The maximum itself is in range
+                return value <= unsigned_range_max;
             }
     };
 };
