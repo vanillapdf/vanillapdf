@@ -101,7 +101,14 @@ jobs:
           mkdir -p base
           git -C vanillapdf archive "${BASE_TAG}" ports/vanillapdf | tar -x -C base
 
-          if python3 vanillapdf/scripts/compare_vcpkg_port.py base/ports/vanillapdf vcpkg/ports/vanillapdf; then
+          # -I ignores a changed block only when all its changed lines are the
+          # version, the port version or the SHA512, which always differ
+          if diff -ru --strip-trailing-cr \
+               -I '^[[:space:]]*SHA512 ' \
+               -I '"version":' \
+               -I '"port-version":' \
+               base/ports/vanillapdf vcpkg/ports/vanillapdf; then
+            echo "The upstream port matches our port, apart from the version and the SHA512"
             exit 0
           fi
 
