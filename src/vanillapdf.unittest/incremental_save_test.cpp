@@ -1,5 +1,6 @@
 #include "unittest.h"
 #include "handle_guard.h"
+#include "incremental_update.h"
 
 #include "vanillapdf/c_vanillapdf_api.h"
 
@@ -8,6 +9,8 @@
 #include <string>
 
 namespace incremental_save {
+
+using incremental_update::CountObjects;
 
 // An incremental update appends the changed objects and a new cross-reference
 // section after the original bytes, which stay untouched (7.5.6). The source
@@ -1151,16 +1154,6 @@ TEST(IncrementalSave, UnchangedSaveOfWrittenObjectStreamFileKeepsWrittenBytes) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> fixture_stream;
     ASSERT_NO_FATAL_FAILURE(CreateFileFromFixture(XREF_STREAM_OBJSTM_PDF, XREF_STREAM_OBJSTM_PDF_SIZE, fixture_stream));
     ExpectUnchangedSaveOfWrittenFileKeepsWrittenBytes(fixture_stream);
-}
-
-// The number of indirect objects in the bytes
-static size_t CountObjects(const std::string& bytes) {
-    size_t object_count = 0;
-    for (auto position = bytes.find(" obj"); std::string::npos != position; position = bytes.find(" obj", position + 1)) {
-        object_count += 1;
-    }
-
-    return object_count;
 }
 
 // Writes the file into memory, saves the written document without a change,

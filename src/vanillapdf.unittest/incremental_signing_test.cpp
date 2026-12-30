@@ -1,5 +1,6 @@
 #include "unittest.h"
 #include "handle_guard.h"
+#include "incremental_update.h"
 #include "test_data.h"
 #include "test_fixtures.h"
 
@@ -13,24 +14,10 @@ namespace incremental_signing {
 // the earlier bytes stay unchanged, so an earlier signature still verifies.
 // A new document has no earlier revision and is written whole.
 
-// The whole stream. The signer moves the output position back to write the
-// signature, so the output position is not the size of the stream.
-static std::string ReadAll(InputOutputStreamHandle* stream) {
-    EXPECT_EQ(InputOutputStream_SetInputPosition(stream, 0), VANILLAPDF_ERROR_SUCCESS);
-
-    HandleGuard<InputStreamHandle, InputStream_Release> input_stream;
-    HandleGuard<BufferHandle, Buffer_Release> stream_buffer;
-    EXPECT_EQ(InputOutputStream_ToInputStream(stream, input_stream.out()), VANILLAPDF_ERROR_SUCCESS);
-    EXPECT_EQ(InputStream_ToBuffer(input_stream, stream_buffer.out()), VANILLAPDF_ERROR_SUCCESS);
-
-    string_type data = nullptr;
-    size_type size = 0;
-    EXPECT_EQ(Buffer_GetData(stream_buffer, &data, &size), VANILLAPDF_ERROR_SUCCESS);
-    std::string result(data, size);
-
-    EXPECT_EQ(InputOutputStream_SetInputPosition(stream, 0), VANILLAPDF_ERROR_SUCCESS);
-    return result;
-}
+// The signer moves the output position back to write the signature, so the
+// output position is not the size of the stream: read the whole stream
+using incremental_update::ReadWholeStream;
+using incremental_update::CountObjects;
 
 static void CreateSettings(HandleGuard<DocumentSignatureSettingsHandle, DocumentSignatureSettings_Release>& settings) {
     HandleGuard<BufferHandle, Buffer_Release> pkcs12_buffer;
@@ -143,7 +130,7 @@ static void ExpectSignaturesAreValid(DocumentHandle* document, size_type expecte
 TEST(IncrementalSigning, SecondSignatureKeepsTheFirst) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> first_stream;
     CreateSignedDocument(first_stream);
-    auto first_bytes = ReadAll(first_stream);
+    auto first_bytes = ReadWholeStream(first_stream);
 
     HandleGuard<FileHandle, File_Release> first_file;
     HandleGuard<DocumentHandle, Document_Release> first_document;
@@ -153,7 +140,7 @@ TEST(IncrementalSigning, SecondSignatureKeepsTheFirst) {
     ASSERT_EQ(SignInto(first_document, "resigned.pdf", second_stream), VANILLAPDF_ERROR_SUCCESS);
 
     // The second signature is appended, the first revision stays unchanged
-    auto second_bytes = ReadAll(second_stream);
+    auto second_bytes = ReadWholeStream(second_stream);
     ASSERT_GT(second_bytes.size(), first_bytes.size());
     EXPECT_EQ(second_bytes.compare(0, first_bytes.size(), first_bytes), 0);
 
@@ -171,7 +158,7 @@ static void CreateRecoveredDocument(
     HandleGuard<FileHandle, File_Release>& recovered_file,
     HandleGuard<DocumentHandle, Document_Release>& recovered_document
 ) {
-    auto signed_bytes = ReadAll(signed_stream);
+    auto signed_bytes = ReadWholeStream(signed_stream);
 
     const std::string startxref_keyword = "startxref";
     auto startxref_position = signed_bytes.rfind(startxref_keyword);
@@ -390,7 +377,7 @@ TEST(IncrementalSigning, CertifiedDocumentWithoutChangesIsRefused) {
 TEST(IncrementalSigning, CertifiedDocumentWithFormFillingIsSigned) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> certified_stream;
     CreateFileFromFixture(CERTIFIED_FORM_FILLING_PDF, CERTIFIED_FORM_FILLING_PDF_SIZE, certified_stream);
-    auto certified_bytes = ReadAll(certified_stream);
+    auto certified_bytes = ReadWholeStream(certified_stream);
 
     HandleGuard<FileHandle, File_Release> certified_file;
     HandleGuard<DocumentHandle, Document_Release> certified_document;
@@ -399,7 +386,7 @@ TEST(IncrementalSigning, CertifiedDocumentWithFormFillingIsSigned) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
     ASSERT_EQ(SignInto(certified_document, "signed.pdf", signed_stream), VANILLAPDF_ERROR_SUCCESS);
 
-    auto signed_bytes = ReadAll(signed_stream);
+    auto signed_bytes = ReadWholeStream(signed_stream);
     ASSERT_GT(signed_bytes.size(), certified_bytes.size());
     EXPECT_EQ(signed_bytes.compare(0, certified_bytes.size(), certified_bytes), 0);
 
@@ -407,16 +394,6 @@ TEST(IncrementalSigning, CertifiedDocumentWithFormFillingIsSigned) {
     HandleGuard<DocumentHandle, Document_Release> signed_document;
     OpenDocument(signed_stream, "signed.pdf", signed_file, signed_document);
     ExpectSignaturesAreValid(signed_document, 2);
-}
-
-// The number of indirect objects in the bytes
-static size_t CountObjects(const std::string& bytes) {
-    size_t object_count = 0;
-    for (auto position = bytes.find(" obj"); std::string::npos != position; position = bytes.find(" obj", position + 1)) {
-        object_count += 1;
-    }
-
-    return object_count;
 }
 
 // A private integer entry on the first page
@@ -446,7 +423,7 @@ static void SetPageMarker(DocumentHandle* document, bigint_type value) {
 // See also: https://github.com/vanillapdf/vanillapdf/issues/840
 TEST(IncrementalSigning, SignatureOfWrittenFileAppendsOnlyTheSignature) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> fixture_stream;
-    CreateFileFromFixture(XREF_STREAM_OBJSTM_PDF, XREF_STREAM_OBJSTM_PDF_SIZE, fixture_stream);
+    ASSERT_NO_FATAL_FAILURE(CreateFileFromFixture(XREF_STREAM_OBJSTM_PDF, XREF_STREAM_OBJSTM_PDF_SIZE, fixture_stream));
 
     HandleGuard<FileHandle, File_Release> source_file;
     HandleGuard<DocumentHandle, Document_Release> source_document;
@@ -459,7 +436,7 @@ TEST(IncrementalSigning, SignatureOfWrittenFileAppendsOnlyTheSignature) {
     ASSERT_EQ(File_CreateStream(written_stream, "written.pdf", written_file.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(FileWriter_Create(writer.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(FileWriter_Write(writer, source_file, written_file), VANILLAPDF_ERROR_SUCCESS);
-    auto written_bytes = ReadAll(written_stream);
+    auto written_bytes = ReadWholeStream(written_stream);
 
     // The written document, as the caller holds it after the write
     HandleGuard<DocumentHandle, Document_Release> written_document;
@@ -468,7 +445,7 @@ TEST(IncrementalSigning, SignatureOfWrittenFileAppendsOnlyTheSignature) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> signed_stream;
     ASSERT_EQ(SignInto(written_document, "signed.pdf", signed_stream), VANILLAPDF_ERROR_SUCCESS);
 
-    auto signed_bytes = ReadAll(signed_stream);
+    auto signed_bytes = ReadWholeStream(signed_stream);
     ASSERT_GT(signed_bytes.size(), written_bytes.size());
     EXPECT_EQ(signed_bytes.compare(0, written_bytes.size(), written_bytes), 0);
 
@@ -480,7 +457,7 @@ TEST(IncrementalSigning, SignatureOfWrittenFileAppendsOnlyTheSignature) {
     HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> reopened_signed_stream;
     ASSERT_EQ(SignInto(reopened_document, "reopened-signed.pdf", reopened_signed_stream), VANILLAPDF_ERROR_SUCCESS);
 
-    auto reopened_signed_bytes = ReadAll(reopened_signed_stream);
+    auto reopened_signed_bytes = ReadWholeStream(reopened_signed_stream);
     ASSERT_GT(reopened_signed_bytes.size(), written_bytes.size());
 
     auto signed_update = signed_bytes.substr(written_bytes.size());
@@ -517,7 +494,7 @@ TEST(IncrementalSigning, ChangeOfSignedNewDocumentKeepsTheSignature) {
     ASSERT_EQ(InputOutputStream_CreateFromMemory(signed_stream.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(File_CreateStream(signed_stream, "signed.pdf", signed_file.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Document_Sign(source_document, signed_file, settings), VANILLAPDF_ERROR_SUCCESS);
-    auto signed_bytes = ReadAll(signed_stream);
+    auto signed_bytes = ReadWholeStream(signed_stream);
 
     // The signed document, as the caller holds it after the signature
     HandleGuard<DocumentHandle, Document_Release> signed_document;
@@ -530,7 +507,7 @@ TEST(IncrementalSigning, ChangeOfSignedNewDocumentKeepsTheSignature) {
     ASSERT_EQ(File_CreateStream(changed_stream, "changed.pdf", changed_file.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Document_SaveIncrementalFile(signed_document, changed_file), VANILLAPDF_ERROR_SUCCESS);
 
-    auto changed_bytes = ReadAll(changed_stream);
+    auto changed_bytes = ReadWholeStream(changed_stream);
     ASSERT_GT(changed_bytes.size(), signed_bytes.size());
     EXPECT_EQ(changed_bytes.compare(0, signed_bytes.size(), signed_bytes), 0);
 
