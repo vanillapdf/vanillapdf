@@ -539,6 +539,22 @@ TEST(RealObject, ReadAsUnsignedInteger) {
     ExpectUnsignedIntegerConversionError(std::numeric_limits<real_type>::infinity());
 }
 
+// An unsigned value read as a signed integer: the largest signed value is in range
+TEST(IntegerObject, ReadUnsignedAsSignedAtLimit) {
+    const biguint_type signed_max = static_cast<biguint_type>(std::numeric_limits<bigint_type>::max());
+
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> at_limit;
+    ASSERT_EQ(IntegerObject_CreateFromUnsignedIntegerValue(signed_max, at_limit.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    bigint_type result = 0;
+    EXPECT_EQ(IntegerObject_GetIntegerValue(at_limit, &result), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(result, std::numeric_limits<bigint_type>::max());
+
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> above_limit;
+    ASSERT_EQ(IntegerObject_CreateFromUnsignedIntegerValue(signed_max + 1, above_limit.out()), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(IntegerObject_GetIntegerValue(above_limit, &result), VANILLAPDF_ERROR_CONVERSION);
+}
+
 TEST(IntegerObject, ReadAsReal) {
     HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer_object;
     HandleGuard<ObjectHandle, Object_Release> base_object;
