@@ -166,4 +166,43 @@ TEST(XrefUsedEntry, InUseIsStableAfterMaterialization) {
     EXPECT_EQ(after, VANILLAPDF_RV_TRUE);
 }
 
+// Issue #836: a read of the chain created an empty chain, and the allocation
+// then took the first section of the empty chain and stopped the process.
+TEST(XrefChain, AllocateNewEntryAfterChainWasRead) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> io_stream;
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<XrefChainHandle, XrefChain_Release> chain;
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> chain_iterator;
+
+    ASSERT_EQ(InputOutputStream_CreateFromMemory(io_stream.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_CreateStream(io_stream, "allocate_after_chain_read", file.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    // A new file has no section
+    ASSERT_EQ(File_XrefChain(file, chain.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChain_GetIterator(chain, chain_iterator.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    boolean_type is_valid = VANILLAPDF_RV_TRUE;
+    ASSERT_EQ(XrefChainIterator_IsValid(chain_iterator, &is_valid), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(is_valid, VANILLAPDF_RV_FALSE);
+
+    // The first allocation adds a section, the next ones use it
+    HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release> first_entry;
+    HandleGuard<XrefUsedEntryHandle, XrefUsedEntry_Release> second_entry;
+    ASSERT_EQ(File_AllocateNewEntry(file, first_entry.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(File_AllocateNewEntry(file, second_entry.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    biguint_type first_object_number = 0;
+    biguint_type second_object_number = 0;
+    ASSERT_EQ(XrefUsedEntry_GetObjectNumber(first_entry, &first_object_number), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefUsedEntry_GetObjectNumber(second_entry, &second_object_number), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(first_object_number, 1u);
+    EXPECT_EQ(second_object_number, 2u);
+
+    // The chain read before now holds the added section
+    HandleGuard<XrefChainIteratorHandle, XrefChainIterator_Release> chain_iterator_after;
+    ASSERT_EQ(XrefChain_GetIterator(chain, chain_iterator_after.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(XrefChainIterator_IsValid(chain_iterator_after, &is_valid), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(is_valid, VANILLAPDF_RV_TRUE);
+}
+
 } /* xref */
