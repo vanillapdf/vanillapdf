@@ -19,8 +19,38 @@ enum class EncryptionAlgorithm {
     AES
 };
 
+// What to do with a string entry of the standard security handler that is shorter than the specification requires
+enum class ShortValueHandling {
+    Undefined = 0,
+    PadWithZeros,
+    Reject
+};
+
 class EncryptionUtils {
 public:
+    // Lengths of the string entries of the standard security handler (ISO 32000-2, Table 21)
+    static constexpr types::size_type VALIDATION_VALUE_LENGTH = 32;     // /O and /U, revision 2 to 4
+    static constexpr types::size_type VALIDATION_VALUE_LENGTH_R6 = 48;  // /O and /U, revision 6
+    static constexpr types::size_type ENCRYPTED_KEY_LENGTH_R6 = 32;     // /OE and /UE, revision 6
+    static constexpr types::size_type PERMISSIONS_VALUE_LENGTH_R6 = 16; // /Perms, revision 6
+
+    // Lengths of the enveloped data of a recipient of the public-key security handler:
+    // a 20-byte seed, followed by the 4 bytes of the user access permissions of the recipient
+    static constexpr types::size_type RECIPIENT_SEED_LENGTH = 20;
+    static constexpr types::size_type RECIPIENT_PERMISSIONS_LENGTH = 4;
+    static constexpr types::size_type RECIPIENT_ENVELOPED_DATA_LENGTH = RECIPIENT_SEED_LENGTH + RECIPIENT_PERMISSIONS_LENGTH;
+
+    // Brings a string entry of the standard security handler to the length that the specification requires.
+    // A longer value is truncated: Acrobat writes /O and /U longer than 48 bytes for revision 6.
+    // A shorter value is padded with zeros, or rejected with ParseException.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/739
+    static BufferPtr NormalizeSecurityHandlerValue(
+        const Buffer& value,
+        types::size_type length,
+        const std::string& entry_name,
+        ShortValueHandling short_value_handling);
+
     static BufferPtr ComputeObjectKey(
         const Buffer& key,
         types::big_uint objNumber,
@@ -55,10 +85,15 @@ public:
         EncryptionAlgorithm algorithm,
         IEncryptionKey& key);
 
+    // ISO 32000 Algorithm 3, step (a): the owner password, or the user password when there is no owner password.
+    // An empty owner password would unlock the document with owner access without knowing the user password.
+    static BufferPtr GetEffectiveOwnerPassword(const Buffer& user_password, const Buffer& owner_password);
+
     // Builds a complete standard security handler dictionary for the requested algorithm and
     // key length, deriving the /O, /U (and for revision 6 the /OE, /UE, /Perms) entries and
     // declaring a crypt filter where the algorithm requires one. Throws InvalidParameterException
     // for algorithm and key length combinations the standard security handler cannot express.
+    // An empty owner password is replaced with the user password, see GetEffectiveOwnerPassword.
     static syntax::DictionaryObjectPtr CreateEncryptionDictionary(
         const Buffer& document_id,
         const Buffer& user_password,

@@ -5,6 +5,7 @@
 
 #include "syntax/utils/encryption.h"
 #include "syntax/utils/name_constants.h"
+#include "syntax/exceptions/syntax_exceptions.h"
 
 #include <cstring>
 
@@ -130,10 +131,44 @@ BufferPtr EncryptionUtils::ComputeObjectKey(
 }
 
 BufferPtr EncryptionUtils::PadTruncatePassword(const Buffer& password) {
-    BufferPtr result = make_deferred_container<Buffer>(sizeof(HARDCODED_PDF_PAD));
-    //result->reserve(sizeof(pad));
-    std::copy_n(password.begin(), std::min<types::size_type>(password.size(), sizeof(HARDCODED_PDF_PAD)), result.begin());
-    std::copy_n(std::begin(HARDCODED_PDF_PAD), sizeof(HARDCODED_PDF_PAD) - password.size(), result.begin() + password.size());
+
+    // 7.6.3.3 Algorithm 2, step (a): pad or truncate the password string to exactly 32 bytes.
+    // A password longer than 32 bytes is truncated and gets no padding.
+    types::size_type pad_length = sizeof(HARDCODED_PDF_PAD);
+    types::size_type password_length = std::min<types::size_type>(password.size(), pad_length);
+    types::size_type padding_length = pad_length - password_length;
+
+    BufferPtr result = make_deferred_container<Buffer>(pad_length);
+    std::copy_n(password.begin(), password_length, result.begin());
+    std::copy_n(std::begin(HARDCODED_PDF_PAD), padding_length, result.begin() + password_length);
+    return result;
+}
+
+BufferPtr EncryptionUtils::NormalizeSecurityHandlerValue(
+    const Buffer& value,
+    types::size_type length,
+    const std::string& entry_name,
+    ShortValueHandling short_value_handling) {
+
+    if (length <= value.size()) {
+        if (length < value.size()) {
+            spdlog::debug("The /{} entry of the encryption dictionary has {} bytes, using the first {}", entry_name, value.size(), length);
+        }
+
+        return make_deferred_container<Buffer>(value.begin(), value.begin() + length);
+    }
+
+    if (short_value_handling != ShortValueHandling::PadWithZeros) {
+        LOG_ERROR_AND_THROW(ParseException,
+            "The /{} entry of the encryption dictionary has {} bytes, the standard security handler requires {}",
+            entry_name, value.size(), length);
+    }
+
+    // Other readers (qpdf, Poppler, PDFBox) pad a short value with zeros as well
+    spdlog::warn("The /{} entry of the encryption dictionary has {} bytes, padding it with zeros to {}", entry_name, value.size(), length);
+
+    BufferPtr result = make_deferred_container<Buffer>(length);
+    std::copy(value.begin(), value.end(), result.begin());
     return result;
 }
 
@@ -975,12 +1010,23 @@ syntax::DictionaryObjectPtr EncryptionUtils::CreateEncryptionDictionary(
 
     ValidateEncryptionSettings(algorithm, key_length);
 
+    // An empty owner password is replaced with the user password, for revision 6 as well
+    auto effective_owner_password = GetEffectiveOwnerPassword(user_password, owner_password);
+
     // AES-256 is the only combination using the SHA-256 based key derivation of ISO 32000-2.
     if (algorithm == EncryptionAlgorithm::AES && key_length == 256) {
-        return CreateRevision6Dictionary(user_password, owner_password, permissions);
+        return CreateRevision6Dictionary(user_password, effective_owner_password, permissions);
     }
 
-    return CreateLegacyDictionary(document_id, user_password, owner_password, algorithm, key_length, permissions);
+    return CreateLegacyDictionary(document_id, user_password, effective_owner_password, algorithm, key_length, permissions);
+}
+
+BufferPtr EncryptionUtils::GetEffectiveOwnerPassword(const Buffer& user_password, const Buffer& owner_password) {
+    if (owner_password.empty()) {
+        return make_deferred_container<Buffer>(user_password.begin(), user_password.end());
+    }
+
+    return make_deferred_container<Buffer>(owner_password.begin(), owner_password.end());
 }
 
 BufferPtr EncryptionUtils::GenerateOwnerEncryptionKey(
@@ -1012,7 +1058,8 @@ BufferPtr EncryptionUtils::GenerateOwnerEncryptionKey(
         algorithm == EncryptionAlgorithm::AES) {
 
         // Pad or truncate the owner password string as described in step (a) of "Algorithm 2: Computing an encryption key".
-        // If there is no owner password, use the user password instead.
+        // The step also says to use the user password if there is no owner password.
+        // CreateEncryptionDictionary substitutes it, here an empty password is an actual password to check.
         BufferPtr pad_owner_password = EncryptionUtils::PadTruncatePassword(owner_password);
 
         // Initialize the MD5 hash function and pass the result of step (a) as input to this function.
@@ -1146,7 +1193,13 @@ bool EncryptionUtils::CheckKey(
         compare_data = EncryptionUtils::ComputeRC4(decryption_key_digest, 5, hardcoded_pad);
     }
 
-    int compare_length = (revision >= 3 ? 16 : 32);
+    types::size_type compare_length = (revision >= 3 ? 16 : 32);
+
+    // The caller brings /U to 32 bytes with NormalizeSecurityHandlerValue
+    if (user_data.size() < compare_length) {
+        LOG_ERROR_AND_THROW(InvalidParameterException, "User validation data has {} bytes, {} are compared", user_data.size(), compare_length);
+    }
+
     if (std::equal(compare_data.begin(), compare_data.begin() + compare_length, user_data.begin())) {
         decryption_key = make_deferred_container<Buffer>(decryption_key_digest.begin(), decryption_key_digest.begin() + decryption_key_length);
         return true;
@@ -1380,8 +1433,15 @@ BufferPtr EncryptionUtils::GetRecipientKey
         LOG_ERROR_AND_THROW(CryptoErrorException, "Could not initialize SHA digest: {}", openssl_error);
     }
 
+    // ISO 32000 7.6.5.2: the enveloped data is a 20-byte seed,
+    // followed by 4 bytes of the user access permissions of the recipient
     auto decrypted_data = EncryptionUtils::DecryptEnvelopedData(enveloped_data, key);
-    auto update_key_result = EVP_DigestUpdate(evp_md_ctx, decrypted_data->data(), 20);
+    if (decrypted_data->size() < RECIPIENT_ENVELOPED_DATA_LENGTH) {
+        LOG_ERROR_AND_THROW(CryptoErrorException, "The enveloped data shall contain {} bytes, but contains {} bytes",
+            RECIPIENT_ENVELOPED_DATA_LENGTH, decrypted_data->size());
+    }
+
+    auto update_key_result = EVP_DigestUpdate(evp_md_ctx, decrypted_data->data(), RECIPIENT_SEED_LENGTH);
     if (update_key_result != 1) {
         auto openssl_error = CryptoUtils::GetLastOpensslError();
         LOG_ERROR_AND_THROW(CryptoErrorException, "Could not update SHA digest: {}", openssl_error);
@@ -1476,7 +1536,7 @@ BufferPtr EncryptionUtils::DecryptEnvelopedData(const syntax::ArrayObject<syntax
             // ASN1_STRING is opaque since OpenSSL 4.0. The get0 accessor
             // returns a pointer into the string, which must not be freed.
             const unsigned char* serial_data = ASN1_STRING_get0_data(serial);
-            int serial_length = ASN1_STRING_length(serial);
+            auto serial_length = CryptoUtils::GetStringLength(serial);
 
             Buffer issuer_buffer(oneline);
             Buffer serial_buffer(serial_data, serial_length);
@@ -1485,7 +1545,7 @@ BufferPtr EncryptionUtils::DecryptEnvelopedData(const syntax::ArrayObject<syntax
             }
 
             const unsigned char* encrypted_key_data = ASN1_STRING_get0_data(pkcs7_recipient->enc_key);
-            int encrypted_key_length = ASN1_STRING_length(pkcs7_recipient->enc_key);
+            auto encrypted_key_length = CryptoUtils::GetStringLength(pkcs7_recipient->enc_key);
 
             Buffer encrypted_recipient_key(encrypted_key_data, encrypted_key_length);
             Buffer decrypted_recipient_key = key.Decrypt(encrypted_recipient_key);
@@ -1532,9 +1592,10 @@ BufferPtr EncryptionUtils::DecryptEnvelopedData(const syntax::ArrayObject<syntax
             }
 
             const unsigned char* encrypted_content_data = ASN1_STRING_get0_data(envelope->enc_data->enc_data);
-            int encrypted_content_length = ASN1_STRING_length(envelope->enc_data->enc_data);
+            auto encrypted_content_length = CryptoUtils::GetStringLength(envelope->enc_data->enc_data);
+            auto encrypted_content_length_converted = ValueConvertUtils::SafeConvert<int>(encrypted_content_length);
 
-            auto out = BIO_new_mem_buf(encrypted_content_data, encrypted_content_length);
+            auto out = BIO_new_mem_buf(encrypted_content_data, encrypted_content_length_converted);
             SCOPE_GUARD_CAPTURE_REFERENCES(BIO_free(out));
             if (nullptr == out) {
                 spdlog::error("Could not create BIO structure for decrypted data");
@@ -1588,6 +1649,11 @@ BufferPtr EncryptionUtils::ComputeAuthenticationOwnerData(const Buffer& pad_pass
         length_bits = encryption_dictionary.FindAs<syntax::IntegerObjectPtr>(constant::Name::Length);
         assert(length_bits->GetIntegerValue() % 8 == 0 && "Key length is not multiplier of 8");
     }
+
+    // The same 32 bytes of /O that File::SetEncryptionPassword passes to CheckKey
+    auto owner_value_data = owner_value->GetValue();
+    auto owner_value_normalized = NormalizeSecurityHandlerValue(
+        owner_value_data, VALIDATION_VALUE_LENGTH, "O", ShortValueHandling::PadWithZeros);
 
     // check owner key
     Buffer password_digest(MD5_DIGEST_LENGTH);
@@ -1661,7 +1727,7 @@ BufferPtr EncryptionUtils::ComputeAuthenticationOwnerData(const Buffer& pad_pass
         // using an RC4 encryption function with a different encryption key at each iteration. The key shall be
         // generated by taking the original key (obtained in step (a)) and performing an XOR (exclusive or) operation
         // between each byte of the key and the single-byte value of the iteration counter (from 19 to 0).
-        BufferPtr encrypted_owner_data = make_deferred_container<Buffer>(*owner_value->GetValue());
+        BufferPtr encrypted_owner_data = owner_value_normalized;
 
         // The RC4 key is n bytes (password_length), not the full 16-byte digest. Using the full
         // digest breaks owner authentication for sub-128-bit keys (e.g. /V 1 /R 3 /Length 40).
@@ -1679,7 +1745,7 @@ BufferPtr EncryptionUtils::ComputeAuthenticationOwnerData(const Buffer& pad_pass
         return encrypted_owner_data;
     }
 
-    return EncryptionUtils::ComputeRC4(password_digest, 5, owner_value->GetValue());
+    return EncryptionUtils::ComputeRC4(password_digest, 5, owner_value_normalized);
 
 #else
     (void) pad_password; (void) encryption_dictionary;
