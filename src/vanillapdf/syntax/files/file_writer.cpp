@@ -1056,7 +1056,13 @@ XrefBasePtr FileWriter::CloneXref(FilePtr destination, XrefBasePtr source) {
         result->SetTrailerDictionary(new_trailer);
 
         result->SetOffset(source->GetOffset());
-        result->SetDirty(source->IsDirty());
+
+        // A clone has no change of its own, the same as a cloned object,
+        // see Object::CloneBaseProperties
+        //
+        // See also: https://github.com/vanillapdf/vanillapdf/issues/840
+        result->SetDirty(false);
+
         result->SetFile(destination);
     }
 
