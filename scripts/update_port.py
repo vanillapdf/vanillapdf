@@ -65,17 +65,12 @@ class PortUpdater:
         raise RuntimeError("No valid release tags found (expected format: vX.Y.Z)")
 
     def get_release_tag(self, tag: str) -> Tuple[str, str]:
-        """Get the version of the given release tag, which must exist in the repository."""
+        """Get the version of the given release tag."""
         match = re.match(r'^v(\d+\.\d+\.\d+)$', tag)
         if not match:
             raise RuntimeError(f"Invalid release tag {tag} (expected format: vX.Y.Z)")
 
-        print("Fetching tags...")
-        self.run_command(['git', 'fetch', '--tags'])
-        result = self.run_command(['git', 'rev-parse', '--verify', '--quiet', f'refs/tags/{tag}'], check=False)
-        if result.returncode != 0:
-            raise RuntimeError(f"Release tag {tag} does not exist")
-
+        # A tag that does not exist fails when its source archive is downloaded
         version = match.group(1)
         print(f"Using release tag: {tag} (version: {version})")
         return tag, version
