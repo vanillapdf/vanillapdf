@@ -64,6 +64,22 @@ class PortUpdater:
 
         raise RuntimeError("No valid release tags found (expected format: vX.Y.Z)")
 
+    def get_release_tag(self, tag: str) -> Tuple[str, str]:
+        """Get the version of the given release tag, which must exist in the repository."""
+        match = re.match(r'^v(\d+\.\d+\.\d+)$', tag)
+        if not match:
+            raise RuntimeError(f"Invalid release tag {tag} (expected format: vX.Y.Z)")
+
+        print("Fetching tags...")
+        self.run_command(['git', 'fetch', '--tags'])
+        result = self.run_command(['git', 'rev-parse', '--verify', '--quiet', f'refs/tags/{tag}'], check=False)
+        if result.returncode != 0:
+            raise RuntimeError(f"Release tag {tag} does not exist")
+
+        version = match.group(1)
+        print(f"Using release tag: {tag} (version: {version})")
+        return tag, version
+
     def get_current_port_version(self) -> str:
         """Get the current version from port vcpkg.json."""
         if not self.vcpkg_json_path.exists():
@@ -110,7 +126,8 @@ class PortUpdater:
         data['version'] = version
 
         with open(self.vcpkg_json_path, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=4, ensure_ascii=False)
+            # vcpkg format-manifest indents with 2 spaces
+            json.dump(data, f, indent=2, ensure_ascii=False)
             f.write('\n')
 
         self.run_command(['git', 'add', str(self.vcpkg_json_path)])
@@ -187,6 +204,8 @@ def main():
                        help='Make changes on current branch instead of creating new one')
     parser.add_argument('--repo-root', type=Path, default=None,
                        help='Path to repository root (default: auto-detect)')
+    parser.add_argument('--tag', default=None,
+                       help='Release tag to update the port to, e.g. v2.3.1 (default: highest vX.Y.Z tag)')
 
     args = parser.parse_args()
 
@@ -210,12 +229,16 @@ def main():
     try:
         updater = PortUpdater(repo_root)
 
-        # Get latest release tag
-        tag, version = updater.get_latest_release_tag()
+        # A release of an older line must not take the highest tag, which belongs to a newer line
+        if args.tag:
+            tag, version = updater.get_release_tag(args.tag)
+        else:
+            tag, version = updater.get_latest_release_tag()
+
         current_version = updater.get_current_port_version()
 
         print(f"\nCurrent port version: {current_version}")
-        print(f"Latest release version: {version}")
+        print(f"Release version: {version}")
 
         if current_version == version:
             print("\nPort is already up to date!")
