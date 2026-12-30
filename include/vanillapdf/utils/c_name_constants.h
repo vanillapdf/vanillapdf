@@ -488,7 +488,7 @@ extern "C"
     VANILLAPDF_API extern const NameObjectHandle* NameConstant_Underline;
     VANILLAPDF_API extern const NameObjectHandle* NameConstant_Squiggly;
     VANILLAPDF_API extern const NameObjectHandle* NameConstant_StrikeOut;
-    VANILLAPDF_API extern const NameObjectHandle* NameConstant_RubberStamp;
+    VANILLAPDF_API extern const NameObjectHandle* NameConstant_RubberStamp; ///< The name \c /Stamp (ISO 32000-1, Table 169)
     VANILLAPDF_API extern const NameObjectHandle* NameConstant_Caret;
     VANILLAPDF_API extern const NameObjectHandle* NameConstant_Ink;
     VANILLAPDF_API extern const NameObjectHandle* NameConstant_Popup;
@@ -498,9 +498,9 @@ extern "C"
     VANILLAPDF_API extern const NameObjectHandle* NameConstant_Widget;
     VANILLAPDF_API extern const NameObjectHandle* NameConstant_Screen;
     VANILLAPDF_API extern const NameObjectHandle* NameConstant_PrinterMark;
-    VANILLAPDF_API extern const NameObjectHandle* NameConstant_TrapNetwork;
+    VANILLAPDF_API extern const NameObjectHandle* NameConstant_TrapNetwork; ///< The name \c /TrapNet (ISO 32000-1, Table 169)
     VANILLAPDF_API extern const NameObjectHandle* NameConstant_Watermark;
-    VANILLAPDF_API extern const NameObjectHandle* NameConstant_TripleD;
+    VANILLAPDF_API extern const NameObjectHandle* NameConstant_TripleD; ///< The name \c /3D (ISO 32000-1, Table 169)
     VANILLAPDF_API extern const NameObjectHandle* NameConstant_Redact;
     VANILLAPDF_API extern const NameObjectHandle* NameConstant_XRef;
 
