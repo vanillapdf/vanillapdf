@@ -1133,7 +1133,15 @@ XrefChainPtr File::GetXrefChain(bool check_initialization) const {
 
 XrefUsedEntryBasePtr File::AllocateNewEntry() {
 
-    if (_xref.empty()) {
+    // A new file has no section yet, so the first allocation adds one.
+    //
+    // Check the sections of the chain, not the pointer (_xref.empty()).
+    // The chain is created on the first access, so after a read of the chain
+    // the pointer is set, but the chain is still empty:
+    //   GetXrefChain -> empty chain -> no table added -> *_xref.begin() on an empty list
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/836
+    if (_xref->Empty()) {
         XrefTablePtr new_table;
         _xref->Append(new_table);
     }
