@@ -2234,6 +2234,9 @@ void FileWriter::InitializeWrittenObjects(XrefChainPtr chain) {
 
             auto used_entry = ConvertUtils<XrefEntryBasePtr>::ConvertTo<XrefUsedEntryBasePtr>(entry);
 
+            // The written file has no change of its own
+            assert(!used_entry->IsDirty() && "A written entry must not be dirty");
+
             // Do not load an entry, that the writer did not load
             if (!used_entry->HasReference()) {
                 continue;
