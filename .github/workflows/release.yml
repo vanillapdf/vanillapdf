@@ -549,7 +549,7 @@ jobs:
           python-version: '3.x'
 
       - name: Run update_port.py
-        run: python scripts/update_port.py
+        run: python scripts/update_port.py --tag "${{ needs.publish-release.outputs.tag }}"
 
       - name: Create Pull Request for Release Branch
         env:
@@ -599,9 +599,21 @@ jobs:
 
           echo "This is the latest version, creating PR to main"
 
-          # Create a new branch for the main PR
+          # The branch for main must start from main. The job runs on the release
+          # branch, so a branch made from the current commit would carry every
+          # commit of the release branch into the pull request.
           BRANCH_MAIN="automated/update-port-${VERSION}-main"
-          git checkout -b "$BRANCH_MAIN"
+          git fetch origin main
+          git checkout -B "$BRANCH_MAIN" origin/main
+
+          # Update the port files of main and commit them on this branch
+          python scripts/update_port.py --no-branch --no-push --tag "v${VERSION}"
+
+          if git diff --quiet origin/main HEAD; then
+            echo "The port on main is already at version ${VERSION}, no PR needed"
+            exit 0
+          fi
+
           git push -u origin "$BRANCH_MAIN"
 
           gh pr create \
