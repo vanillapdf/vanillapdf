@@ -10,6 +10,10 @@ on:
         required: false
         type: boolean
         default: false
+      accept_upstream_diff:
+        required: false
+        type: boolean
+        default: false
 
   workflow_dispatch:
     inputs:
@@ -22,6 +26,11 @@ on:
         required: false
         type: boolean
         default: true
+      accept_upstream_diff:
+        description: "Replace the upstream port even if it has changes that are not in our port"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,6 +50,8 @@ jobs:
           path: vanillapdf
           # Dry-run: use current commit (has latest port files); real run: use the tag
           ref: ${{ inputs.dry_run && github.sha || inputs.tag }}
+          # The tags of earlier releases, for the port that upstream has
+          fetch-depth: 0
 
       - name: Setup Git & GitHub CLI
         run: |
@@ -70,14 +81,60 @@ jobs:
 
           rm source.tar.gz
 
+      - name: Check the upstream port for changes we do not have
+        env:
+          ACCEPT_UPSTREAM_DIFF: ${{ inputs.accept_upstream_diff }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          # vcpkg maintainers can change the port during review. The sync below
+          # replaces the upstream port with ours, so compare the upstream port
+          # with our port at the release that upstream has, before it is lost.
+          UPSTREAM_VERSION=$(jq -r '.version' vcpkg/ports/vanillapdf/vcpkg.json)
+          BASE_TAG="v${UPSTREAM_VERSION}"
+          echo "The upstream port is at version ${UPSTREAM_VERSION}"
+
+          if ! git -C vanillapdf rev-parse --verify --quiet "refs/tags/${BASE_TAG}" > /dev/null; then
+            echo "::error::Tag ${BASE_TAG} of the upstream port version does not exist"
+            exit 1
+          fi
+
+          mkdir -p base
+          git -C vanillapdf archive "${BASE_TAG}" ports/vanillapdf | tar -x -C base
+
+          # -I ignores a changed block only when all its changed lines are the
+          # version, the port version or the SHA512, which always differ
+          if diff -ru --strip-trailing-cr \
+               -I '^[[:space:]]*SHA512 ' \
+               -I '"version":' \
+               -I '"port-version":' \
+               base/ports/vanillapdf vcpkg/ports/vanillapdf; then
+            echo "The upstream port matches our port, apart from the version and the SHA512"
+            exit 0
+          fi
+
+          if [ "$ACCEPT_UPSTREAM_DIFF" = "true" ]; then
+            echo "::warning::The upstream port has changes that are not in our port. They are replaced, because accept_upstream_diff is set."
+            exit 0
+          fi
+
+          # A dry run only shows what would happen, and the release dry run cannot set accept_upstream_diff
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::warning::The upstream port has changes that are not in our port. A real run stops here unless accept_upstream_diff is set."
+            exit 0
+          fi
+
+          echo "::error::The upstream port has changes that are not in our port. Sync ports/vanillapdf/, or run again with accept_upstream_diff after review."
+          exit 1
+
       - name: Sync port files and update version
         run: |
           VERSION="${{ inputs.tag }}"
           VERSION_NO_V="${VERSION#v}"
           SHA512="${{ steps.sha512.outputs.sha512 }}"
 
-          # Copy our port files to vcpkg fork (syncs portfile.cmake, usage, vcpkg.json)
-          cp -r vanillapdf/ports/vanillapdf/* vcpkg/ports/vanillapdf/
+          # Replace the upstream port with ours. --delete also removes the files
+          # that are no longer in our port.
+          rsync -a --delete vanillapdf/ports/vanillapdf/ vcpkg/ports/vanillapdf/
 
           # Update the version in vcpkg.json
           cd vcpkg
