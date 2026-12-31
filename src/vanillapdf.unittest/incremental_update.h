@@ -42,6 +42,17 @@ inline size_t CountObjects(const std::string& bytes) {
     return object_count;
 }
 
+// Checks that the output extends the earlier bytes, and returns the update
+inline std::string GetUpdate(const std::string& earlier_bytes, const std::string& output_bytes) {
+    EXPECT_GT(output_bytes.size(), earlier_bytes.size());
+    if (output_bytes.size() <= earlier_bytes.size()) {
+        return std::string();
+    }
+
+    EXPECT_EQ(output_bytes.compare(0, earlier_bytes.size(), earlier_bytes), 0);
+    return output_bytes.substr(earlier_bytes.size());
+}
+
 } // namespace incremental_update
 
 #endif /* _VANILLAPDF_UNITTEST_INCREMENTAL_UPDATE_H */

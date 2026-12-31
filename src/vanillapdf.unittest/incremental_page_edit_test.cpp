@@ -17,6 +17,7 @@ namespace incremental_page_edit {
 // so an earlier signature still verifies.
 
 using incremental_update::CountObjects;
+using incremental_update::GetUpdate;
 using incremental_update::ReadWholeStream;
 
 // Name of the private page entry that tells the pages apart
@@ -240,17 +241,6 @@ static void CreateSavedDocument(
     ASSERT_EQ(InputOutputStream_CreateFromMemory(saved_stream.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(File_CreateStream(saved_stream, "saved.pdf", saved_file.out()), VANILLAPDF_ERROR_SUCCESS);
     ASSERT_EQ(Document_SaveFile(source_document, saved_file), VANILLAPDF_ERROR_SUCCESS);
-}
-
-// Checks that the output extends the earlier bytes, and returns the update
-static std::string GetUpdate(const std::string& earlier_bytes, const std::string& output_bytes) {
-    EXPECT_GT(output_bytes.size(), earlier_bytes.size());
-    if (output_bytes.size() <= earlier_bytes.size()) {
-        return std::string();
-    }
-
-    EXPECT_EQ(output_bytes.compare(0, earlier_bytes.size(), earlier_bytes), 0);
-    return output_bytes.substr(earlier_bytes.size());
 }
 
 // The test certificate is self-signed, so the first pass extracts it and the
@@ -623,6 +613,60 @@ TEST(IncrementalPageEdit, AppendedDocumentIsReadBack) {
 
     auto markers = GetPageMarkers(reopened);
     EXPECT_EQ(markers, std::vector<bigint_type>({ 1, 2, 1, 2, 3 }));
+}
+
+// The object numbers of all pages, in page order
+static std::vector<biguint_type> GetPageObjectNumbers(DocumentHandle* document) {
+    std::vector<biguint_type> object_numbers;
+
+    auto page_count = GetPageCount(document);
+    for (size_type page_number = 1; page_number <= page_count; page_number++) {
+        HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+        HandleGuard<ObjectHandle, Object_Release> page_object;
+        GetPageDictionary(document, page_number, page_dictionary);
+        EXPECT_EQ(DictionaryObject_ToObject(page_dictionary, page_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        biguint_type object_number = 0;
+        EXPECT_EQ(Object_GetObjectNumber(page_object, &object_number), VANILLAPDF_ERROR_SUCCESS);
+        object_numbers.push_back(object_number);
+    }
+
+    return object_numbers;
+}
+
+// A page of a nested page tree is removed: the update holds the root and the
+// intermediate node that listed the page, both with a lower /Count. The pages
+// of the fixture are objects 5 to 9, and page 4 (object 8) is the first page
+// of the second intermediate node.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/842
+TEST(IncrementalPageEdit, RemovedPageOfNestedTreeIsGone) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> fixture_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateFileFromFixture(NESTED_PAGES_PDF, NESTED_PAGES_PDF_SIZE, fixture_stream));
+    auto fixture_bytes = ReadWholeStream(fixture_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    OpenDocument(fixture_stream, "nested-pages.pdf", file, document);
+
+    auto fixture_object_numbers = GetPageObjectNumbers(document);
+    ASSERT_EQ(fixture_object_numbers, std::vector<biguint_type>({ 5, 6, 7, 8, 9 }));
+    ASSERT_NO_FATAL_FAILURE(RemovePage(document, 4));
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto output_bytes = ReadWholeStream(output_stream);
+    auto update = GetUpdate(fixture_bytes, output_bytes);
+    auto object_count = CountObjects(update);
+    EXPECT_EQ(object_count, 2u);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened);
+
+    auto object_numbers = GetPageObjectNumbers(reopened);
+    EXPECT_EQ(object_numbers, std::vector<biguint_type>({ 5, 6, 7, 9 }));
 }
 
 } // namespace incremental_page_edit

@@ -69,6 +69,13 @@ public:
     virtual ~NumericObject() override = default;
     virtual size_t Hash() const override;
 
+    // The value lives in the backend, which records its own changes.
+    // An integer and a real converted from it share the backend, so
+    // a change through either one marks both as changed.
+    //
+    // See also: https://github.com/vanillapdf/vanillapdf/issues/842
+    virtual void SetInitialized(bool initialized = true) override;
+
     virtual bool IsDirty() const override {
         return (m_version > 0) || (m_value->GetVersion() > 0);
     }

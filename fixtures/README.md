@@ -16,7 +16,7 @@ corpus with per-file provenance instead.
 | File | Origin | How to regenerate |
 |------|--------|-------------------|
 | `minimalist.pdf` | vanillapdf-authored, a tiny valid PDF (catalog + empty page tree) | hand-authored |
-| `nested-pages.pdf` | vanillapdf-authored, a tiny valid PDF with a nested page tree (root → two intermediate nodes holding 3 + 2 pages), for page-tree tests where flat page numbers diverge from per-node Kids indices | hand-authored |
+| `nested-pages.pdf` | vanillapdf-authored, a tiny valid PDF with a nested page tree (root → two intermediate nodes holding 3 + 2 pages), for page-tree tests where flat page numbers diverge from per-node Kids indices, and for the incremental update test of a page removed from a nested tree | hand-authored |
 | `indirect-stream-length.pdf` | vanillapdf-authored, a tiny valid PDF whose only stream has an indirect `/Length`, for the lock order test of [#696](https://github.com/vanillapdf/vanillapdf/issues/696). The writer always writes a direct `/Length`, so it cannot produce this file | hand-authored |
 | `indirect-stream-filter.pdf` | vanillapdf-authored, a tiny valid PDF whose only stream has an indirect `/Filter` (`ASCIIHexDecode`), for the incremental update tests. The writer always writes the filter of a stream it created as a direct name, so it cannot produce this file | hand-authored |
 | `indirect-stream-filter-array.pdf` | vanillapdf-authored, a tiny valid PDF whose only stream has references inside its filter arrays (`/Filter [4 0 R]`, `/DecodeParms [5 0 R]`), for the incremental update tests. The writer cannot produce this file, and qpdf does not decode the stream | hand-authored (offsets computed by a script) |
@@ -41,7 +41,7 @@ corpus with per-file provenance instead.
 
 - `vanillapdf.benchmark` — `flat-pages.pdf` (page tree), `outline-named-destinations.pdf` (outline), `sample-document.pdf`
   (content stream), and all three PDFs for the IO-strategy size range.
-- `vanillapdf.unittest` — `certificates/*.pfx`, `certificates/*.der`, `certificates/*.crl`, `indirect-stream-length.pdf`, `indirect-stream-filter.pdf`, `indirect-stream-filter-array.pdf`, `xref-stream-objstm.pdf`, `hybrid-xref.pdf`, `certified-no-changes.pdf`, `certified-form-filling.pdf` and `signatures/*.der`, compiled into headers.
+- `vanillapdf.unittest` — `certificates/*.pfx`, `certificates/*.der`, `certificates/*.crl`, `nested-pages.pdf`, `indirect-stream-length.pdf`, `indirect-stream-filter.pdf`, `indirect-stream-filter-array.pdf`, `xref-stream-objstm.pdf`, `hybrid-xref.pdf`, `certified-no-changes.pdf`, `certified-form-filling.pdf` and `signatures/*.der`, compiled into headers.
 - `vanillapdf.tools` ctests — all five PDFs for the `remove_page` sanity tests,
   `objstm-self-contained.pdf` for the `validate` structural error test,
   `nesting-too-deep.pdf` for the `print_object` and `incremental` nesting limit tests,

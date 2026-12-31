@@ -11,6 +11,7 @@
 namespace incremental_save {
 
 using incremental_update::CountObjects;
+using incremental_update::GetUpdate;
 
 // An incremental update appends the changed objects and a new cross-reference
 // section after the original bytes, which stay untouched (7.5.6). The source
@@ -1329,6 +1330,155 @@ TEST(IncrementalSave, WrittenFileOfAppendedDocumentIsUnchanged) {
     size_type page_count = 0;
     ASSERT_EQ(PageTree_GetPageCount(page_tree, &page_count), VANILLAPDF_ERROR_SUCCESS);
     EXPECT_EQ(page_count, 2u);
+}
+
+// A saved document whose first page carries the marker object, read from the file
+static void CreateMarkedDocument(ObjectHandle* marker, HandleGuard<InputOutputStreamHandle, InputOutputStream_Release>& marked_stream) {
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> saved_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateSavedDocument(saved_stream));
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    ASSERT_NO_FATAL_FAILURE(OpenDocument(saved_stream, "saved.pdf", file, document));
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    ASSERT_NO_FATAL_FAILURE(GetFirstPage(document, page_dictionary));
+    ASSERT_EQ(NameObject_CreateFromEncodedString("VanillaMarker", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Insert(page_dictionary, key, marker, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(SaveIncremental(document, "marked.pdf", marked_stream), VANILLAPDF_ERROR_SUCCESS);
+}
+
+static void FindPageMarker(DocumentHandle* document, HandleGuard<ObjectHandle, Object_Release>& marker) {
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    HandleGuard<NameObjectHandle, NameObject_Release> key;
+    ASSERT_NO_FATAL_FAILURE(GetFirstPage(document, page_dictionary));
+    ASSERT_EQ(NameObject_CreateFromEncodedString("VanillaMarker", key.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_Find(page_dictionary, key, marker.out()), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// An integer read from the file and changed in place, without a new object
+// in its place, is part of the update.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/842
+TEST(IncrementalSave, IntegerChangedInPlaceIsSaved) {
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> integer;
+    HandleGuard<ObjectHandle, Object_Release> integer_object;
+    ASSERT_EQ(IntegerObject_CreateFromIntegerValue(41, integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_ToObject(integer, integer_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> marked_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateMarkedDocument(integer_object, marked_stream));
+    auto marked_bytes = ReadAll(marked_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<ObjectHandle, Object_Release> marker;
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> marker_integer;
+    ASSERT_NO_FATAL_FAILURE(OpenDocument(marked_stream, "marked.pdf", file, document));
+    ASSERT_NO_FATAL_FAILURE(FindPageMarker(document, marker));
+    ASSERT_EQ(IntegerObject_FromObject(marker, marker_integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_SetIntegerValue(marker_integer, 42), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto output_bytes = ReadAll(output_stream);
+    auto update = GetUpdate(marked_bytes, output_bytes);
+    auto object_count = CountObjects(update);
+    EXPECT_EQ(object_count, 1u);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    ASSERT_NO_FATAL_FAILURE(OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened));
+
+    bigint_type value = 0;
+    ASSERT_NO_FATAL_FAILURE(GetPageMarker(reopened, &value));
+    EXPECT_EQ(value, 42);
+}
+
+// The same for a real number.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/842
+TEST(IncrementalSave, RealChangedInPlaceIsSaved) {
+    HandleGuard<RealObjectHandle, RealObject_Release> real;
+    HandleGuard<ObjectHandle, Object_Release> real_object;
+    ASSERT_EQ(RealObject_CreateFromData(1.5, 1, real.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(RealObject_ToObject(real, real_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> marked_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateMarkedDocument(real_object, marked_stream));
+    auto marked_bytes = ReadAll(marked_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<ObjectHandle, Object_Release> marker;
+    HandleGuard<RealObjectHandle, RealObject_Release> marker_real;
+    ASSERT_NO_FATAL_FAILURE(OpenDocument(marked_stream, "marked.pdf", file, document));
+    ASSERT_NO_FATAL_FAILURE(FindPageMarker(document, marker));
+    ASSERT_EQ(RealObject_FromObject(marker, marker_real.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(RealObject_SetValue(marker_real, 2.5), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto output_bytes = ReadAll(output_stream);
+    auto update = GetUpdate(marked_bytes, output_bytes);
+    auto object_count = CountObjects(update);
+    EXPECT_EQ(object_count, 1u);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    HandleGuard<ObjectHandle, Object_Release> reopened_marker;
+    HandleGuard<RealObjectHandle, RealObject_Release> reopened_real;
+    ASSERT_NO_FATAL_FAILURE(OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened));
+    ASSERT_NO_FATAL_FAILURE(FindPageMarker(reopened, reopened_marker));
+    ASSERT_EQ(RealObject_FromObject(reopened_marker, reopened_real.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    real_type value = 0;
+    ASSERT_EQ(RealObject_GetValue(reopened_real, &value), VANILLAPDF_ERROR_SUCCESS);
+    EXPECT_EQ(value, 2.5);
+}
+
+// A real read as an integer is a new integer object that shares the value
+// with the real in the page. A change through the integer changes the real,
+// and the update holds the page.
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/842
+TEST(IncrementalSave, RealChangedAsIntegerIsSaved) {
+    HandleGuard<RealObjectHandle, RealObject_Release> real;
+    HandleGuard<ObjectHandle, Object_Release> real_object;
+    ASSERT_EQ(RealObject_CreateFromData(1.5, 1, real.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(RealObject_ToObject(real, real_object.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> marked_stream;
+    ASSERT_NO_FATAL_FAILURE(CreateMarkedDocument(real_object, marked_stream));
+    auto marked_bytes = ReadAll(marked_stream);
+
+    HandleGuard<FileHandle, File_Release> file;
+    HandleGuard<DocumentHandle, Document_Release> document;
+    HandleGuard<ObjectHandle, Object_Release> marker;
+    HandleGuard<IntegerObjectHandle, IntegerObject_Release> marker_integer;
+    ASSERT_NO_FATAL_FAILURE(OpenDocument(marked_stream, "marked.pdf", file, document));
+    ASSERT_NO_FATAL_FAILURE(FindPageMarker(document, marker));
+    ASSERT_EQ(IntegerObject_FromObject(marker, marker_integer.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(IntegerObject_SetIntegerValue(marker_integer, 7), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<InputOutputStreamHandle, InputOutputStream_Release> output_stream;
+    ASSERT_EQ(SaveIncremental(document, "incremental.pdf", output_stream), VANILLAPDF_ERROR_SUCCESS);
+
+    auto output_bytes = ReadAll(output_stream);
+    auto update = GetUpdate(marked_bytes, output_bytes);
+    auto object_count = CountObjects(update);
+    EXPECT_EQ(object_count, 1u);
+
+    HandleGuard<FileHandle, File_Release> reopened_file;
+    HandleGuard<DocumentHandle, Document_Release> reopened;
+    ASSERT_NO_FATAL_FAILURE(OpenDocument(output_stream, "incremental.pdf", reopened_file, reopened));
+
+    bigint_type value = 0;
+    ASSERT_NO_FATAL_FAILURE(GetPageMarker(reopened, &value));
+    EXPECT_EQ(value, 7);
 }
 
 } // namespace incremental_save
