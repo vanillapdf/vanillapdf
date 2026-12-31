@@ -40,7 +40,7 @@ Add label `backport release/X.Y` to a PR **before merging**. On merge, `backport
 
 **Label lifecycle** (driven by `backport.yml` + `.github/scripts/backport.sh`):
 - `backport release/X.Y` — request: backport this PR to that branch.
-- `backported release/X.Y` — applied automatically when the backport PR **merges** (removes the `backport` label). Only fires when the backport PR title is `[Backport release/X.Y] …` and its body contains `Backport of #<original>` — keep that format so the automation runs.
+- `backported release/X.Y` — applied automatically when the backport PR **merges** (removes the `backport` label). Only fires when the head branch of the backport PR starts with `backport-` and its body contains ``Backport of #<original> to `release/X.Y` `` — keep that format so the automation runs.
 - `backport-failed release/X.Y` — applied automatically when the auto cherry-pick **fails**. This is the queryable signal that a manual backport is owed.
 
 **Find backports that still need attention:**
@@ -52,14 +52,17 @@ The label is not auto-cleared, so remove it by hand once the manual backport is 
 **Manual backport** (when the auto cherry-pick conflicts — common when the release branch predates a feature the PR was built on):
 ```bash
 git fetch origin
-git checkout -b backport/<PR>-release-2.2 origin/release/2.2
+git checkout -b backport-<PR>-to-release-2.2 origin/release/2.2
 git cherry-pick -x <squash-merge-commit-of-original-PR>   # resolve conflicts
 # Drop parts that don't belong on the older branch (e.g. code for features not on release/X.Y).
-git push origin backport/<PR>-release-2.2
+git push origin backport-<PR>-to-release-2.2
 gh pr create --base release/2.2 \
-  --title "[Backport release/2.2] <original title> (#<PR>)" \
-  --body-file <body>   # body must contain: Backport of #<PR> to `release/2.2`
+  --title "<original title> (backport #<PR> to release/2.2)" \
+  --body-file <body>   # body must start with: Backport of #<PR> to `release/2.2`.
 ```
+Use the same branch name, title and body as `backport.sh`:
+- The branch name `backport-<PR>-to-release-X.Y` makes `backport.yml` swap the labels when the backport PR merges. A branch named `backport/…` does not, so the labels must then be changed by hand.
+- The title keeps the original Conventional Commits title first, so it passes the PR title lint.
 Build and run the affected tests against the release branch before opening the PR — release branches diverge from `main`.
 
 **When creating a new `release/X.Y` branch**, also create its three labels (`backport release/X.Y`, `backported release/X.Y`, `backport-failed release/X.Y`) — they are created manually, and `backport.sh` applies `backport-failed` with a bare `gh` call that assumes the label exists.
@@ -69,10 +72,11 @@ Build and run the affected tests against the release branch before opening the P
 - **Keep `backported release/X.Y` forever** — it is the historical record of what shipped where.
 - **Leave the `release/X.Y` branch in place** — the `deletion` rule in the "Protect release branches" ruleset blocks removal anyway, and the branch is harmless history.
 
-The `backported release/X.Y` label is the fast filter, but it is not the system of record: every backport also lands as a PR titled `[Backport release/X.Y] …` (body `Backport of #<original>`) plus a commit on the release branch, so the full trail survives even a label deletion:
+The `backported release/X.Y` label is the fast filter, but it is not the system of record: every backport also lands as a PR whose title ends with `(backport #<original> to release/X.Y)` (body ``Backport of #<original> to `release/X.Y` ``) plus a commit on the release branch, so the full trail survives even a label deletion:
 ```bash
-gh pr list --state all --search "[Backport release/2.1] in:title"   # reconstruct a line's history without the label
+gh pr list --state all --base release/2.3 --search "backport in:title"   # reconstruct a line's history without the label
 ```
+Backports to `release/2.2` and older used the title format `[Backport release/X.Y] <original title> (#<original>)`.
 Note: **deleting a label erases it from every PR it was on, and recreating the label does not restore those associations** — so never delete `backported release/X.Y`.
 
 ## Homebrew
