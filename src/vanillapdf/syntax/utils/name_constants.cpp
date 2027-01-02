@@ -19,6 +19,12 @@ const syntax::NameObject EntrustPPKEF = syntax::NameObject::CreateFromDecoded("E
 const syntax::NameObject AdobePPKLite = syntax::NameObject::CreateFromDecoded("Adobe.PPKLite");
 const syntax::NameObject AdobePubSec = syntax::NameObject::CreateFromDecoded("Adobe.PubSec");
 
+// Annotation subtypes whose PDF name differs from the C++ identifier (ISO 32000-1, Table 169).
+// "3D" is not a valid identifier, and the other two have short names in the specification.
+const syntax::NameObject RubberStamp = syntax::NameObject::CreateFromDecoded("Stamp");
+const syntax::NameObject TrapNetwork = syntax::NameObject::CreateFromDecoded("TrapNet");
+const syntax::NameObject TripleD = syntax::NameObject::CreateFromDecoded("3D");
+
 } // Name
 } // constant
 } // vanillapdf
@@ -34,6 +40,10 @@ VANILLAPDF_API const NameObjectHandle* NameConstant_EtsiRfc3161 = reinterpret_ca
 VANILLAPDF_API const NameObjectHandle* NameConstant_EntrustPPKEF = reinterpret_cast<const NameObjectHandle*>(&vanillapdf::constant::Name::EntrustPPKEF);
 VANILLAPDF_API const NameObjectHandle* NameConstant_AdobePPKLite = reinterpret_cast<const NameObjectHandle*>(&vanillapdf::constant::Name::AdobePPKLite);
 VANILLAPDF_API const NameObjectHandle* NameConstant_AdobePubSec = reinterpret_cast<const NameObjectHandle*>(&vanillapdf::constant::Name::AdobePubSec);
+
+VANILLAPDF_API const NameObjectHandle* NameConstant_RubberStamp = reinterpret_cast<const NameObjectHandle*>(&vanillapdf::constant::Name::RubberStamp);
+VANILLAPDF_API const NameObjectHandle* NameConstant_TrapNetwork = reinterpret_cast<const NameObjectHandle*>(&vanillapdf::constant::Name::TrapNetwork);
+VANILLAPDF_API const NameObjectHandle* NameConstant_TripleD = reinterpret_cast<const NameObjectHandle*>(&vanillapdf::constant::Name::TripleD);
 
 #define DECLARE_CONST_NAME(name) \
     namespace vanillapdf { namespace constant { namespace Name { \
@@ -224,7 +234,6 @@ DECLARE_CONST_NAME(Highlight);
 DECLARE_CONST_NAME(Underline);
 DECLARE_CONST_NAME(Squiggly);
 DECLARE_CONST_NAME(StrikeOut);
-DECLARE_CONST_NAME(RubberStamp);
 DECLARE_CONST_NAME(Caret);
 DECLARE_CONST_NAME(Ink);
 DECLARE_CONST_NAME(Popup);
@@ -234,9 +243,7 @@ DECLARE_CONST_NAME(Movie);
 DECLARE_CONST_NAME(Widget);
 DECLARE_CONST_NAME(Screen);
 DECLARE_CONST_NAME(PrinterMark);
-DECLARE_CONST_NAME(TrapNetwork);
 DECLARE_CONST_NAME(Watermark);
-DECLARE_CONST_NAME(TripleD);
 DECLARE_CONST_NAME(Redact);
 DECLARE_CONST_NAME(XRef);
 DECLARE_CONST_NAME(Font);

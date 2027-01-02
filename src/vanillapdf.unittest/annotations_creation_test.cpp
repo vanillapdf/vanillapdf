@@ -4171,4 +4171,178 @@ TEST(Annotation, SetPageSurvivesSave) {
     EXPECT_EQ(page_index, page_count);
 }
 
+
+// Reads the first annotation of a page whose /Annots holds << /Type /Annot /Subtype /<subtype> >>
+static void ReadAnnotationWithSubtype(const char* subtype, AnnotationType* annotation_type, error_type* at_result) {
+    MemoryDocument memory_document;
+    ASSERT_NO_FATAL_FAILURE(CreateMemoryDocument(memory_document));
+
+    HandleGuard<CatalogHandle, Catalog_Release> catalog;
+    ASSERT_EQ(Document_GetCatalog(memory_document.document, catalog.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageTreeHandle, PageTree_Release> page_tree;
+    ASSERT_EQ(Catalog_GetPages(catalog, page_tree.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageObjectHandle, PageObject_Release> page;
+    ASSERT_EQ(PageTree_GetPage(page_tree, 1, page.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> annotation_dictionary;
+    ASSERT_EQ(DictionaryObject_Create(annotation_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    {
+        HandleGuard<NameObjectHandle, NameObject_Release> type_value;
+        ASSERT_EQ(NameObject_CreateFromDecodedString("Annot", type_value.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        HandleGuard<ObjectHandle, Object_Release> type_object;
+        ASSERT_EQ(NameObject_ToObject(type_value, type_object.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(DictionaryObject_InsertConst(annotation_dictionary, NameConstant_Type, type_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+        HandleGuard<NameObjectHandle, NameObject_Release> subtype_value;
+        ASSERT_EQ(NameObject_CreateFromDecodedString(subtype, subtype_value.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        HandleGuard<ObjectHandle, Object_Release> subtype_object;
+        ASSERT_EQ(NameObject_ToObject(subtype_value, subtype_object.out()), VANILLAPDF_ERROR_SUCCESS);
+        ASSERT_EQ(DictionaryObject_InsertConst(annotation_dictionary, NameConstant_Subtype, subtype_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+    }
+
+    HandleGuard<ArrayObjectHandle, ArrayObject_Release> annots_array;
+    ASSERT_EQ(ArrayObject_Create(annots_array.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> annotation_object;
+    ASSERT_EQ(DictionaryObject_ToObject(annotation_dictionary, annotation_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(ArrayObject_Append(annots_array, annotation_object), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<DictionaryObjectHandle, DictionaryObject_Release> page_dictionary;
+    ASSERT_EQ(PageObject_GetBaseObject(page, page_dictionary.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<ObjectHandle, Object_Release> annots_object;
+    ASSERT_EQ(ArrayObject_ToObject(annots_array, annots_object.out()), VANILLAPDF_ERROR_SUCCESS);
+    ASSERT_EQ(DictionaryObject_InsertConst(page_dictionary, NameConstant_Annots, annots_object, VANILLAPDF_RV_TRUE), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<PageAnnotationsHandle, PageAnnotations_Release> annotations;
+    ASSERT_EQ(PageObject_GetAnnotations(page, annotations.out()), VANILLAPDF_ERROR_SUCCESS);
+
+    HandleGuard<AnnotationHandle, Annotation_Release> annotation;
+    *at_result = PageAnnotations_At(annotations, 0, annotation.out());
+    if (*at_result != VANILLAPDF_ERROR_SUCCESS) {
+        return;
+    }
+
+    ASSERT_EQ(Annotation_GetAnnotationType(annotation, annotation_type), VANILLAPDF_ERROR_SUCCESS);
+}
+
+// Every annotation subtype of ISO 32000-1, Table 169. The names are taken from the
+// specification, not from the code: some differ from the C identifier (Stamp, TrapNet, 3D).
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/822
+TEST(PageAnnotations, ReadsEverySpecificationSubtype) {
+    struct SubtypeCase {
+        const char* subtype;
+        AnnotationType expected_type;
+    };
+
+    const SubtypeCase cases[] = {
+        { "Text", AnnotationType_Text },
+        { "Link", AnnotationType_Link },
+        { "FreeText", AnnotationType_FreeText },
+        { "Line", AnnotationType_Line },
+        { "Square", AnnotationType_Square },
+        { "Circle", AnnotationType_Circle },
+        { "Polygon", AnnotationType_Polygon },
+        { "PolyLine", AnnotationType_PolyLine },
+        { "Highlight", AnnotationType_Highlight },
+        { "Underline", AnnotationType_Underline },
+        { "Squiggly", AnnotationType_Squiggly },
+        { "StrikeOut", AnnotationType_StrikeOut },
+        { "Stamp", AnnotationType_RubberStamp },
+        { "Caret", AnnotationType_Caret },
+        { "Ink", AnnotationType_Ink },
+        { "Popup", AnnotationType_Popup },
+        { "FileAttachment", AnnotationType_FileAttachment },
+        { "Sound", AnnotationType_Sound },
+        { "Movie", AnnotationType_Movie },
+        { "Widget", AnnotationType_Widget },
+        { "Screen", AnnotationType_Screen },
+        { "PrinterMark", AnnotationType_PrinterMark },
+        { "TrapNet", AnnotationType_TrapNetwork },
+        { "Watermark", AnnotationType_Watermark },
+        { "3D", AnnotationType_TripleD },
+        { "Redact", AnnotationType_Redaction },
+    };
+
+    for (const auto& subtype_case : cases) {
+        SCOPED_TRACE(subtype_case.subtype);
+
+        AnnotationType annotation_type = AnnotationType_Undefined;
+        error_type at_result = VANILLAPDF_ERROR_GENERAL;
+        ASSERT_NO_FATAL_FAILURE(ReadAnnotationWithSubtype(subtype_case.subtype, &annotation_type, &at_result));
+        ASSERT_EQ(at_result, VANILLAPDF_ERROR_SUCCESS);
+        EXPECT_EQ(annotation_type, subtype_case.expected_type);
+    }
+}
+
+// The C identifiers are not subtypes of the specification
+TEST(PageAnnotations, RejectsIdentifiersAsSubtypes) {
+    const char* identifiers[] = { "RubberStamp", "TrapNetwork", "TripleD" };
+
+    for (const char* identifier : identifiers) {
+        SCOPED_TRACE(identifier);
+
+        AnnotationType annotation_type = AnnotationType_Undefined;
+        error_type at_result = VANILLAPDF_ERROR_SUCCESS;
+        ASSERT_NO_FATAL_FAILURE(ReadAnnotationWithSubtype(identifier, &annotation_type, &at_result));
+        EXPECT_EQ(at_result, VANILLAPDF_ERROR_OBJECT_MISSING);
+    }
+}
+
+// The public name constants of the annotation subtypes have the values of ISO 32000-1, Table 169
+//
+// See also: https://github.com/vanillapdf/vanillapdf/issues/822
+TEST(NameConstant, AnnotationSubtypesHaveSpecificationValues) {
+    struct ConstantCase {
+        const NameObjectHandle* constant;
+        const char* expected_value;
+    };
+
+    const ConstantCase cases[] = {
+        { NameConstant_Text, "Text" },
+        { NameConstant_Link, "Link" },
+        { NameConstant_FreeText, "FreeText" },
+        { NameConstant_Line, "Line" },
+        { NameConstant_Square, "Square" },
+        { NameConstant_Circle, "Circle" },
+        { NameConstant_Polygon, "Polygon" },
+        { NameConstant_PolyLine, "PolyLine" },
+        { NameConstant_Highlight, "Highlight" },
+        { NameConstant_Underline, "Underline" },
+        { NameConstant_Squiggly, "Squiggly" },
+        { NameConstant_StrikeOut, "StrikeOut" },
+        { NameConstant_RubberStamp, "Stamp" },
+        { NameConstant_Caret, "Caret" },
+        { NameConstant_Ink, "Ink" },
+        { NameConstant_Popup, "Popup" },
+        { NameConstant_FileAttachment, "FileAttachment" },
+        { NameConstant_Sound, "Sound" },
+        { NameConstant_Movie, "Movie" },
+        { NameConstant_Widget, "Widget" },
+        { NameConstant_Screen, "Screen" },
+        { NameConstant_PrinterMark, "PrinterMark" },
+        { NameConstant_TrapNetwork, "TrapNet" },
+        { NameConstant_Watermark, "Watermark" },
+        { NameConstant_TripleD, "3D" },
+        { NameConstant_Redact, "Redact" },
+    };
+
+    for (const auto& constant_case : cases) {
+        SCOPED_TRACE(constant_case.expected_value);
+
+        HandleGuard<NameObjectHandle, NameObject_Release> expected_name;
+        ASSERT_EQ(NameObject_CreateFromDecodedString(constant_case.expected_value, expected_name.out()), VANILLAPDF_ERROR_SUCCESS);
+
+        boolean_type equal = VANILLAPDF_RV_FALSE;
+        ASSERT_EQ(NameObject_Equals(constant_case.constant, expected_name, &equal), VANILLAPDF_ERROR_SUCCESS);
+        EXPECT_EQ(equal, VANILLAPDF_RV_TRUE);
+    }
+}
+
 } // namespace annotations
